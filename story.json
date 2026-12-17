@@ -29,7 +29,12 @@
             {
               "text": "好的林总，我周末加班改（压力+40，触发何璇新消息）",
               "effects": { "stress": 40 },
-              "triggerOther": { "charId": "hexuan", "nodeId": "hx_overtime" },
+              "triggerOther": {
+                "charId": "hexuan",
+                "nodeId": "hx_overtime",
+                "condition": { "doneNode": "hx_01" },
+                "waitReply": true
+              },
               "next": "lq_02"
             },
             {

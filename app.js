@@ -16,12 +16,14 @@ let momentsCharId = null;
 let msgSeq = 1;
 let activeVoice = { audio: null, timer: null, bubbleEl: null };
 
-// 全局状态：压力值 + 标记 + 每个角色的独立聊天记录与好感度
+// 全局状态：剧情时点 + 压力值 + 标记 + 每个角色的独立聊天记录与好感度
 const gameState = {
+  stage: 1, // 剧情时点（1=周五下午, 2=周五下班后, 3=深夜）
   stress: 30,
   flags: {},
   chars: {}
 };
+const triggerTimers = {};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -30,6 +32,7 @@ function saveGame() {
   try {
     const payload = {
       msgSeq,
+      stage: gameState.stage,
       stress: gameState.stress,
       flags: gameState.flags,
       chars: gameState.chars
@@ -87,15 +90,19 @@ chatTitleEl.addEventListener("dblclick", () => {
   document.body.classList.toggle("dark-mode");
 });
 
-// ====== 条件判定（驱动朋友圈与动态签名） ======
+// ====== 条件判定（驱动朋友圈、动态签名与触发队列） ======
 function checkCondition(cond, charId) {
   if (!cond) return true;
-  const aff = gameState.chars[charId]?.affection ?? 50;
+  const st = gameState.chars[charId];
+  const aff = st?.affection ?? 50;
+  if (cond.minStage !== undefined && gameState.stage < cond.minStage) return false;
   if (cond.minStress !== undefined && gameState.stress < cond.minStress) return false;
   if (cond.maxStress !== undefined && gameState.stress > cond.maxStress) return false;
   if (cond.minAffection !== undefined && aff < cond.minAffection) return false;
   if (cond.maxAffection !== undefined && aff > cond.maxAffection) return false;
   if (cond.flag && !gameState.flags[cond.flag]) return false;
+  if (cond.notFlag && gameState.flags[cond.notFlag]) return false;
+  if (cond.doneNode && !st?.doneNodes?.includes(cond.doneNode)) return false;
   return true;
 }
 
@@ -348,6 +355,7 @@ function openChat(charId) {
     playNode(charId, cfg.startNode);
   } else {
     saveGame();
+    flushTriggers(charId);
   }
 }
 
@@ -362,6 +370,57 @@ document.getElementById("chatBackBtn").addEventListener("click", () => history.b
 document.getElementById("openMomentsBtn").addEventListener("click", () => {
   if (activeCharId) openMoments(activeCharId);
 });
+
+// ====== 待触发队列（按剧情时点与前置条件顺序发出） ======
+function enqueueTrigger(charId, nodeId, trigger = {}) {
+  const st = gameState.chars[charId];
+  if (!st) return;
+
+  const exists = st.pendingTriggers.some((t) => t.nodeId === nodeId);
+  if (exists || st.doneNodes.includes(nodeId)) return;
+
+  st.pendingTriggers.push({
+    nodeId,
+    condition: trigger.condition || null,
+    waitReply: trigger.waitReply ?? false,
+    allowBeforeStart: trigger.allowBeforeStart ?? false,
+    delay: trigger.delay ?? 1200
+  });
+  saveGame();
+  flushTriggers(charId);
+}
+
+function flushTriggers(charId) {
+  const cfg = storyData.characters[charId];
+  const st = gameState.chars[charId];
+  if (!cfg || !st || st.playing || triggerTimers[charId]) return;
+
+  const idx = st.pendingTriggers.findIndex((t) => {
+    if (!t.allowBeforeStart && cfg.startNode && !st.doneNodes.includes(cfg.startNode)) {
+      return false;
+    }
+    if (t.waitReply && st.pendingOptions?.length > 0) {
+      return false;
+    }
+    return checkCondition(t.condition, charId);
+  });
+
+  if (idx === -1) return;
+
+  const nextTrigger = st.pendingTriggers[idx];
+  triggerTimers[charId] = setTimeout(() => {
+    delete triggerTimers[charId];
+    if (st.playing) return;
+    const realIdx = st.pendingTriggers.findIndex((t) => t.nodeId === nextTrigger.nodeId);
+    if (realIdx !== -1) st.pendingTriggers.splice(realIdx, 1);
+    saveGame();
+    playNode(charId, nextTrigger.nodeId);
+  }, nextTrigger.delay);
+}
+
+function flushAllTriggers() {
+  Object.keys(gameState.chars).forEach((id) => flushTriggers(id));
+}
 
 // ====== 剧情播放引擎 ======
 function calcTypingTime(rawText, customTime) {
@@ -392,6 +451,9 @@ async function handleOptionClick(charId, opt) {
   }, opt.text);
 
   if (opt.effects) {
+    if (opt.effects.stage !== undefined) {
+      gameState.stage = Math.max(gameState.stage, opt.effects.stage);
+    }
     if (opt.effects.stress) {
       gameState.stress = Math.max(0, Math.min(100, gameState.stress + opt.effects.stress));
     }
@@ -424,13 +486,14 @@ async function handleOptionClick(charId, opt) {
   }
 
   if (opt.triggerOther) {
-    const { charId: targetId, nodeId } = opt.triggerOther;
-    setTimeout(() => playNode(targetId, nodeId), 1200);
+    const list = Array.isArray(opt.triggerOther) ? opt.triggerOther : [opt.triggerOther];
+    list.forEach((t) => enqueueTrigger(t.charId, t.nodeId, t));
   }
 
   if (opt.next) {
     playNode(charId, opt.next);
   }
+  flushAllTriggers();
 }
 
 async function playNode(charId, nodeId) {
@@ -439,9 +502,9 @@ async function playNode(charId, nodeId) {
   const st = gameState.chars[charId];
   if (!node || !st) return;
 
+  const savedOptions = st.pendingOptions || [];
   st.playing = true;
   st.activeNode = nodeId;
-  st.pendingOptions = [];
   if (activeCharId === charId) renderOptions(charId);
   saveGame();
 
@@ -510,9 +573,18 @@ async function playNode(charId, nodeId) {
 
   st.playing = false;
   st.activeNode = null;
-  st.pendingOptions = node.options || [];
+  if (!st.doneNodes.includes(nodeId)) st.doneNodes.push(nodeId);
+
+  if (node.options?.length) {
+    st.pendingOptions = node.options;
+  } else if (node.clearOptions) {
+    st.pendingOptions = [];
+  } else {
+    st.pendingOptions = savedOptions;
+  }
   saveGame();
   if (activeCharId === charId) renderOptions(charId);
+  flushAllTriggers();
 }
 
 // ====== 第三层：个人朋友圈 ======
@@ -605,9 +677,25 @@ window.addEventListener("popstate", (e) => {
   }
 });
 
-// ====== 数值调试面板（含一键重置存档） ======
+// ====== 数值调试面板（含剧情时点与一键重置存档） ======
 function renderDebugPanel() {
   debugBody.innerHTML = "";
+
+  const stageRow = document.createElement("div");
+  stageRow.className = "debug-row";
+  stageRow.innerHTML = `
+    <label>剧情时点</label>
+    <input type="range" min="1" max="5" value="${gameState.stage}" />
+    <span class="debug-val">${gameState.stage}</span>
+  `;
+  const stageValEl = stageRow.querySelector(".debug-val");
+  stageRow.querySelector("input").addEventListener("input", (e) => {
+    gameState.stage = Number(e.target.value);
+    stageValEl.textContent = gameState.stage;
+    saveGame();
+    flushAllTriggers();
+  });
+  debugBody.appendChild(stageRow);
 
   const stressRow = document.createElement("div");
   stressRow.className = "debug-row";
@@ -620,6 +708,7 @@ function renderDebugPanel() {
     gameState.stress = Number(e.target.value);
     document.getElementById("dbgStressVal").textContent = gameState.stress;
     saveGame();
+    flushAllTriggers();
   });
   debugBody.appendChild(stressRow);
 
@@ -637,6 +726,7 @@ function renderDebugPanel() {
       gameState.chars[id].affection = Number(e.target.value);
       valEl.textContent = e.target.value;
       saveGame();
+      flushAllTriggers();
     });
     debugBody.appendChild(row);
   });
@@ -679,6 +769,7 @@ async function init() {
 
     if (saved) {
       msgSeq = saved.msgSeq || 1;
+      gameState.stage = saved.stage ?? 1;
       gameState.stress = saved.stress ?? 30;
       gameState.flags = saved.flags || {};
     }
@@ -688,6 +779,8 @@ async function init() {
       if (savedChar) {
         savedChar.playing = false;
         savedChar.typingText = null;
+        savedChar.doneNodes = savedChar.doneNodes || [];
+        savedChar.pendingTriggers = savedChar.pendingTriggers || [];
         if (!savedChar.history || savedChar.history.length === 0) {
           savedChar.started = false;
         } else if (savedChar.activeNode && !savedChar.pendingOptions?.length) {
@@ -700,6 +793,8 @@ async function init() {
           affection: cfg.initialAffection ?? 50,
           history: [],
           pendingOptions: [],
+          doneNodes: [],
+          pendingTriggers: [],
           playing: false,
           activeNode: null,
           started: false,
@@ -712,6 +807,7 @@ async function init() {
     });
 
     renderChatList();
+    flushAllTriggers();
   } catch (err) {
     chatListEl.innerHTML = `<div class="moments-empty">读取 story.json 失败，请检查文件名与 JSON 格式。</div>`;
     console.error(err);

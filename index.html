@@ -3,13 +3,66 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>微信聊天</title>
+  <title>微信</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="header" id="header">加载中...</header>
-  <main class="chat-box" id="chatBox"></main>
-  <footer class="options-bar" id="optionsBar"></footer>
+  <!-- 第一层：消息列表页 -->
+  <section class="view view-list" id="viewList">
+    <header class="header">
+      <div class="header-left"></div>
+      <div class="header-title" id="listHeaderTitle">微信</div>
+      <div class="header-right">
+        <button class="header-btn" id="openDebugBtn">数值</button>
+      </div>
+    </header>
+    <main class="list-container" id="chatList"></main>
+  </section>
+
+  <!-- 第二层：聊天窗口页 -->
+  <section class="view view-chat" id="viewChat">
+    <header class="header">
+      <div class="header-left">
+        <button class="header-btn back-btn" id="chatBackBtn">‹</button>
+      </div>
+      <div class="header-title" id="chatTitle">对方</div>
+      <div class="header-right">
+        <button class="header-btn" id="openMomentsBtn">•••</button>
+      </div>
+    </header>
+    <main class="chat-box" id="chatBox"></main>
+    <footer class="options-bar hidden" id="optionsBar"></footer>
+  </section>
+
+  <!-- 第三层：角色资料与朋友圈页 -->
+  <section class="view view-moments" id="viewMoments">
+    <header class="moments-topbar">
+      <button class="moments-back-btn" id="momentsBackBtn">‹</button>
+      <span class="moments-topbar-title" id="momentsTopTitle">朋友圈</span>
+      <span style="width: 36px;"></span>
+    </header>
+    <main class="moments-scroll" id="momentsScroll">
+      <div class="moments-cover" id="momentsCover">
+        <div class="moments-profile">
+          <span class="moments-name" id="momentsName"></span>
+          <div class="moments-avatar" id="momentsAvatar"></div>
+        </div>
+      </div>
+      <div class="moments-signature" id="momentsSignature"></div>
+      <div class="moments-feed" id="momentsFeed"></div>
+    </main>
+  </section>
+
+  <!-- 测试用数值调试面板 -->
+  <div class="debug-modal" id="debugModal">
+    <div class="debug-sheet">
+      <div class="debug-header">
+        <span>数值调试（实时影响朋友圈）</span>
+        <button class="debug-close" id="closeDebugBtn">完成</button>
+      </div>
+      <div class="debug-body" id="debugBody"></div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

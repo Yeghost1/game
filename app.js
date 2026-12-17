@@ -1,11 +1,13 @@
-const DEBUG_HOUR = null; // 改成 2 可模拟凌晨 2 点自动深色模式
-const SAVE_KEY = "wechat_vn_save_v5";
+const DEBUG_HOUR = null;
+const SAVE_KEY = "wechat_vn_save_v6";
 const MONEY_SHOCK_WINDOW_MS = 60 * 1000;
 const MONEY_SHOCK_THRESHOLD = 1500;
 
 const viewChat = document.getElementById("viewChat");
 const viewMoments = document.getElementById("viewMoments");
 const listHeaderTitle = document.getElementById("listHeaderTitle");
+const gameTimeBadge = document.getElementById("gameTimeBadge");
+const actionBarEl = document.getElementById("actionBar");
 const chatListEl = document.getElementById("chatList");
 const chatTitleEl = document.getElementById("chatTitle");
 const openMomentsBtn = document.getElementById("openMomentsBtn");
@@ -22,6 +24,15 @@ const ledgerListEl = document.getElementById("ledgerList");
 const debugModal = document.getElementById("debugModal");
 const debugBody = document.getElementById("debugBody");
 const endingModal = document.getElementById("endingModal");
+const cutsceneModal = document.getElementById("cutsceneModal");
+const cutsceneStage = document.getElementById("cutsceneStage");
+const cutsceneMedia = document.getElementById("cutsceneMedia");
+const cutsceneCctv = document.getElementById("cutsceneCctv");
+const cctvCamLabel = document.getElementById("cctvCamLabel");
+const cctvTimeLabel = document.getElementById("cctvTimeLabel");
+const cutsceneSpeaker = document.getElementById("cutsceneSpeaker");
+const cutsceneText = document.getElementById("cutsceneText");
+const cutsceneHint = document.getElementById("cutsceneHint");
 const toastEl = document.getElementById("toast");
 
 let storyData = {};
@@ -32,13 +43,17 @@ let msgSeq = 1;
 let activeVoice = { audio: null, timer: null, bubbleEl: null };
 let toastQueue = [];
 let toastTimer = null;
+let activeCutscene = null;
 
 const gameState = {
   stage: 1,
+  gameTime: "周五 16:30",
   stress: 30,
   money: 8000,
   flags: {},
   endings: [],
+  pendingActions: [],
+  doneActions: [],
   transactions: [],
   momentUnlockTimes: {},
   likedMoments: {},
@@ -73,10 +88,13 @@ function saveGame() {
     const payload = {
       msgSeq,
       stage: gameState.stage,
+      gameTime: gameState.gameTime,
       stress: gameState.stress,
       money: gameState.money,
       flags: gameState.flags,
       endings: gameState.endings,
+      pendingActions: gameState.pendingActions,
+      doneActions: gameState.doneActions,
       transactions: gameState.transactions,
       momentUnlockTimes: gameState.momentUnlockTimes,
       likedMoments: gameState.likedMoments,
@@ -105,7 +123,7 @@ function resetGame() {
   location.reload();
 }
 
-// ====== 时间与主题 ======
+// ====== 双轨时间与主题 ======
 function getRealTimeInfo() {
   const now = new Date();
   const hour = DEBUG_HOUR !== null ? DEBUG_HOUR : now.getHours();
@@ -120,10 +138,21 @@ function getRealTimeInfo() {
   return { hour, minute, timeStr, period, periodText };
 }
 
+function getGameClockShort() {
+  const parts = (gameState.gameTime || "").split(" ");
+  return parts.length > 1 ? parts[parts.length - 1] : gameState.gameTime;
+}
+
+function updateGameTimeUI() {
+  if (gameTimeBadge) gameTimeBadge.textContent = gameState.gameTime;
+}
+
 function formatTextWithTime(text = "") {
   const { timeStr, periodText } = getRealTimeInfo();
   return text
-    .replaceAll("{{time}}", timeStr)
+    .replaceAll("{{realTime}}", timeStr)
+    .replaceAll("{{time}}", getGameClockShort())
+    .replaceAll("{{gameTime}}", gameState.gameTime)
     .replaceAll("{{period}}", periodText)
     .replaceAll("{{money}}", String(gameState.money));
 }
@@ -173,7 +202,7 @@ function recordTransaction(delta, title, note = "", isReal = true) {
     note,
     amount: Math.abs(num),
     type: num > 0 ? "in" : "out",
-    time: getRealTimeInfo().timeStr,
+    time: gameState.gameTime,
     ts: Date.now(),
     isReal,
     shocked: false,
@@ -233,15 +262,136 @@ function checkCondition(cond, charId) {
   if (cond.flag && !gameState.flags[cond.flag]) return false;
   if (cond.notFlag && gameState.flags[cond.notFlag]) return false;
   if (cond.doneNode && !st?.doneNodes?.includes(cond.doneNode)) return false;
+  if (cond.doneAction && !gameState.doneActions.includes(cond.doneAction)) return false;
   return true;
 }
 
-// 统一同步动态群聊解锁、朋友圈解锁与触发队列
 function syncWorldState(notify = true) {
   syncUnlockedChats(notify);
   syncUnlockedMoments(notify);
+  renderActionBar();
   flushAllTriggers();
 }
+
+// ====== 待办赴约与线下全屏演出层 ======
+function addPendingAction(actionId) {
+  if (!actionId || !storyData.actions?.[actionId]) return;
+  if (gameState.doneActions.includes(actionId) || gameState.pendingActions.includes(actionId)) return;
+  gameState.pendingActions.push(actionId);
+  saveGame();
+  renderActionBar();
+  showToast(`新增待办：${storyData.actions[actionId].title}`);
+}
+
+function renderActionBar() {
+  const visible = gameState.pendingActions.filter((id) => {
+    const act = storyData.actions?.[id];
+    return act && !gameState.doneActions.includes(id) && checkCondition(act.condition);
+  });
+
+  if (!visible.length) {
+    actionBarEl.classList.add("hidden");
+    actionBarEl.innerHTML = "";
+    return;
+  }
+
+  actionBarEl.classList.remove("hidden");
+  actionBarEl.innerHTML = visible.map((id) => {
+    const act = storyData.actions[id];
+    return `
+      <div class="action-card">
+        <div class="action-info">
+          <div class="action-title">${act.title}</div>
+          <div class="action-meta">${act.timeLabel || ""}${act.location ? ` · ${act.location}` : ""}</div>
+        </div>
+        <button class="action-go-btn" data-action-id="${id}">赴约</button>
+      </div>
+    `;
+  }).join("");
+
+  actionBarEl.querySelectorAll(".action-go-btn").forEach((btn) => {
+    btn.addEventListener("click", () => startCutscene(btn.dataset.actionId));
+  });
+}
+
+function startCutscene(actionId) {
+  const act = storyData.actions?.[actionId];
+  if (!act) return;
+
+  stopCurrentVoice();
+  activeCutscene = { actionId, act, index: 0 };
+
+  cutsceneMedia.innerHTML = "";
+  cutsceneMedia.style.background = act.bgStyle || "radial-gradient(circle at 50% 35%, #243447, #0b0f14)";
+
+  if (act.mediaSrc && act.mediaType === "video") {
+    cutsceneMedia.innerHTML = `<video src="${act.mediaSrc}" autoplay loop muted playsinline></video>`;
+  } else if (act.mediaSrc) {
+    cutsceneMedia.innerHTML = `<img src="${act.mediaSrc}" alt="" />`;
+  }
+
+  if (act.mode === "cctv") {
+    cutsceneCctv.classList.remove("hidden");
+    cctvCamLabel.textContent = act.camId || "CAM-01";
+    cctvTimeLabel.textContent = act.timeLabel || gameState.gameTime;
+  } else {
+    cutsceneCctv.classList.add("hidden");
+  }
+
+  renderCutsceneLine();
+  cutsceneModal.classList.add("show");
+}
+
+function renderCutsceneLine() {
+  if (!activeCutscene) return;
+  const { act, index } = activeCutscene;
+  const line = (act.lines || [])[index];
+  if (!line) {
+    finishCutscene();
+    return;
+  }
+  cutsceneSpeaker.textContent = line.speaker || "";
+  cutsceneText.textContent = formatTextWithTime(line.text || "");
+  cutsceneHint.textContent = index < act.lines.length - 1 ? "轻触屏幕继续 ▸" : "轻触返回微信 ▸";
+}
+
+function finishCutscene() {
+  if (!activeCutscene) return;
+  const { actionId, act } = activeCutscene;
+  activeCutscene = null;
+
+  cutsceneModal.classList.remove("show");
+  cutsceneMedia.innerHTML = "";
+
+  gameState.pendingActions = gameState.pendingActions.filter((id) => id !== actionId);
+  if (!gameState.doneActions.includes(actionId)) gameState.doneActions.push(actionId);
+
+  if (act.advanceTime) {
+    gameState.gameTime = act.advanceTime;
+    updateGameTimeUI();
+  }
+  if (act.advanceStage !== undefined) {
+    gameState.stage = Math.max(gameState.stage, act.advanceStage);
+  }
+
+  applyEffectsObj(act.effects);
+  triggerOtherConfig(act.triggerOther);
+  saveGame();
+  syncWorldState(true);
+  if (act.finishToast) showToast(act.finishToast);
+}
+
+cutsceneStage.addEventListener("click", (e) => {
+  if (e.target.id === "cutsceneSkipBtn") return;
+  if (!activeCutscene) return;
+  activeCutscene.index += 1;
+  renderCutsceneLine();
+});
+
+document.getElementById("cutsceneSkipBtn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  finishCutscene();
+});
 
 // ====== 动态建群 / 联系人解锁检测 ======
 function syncUnlockedChats(notify = true) {
@@ -565,12 +715,16 @@ document.getElementById("closeEndingBtn").addEventListener("click", () => {
   endingModal.classList.remove("show");
 });
 
-// ====== 社死挑战：实时撤回与后台概率判定 ======
+// ====== 社死挑战：实时撤回与后台概率判定（按真实时间） ======
 function applyEffectsObj(eff, charId) {
   if (!eff) return;
   const targetId = eff.charId || charId;
   const st = gameState.chars[targetId];
   if (eff.stage !== undefined) gameState.stage = Math.max(gameState.stage, eff.stage);
+  if (eff.gameTime) {
+    gameState.gameTime = eff.gameTime;
+    updateGameTimeUI();
+  }
   if (eff.stress) gameState.stress = Math.max(0, Math.min(100, gameState.stress + eff.stress));
   if (eff.affection && st && !storyData.characters[targetId]?.isGroup) {
     st.affection = Math.max(0, Math.min(100, st.affection + eff.affection));
@@ -614,7 +768,6 @@ function handlePlayerRecall(charId, msgId) {
   renderChatList();
   saveGame();
 
-  // 根据撤回时点与是否已被静默瞥见决定后续节点
   let nextNode = null;
   if (ch.caught) {
     nextNode = ch.onCaughtRecall || ch.onCloseCall || ch.onSafeRecall;
@@ -624,9 +777,7 @@ function handlePlayerRecall(charId, msgId) {
     nextNode = ch.onCloseCall || ch.onSafeRecall;
   }
 
-  if (nextNode) {
-    setTimeout(() => playNode(charId, nextNode), 450);
-  }
+  if (nextNode) setTimeout(() => playNode(charId, nextNode), 450);
   syncWorldState(true);
 }
 
@@ -644,9 +795,7 @@ function resolveRecallTimeout(charId, item) {
   triggerOtherConfig(ch.timeoutTriggerOther);
   saveGame();
 
-  if (ch.onTimeout) {
-    playNode(charId, ch.onTimeout);
-  }
+  if (ch.onTimeout) playNode(charId, ch.onTimeout);
   syncWorldState(true);
 }
 
@@ -669,13 +818,11 @@ function tickRecallChallenges() {
         return;
       }
 
-      // 实时刷新撤回倒计时
       if (activeCharId === charId) {
         const btn = chatBox.querySelector(`[data-recall-msg="${item.id}"]`);
         if (btn) btn.textContent = `撤回 ${Math.ceil(maxSec - elapsedSec)}s`;
       }
 
-      // 超过 5 秒后按间隔静默判定是否被群友瞥见（不打断、不生硬弹窗）
       if (!ch.caught && elapsedSec >= safeSec) {
         const checksDue = Math.floor((elapsedSec - safeSec) / intervalSec) + 1;
         if (checksDue > (ch.checksDone || 0)) {
@@ -731,7 +878,6 @@ function createMessageNode(item, charId, animate = false) {
   }
   msgEl.appendChild(avatar);
 
-  // 左侧消息外包一层 msg-col，群聊时在气泡上方显示发言人昵称
   let contentHost = msgEl;
   if (side === "left") {
     const col = document.createElement("div");
@@ -886,7 +1032,6 @@ function createMessageNode(item, charId, animate = false) {
       msgEl.appendChild(fail);
     }
 
-    // 社死挑战：在自己发出的绿色气泡左侧挂上实时撤回按钮
     if (side === "right" && item.recallChallenge && !item.recallChallenge.resolved && !item.recalled) {
       const remain = Math.max(1, Math.ceil((item.recallChallenge.maxWindowSec || 120) - (Date.now() - item.recallChallenge.sentAt) / 1000));
       const recallBtn = document.createElement("button");
@@ -911,7 +1056,7 @@ function pushHistory(charId, item, previewText) {
       ? `${resolveSender(cfg, item.sender).name}: `
       : "";
     st.lastMsg = `${senderPrefix}${previewText}`;
-    st.lastTime = getRealTimeInfo().timeStr;
+    st.lastTime = getGameClockShort();
     st.updatedAt = Date.now();
   }
 
@@ -1007,7 +1152,7 @@ openMomentsBtn.addEventListener("click", () => {
   }
 });
 
-// ====== 待触发队列 ======
+// ====== 待触发队列（防插队、防挤掉未回复选项） ======
 function enqueueTrigger(charId, nodeId, trigger = {}) {
   const st = gameState.chars[charId];
   if (!st) return;
@@ -1018,7 +1163,7 @@ function enqueueTrigger(charId, nodeId, trigger = {}) {
   st.pendingTriggers.push({
     nodeId,
     condition: trigger.condition || null,
-    waitReply: trigger.waitReply ?? false,
+    waitReply: trigger.waitReply ?? true,
     allowBeforeStart: trigger.allowBeforeStart ?? false,
     delay: trigger.delay ?? 1200
   });
@@ -1042,7 +1187,7 @@ function flushTriggers(charId) {
   const nextTrigger = st.pendingTriggers[idx];
   triggerTimers[charId] = setTimeout(() => {
     delete triggerTimers[charId];
-    if (st.playing) return;
+    if (st.playing || (nextTrigger.waitReply && st.pendingOptions?.length > 0)) return;
     const realIdx = st.pendingTriggers.findIndex((t) => t.nodeId === nextTrigger.nodeId);
     if (realIdx !== -1) st.pendingTriggers.splice(realIdx, 1);
     saveGame();
@@ -1109,7 +1254,6 @@ async function handleOptionClick(charId, opt) {
       blocked: false
     };
 
-    // 若为社死挑战选项，挂载现实时间撤回倒计时与静默抓包配置
     if (opt.recallChallenge) {
       msgPayload.recallChallenge = {
         ...opt.recallChallenge,
@@ -1135,6 +1279,8 @@ async function handleOptionClick(charId, opt) {
     }
     saveGame();
   }
+
+  if (opt.addAction) addPendingAction(opt.addAction);
 
   if (opt.blocked && sentItem) {
     await sleep(350);
@@ -1185,7 +1331,7 @@ async function playNode(charId, nodeId) {
     const msg = typeof rawMsg === "string" ? { type: "text", text: rawMsg } : rawMsg;
 
     if (msg.type === "time_divider") {
-      pushHistory(charId, { type: "time_divider", text: getRealTimeInfo().timeStr });
+      pushHistory(charId, { type: "time_divider", text: formatTextWithTime(msg.text || "{{gameTime}}") });
     } else if (msg.type === "notice") {
       pushHistory(charId, { type: "notice", text: formatTextWithTime(msg.text) });
       await sleep(300);
@@ -1271,6 +1417,7 @@ async function playNode(charId, nodeId) {
   st.playing = false;
   st.activeNode = null;
   if (!st.doneNodes.includes(nodeId)) st.doneNodes.push(nodeId);
+  if (node.addAction) addPendingAction(node.addAction);
 
   syncWorldState(true);
 
@@ -1487,16 +1634,20 @@ async function init() {
     if (saved) {
       msgSeq = saved.msgSeq || 1;
       gameState.stage = saved.stage ?? 1;
+      gameState.gameTime = saved.gameTime || storyData.initialGameTime || "周五 16:30";
       gameState.stress = saved.stress ?? 30;
       gameState.money = saved.money ?? (storyData.initialMoney ?? 8000);
       gameState.flags = saved.flags || {};
       gameState.endings = saved.endings || [];
+      gameState.pendingActions = saved.pendingActions || [];
+      gameState.doneActions = saved.doneActions || [];
       gameState.transactions = saved.transactions || [];
       gameState.momentUnlockTimes = saved.momentUnlockTimes || {};
       gameState.likedMoments = saved.likedMoments || {};
       gameState.likeRewarded = saved.likeRewarded || {};
       gameState.hasUnreadMoment = saved.hasUnreadMoment || false;
     } else {
+      gameState.gameTime = storyData.initialGameTime || "周五 16:30";
       gameState.money = storyData.initialMoney ?? 8000;
       gameState.transactions = [
         {
@@ -1543,7 +1694,7 @@ async function init() {
           started: false,
           unread: cfg.initialUnread ?? 1,
           lastMsg: cfg.initialPreview || "点击查看消息",
-          lastTime: getRealTimeInfo().timeStr,
+          lastTime: getGameClockShort(),
           updatedAt: now - idx * 1000
         };
       }
@@ -1553,6 +1704,7 @@ async function init() {
       tabMomentsDot.classList.remove("hidden");
     }
 
+    updateGameTimeUI();
     syncWorldState(false);
     renderChatList();
     renderGlobalMoments();

@@ -530,3 +530,31 @@ body.dark-mode .debug-sheet, body.dark-mode .ending-card { background-color: #1E
 body.dark-mode .debug-header { border-bottom-color: #2E2E2E; }
 body.dark-mode .ending-desc { color: #CCCCCC; }
 body.dark-mode .toast { background-color: rgba(245, 245, 245, 0.92); color: #111111; }
+
+/* ====== 5秒限时截图按钮（证据获取） ====== */
+.screenshot-btn {
+  align-self: center;
+  margin-left: 8px;
+  flex-shrink: 0;
+  background-color: rgba(7, 193, 96, 0.14);
+  color: #07C160;
+  border: 1px solid rgba(7, 193, 96, 0.45);
+  border-radius: 12px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  animation: pulse-snap 1s infinite;
+}
+.screenshot-btn:disabled {
+  animation: none;
+  background-color: rgba(0, 0, 0, 0.06);
+  color: #888888;
+  border-color: transparent;
+  cursor: default;
+}
+@keyframes pulse-snap {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}

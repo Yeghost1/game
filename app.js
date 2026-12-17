@@ -1,13 +1,14 @@
 const DEBUG_HOUR = null; // 改成 2 可模拟凌晨 2 点自动深色模式
-const SAVE_KEY = "wechat_vn_save_v4";
-const MONEY_SHOCK_WINDOW_MS = 60 * 1000; // 短时间判定窗口：60 秒
-const MONEY_SHOCK_THRESHOLD = 1500;      // 短时净变动触发压力阈值：¥1500
+const SAVE_KEY = "wechat_vn_save_v5";
+const MONEY_SHOCK_WINDOW_MS = 60 * 1000;
+const MONEY_SHOCK_THRESHOLD = 1500;
 
 const viewChat = document.getElementById("viewChat");
 const viewMoments = document.getElementById("viewMoments");
 const listHeaderTitle = document.getElementById("listHeaderTitle");
 const chatListEl = document.getElementById("chatList");
 const chatTitleEl = document.getElementById("chatTitle");
+const openMomentsBtn = document.getElementById("openMomentsBtn");
 const chatBox = document.getElementById("chatBox");
 const optionsBar = document.getElementById("optionsBar");
 const globalMomentsFeed = document.getElementById("globalMomentsFeed");
@@ -24,7 +25,7 @@ const endingModal = document.getElementById("endingModal");
 const toastEl = document.getElementById("toast");
 
 let storyData = {};
-let activeTab = "contacts"; // contacts | moments | wallet
+let activeTab = "contacts";
 let activeCharId = null;
 let momentsCharId = null;
 let msgSeq = 1;
@@ -32,7 +33,6 @@ let activeVoice = { audio: null, timer: null, bubbleEl: null };
 let toastQueue = [];
 let toastTimer = null;
 
-// 全局状态
 const gameState = {
   stage: 1,
   stress: 30,
@@ -41,8 +41,8 @@ const gameState = {
   endings: [],
   transactions: [],
   momentUnlockTimes: {},
-  likedMoments: {},      // 记录当前点赞状态
-  likeRewarded: {},      // 记录是否已结算过该条动态的点赞数值（防刷分）
+  likedMoments: {},
+  likeRewarded: {},
   hasUnreadMoment: false,
   chars: {}
 };
@@ -50,7 +50,7 @@ const triggerTimers = {};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// ====== 轻量提示条（队列防覆盖） ======
+// ====== 轻量提示条 ======
 function showToast(text) {
   if (!text) return;
   toastQueue.push(text);
@@ -58,10 +58,7 @@ function showToast(text) {
 }
 
 function playNextToast() {
-  if (!toastQueue.length) {
-    toastTimer = null;
-    return;
-  }
+  if (!toastQueue.length) { toastTimer = null; return; }
   toastEl.textContent = toastQueue.shift();
   toastEl.classList.add("show");
   toastTimer = setTimeout(() => {
@@ -154,16 +151,14 @@ function checkMoneyShock() {
     recent.forEach((tx) => { tx.shocked = true; });
     saveGame();
     showToast(`短时大额支出 ¥${Math.abs(net)}，经济焦虑上升（压力 +${stressAdd}）`);
-    syncUnlockedMoments(true);
-    flushAllTriggers();
+    syncWorldState(true);
   } else if (net >= MONEY_SHOCK_THRESHOLD) {
     const stressSub = Math.min(18, Math.max(6, Math.round(net / 250)));
     gameState.stress = Math.max(0, gameState.stress - stressSub);
     recent.forEach((tx) => { tx.shocked = true; });
     saveGame();
     showToast(`短时大额入账 ¥${net}，心里踏实不少（压力 -${stressSub}）`);
-    syncUnlockedMoments(true);
-    flushAllTriggers();
+    syncWorldState(true);
   }
 }
 
@@ -187,9 +182,7 @@ function recordTransaction(delta, title, note = "", isReal = true) {
   renderWallet();
   saveGame();
 
-  if (isReal) {
-    checkMoneyShock();
-  }
+  if (isReal) checkMoneyShock();
 }
 
 function renderWallet() {
@@ -227,7 +220,8 @@ function renderWallet() {
 // ====== 条件判定 ======
 function checkCondition(cond, charId) {
   if (!cond) return true;
-  const st = gameState.chars[charId];
+  const targetId = cond.charId || charId;
+  const st = gameState.chars[targetId];
   const aff = st?.affection ?? 50;
   if (cond.minStage !== undefined && gameState.stage < cond.minStage) return false;
   if (cond.minStress !== undefined && gameState.stress < cond.minStress) return false;
@@ -242,12 +236,43 @@ function checkCondition(cond, charId) {
   return true;
 }
 
+// 统一同步动态群聊解锁、朋友圈解锁与触发队列
+function syncWorldState(notify = true) {
+  syncUnlockedChats(notify);
+  syncUnlockedMoments(notify);
+  flushAllTriggers();
+}
+
+// ====== 动态建群 / 联系人解锁检测 ======
+function syncUnlockedChats(notify = true) {
+  let changed = false;
+  Object.entries(storyData.characters || {}).forEach(([id, cfg]) => {
+    const st = gameState.chars[id];
+    if (!st || st.unlocked) return;
+    if (checkCondition(cfg.unlockCondition, id)) {
+      st.unlocked = true;
+      st.updatedAt = Date.now();
+      st.unread = cfg.initialUnread ?? 1;
+      if (cfg.unlockNotice) {
+        st.history.push({ id: `m_${msgSeq++}`, type: "notice", text: cfg.unlockNotice });
+        st.lastMsg = cfg.initialPreview || cfg.unlockNotice;
+      }
+      changed = true;
+      if (notify) showToast(`新群聊：${cfg.name}`);
+      if (cfg.autoPlayOnUnlock && cfg.startNode && !st.started) {
+        st.started = true;
+        setTimeout(() => playNode(id, cfg.startNode), 600);
+      }
+    }
+  });
+  if (changed) {
+    renderChatList();
+    saveGame();
+  }
+}
+
 // ====== 底部三栏切换 ======
-const TAB_TITLES = {
-  contacts: "联系人",
-  moments: "朋友圈",
-  wallet: "余额"
-};
+const TAB_TITLES = { contacts: "联系人", moments: "朋友圈", wallet: "余额" };
 
 function switchTab(tabName) {
   activeTab = tabName;
@@ -282,6 +307,7 @@ function syncUnlockedMoments(markUnread = true) {
   let offset = 0;
 
   Object.entries(storyData.characters || {}).forEach(([charId, cfg]) => {
+    if (cfg.isGroup) return;
     (cfg.moments || []).forEach((post, idx) => {
       if (!post.condition) return;
       const key = post.id || `${charId}_${idx}`;
@@ -312,7 +338,6 @@ function handleMomentLike(post, postKey, charId) {
   const nowLiked = !wasLiked;
   gameState.likedMoments[postKey] = nowLiked;
 
-  // 首次点赞按当前情景结算好感/压力（防反复点赞刷分）
   if (nowLiked && !gameState.likeRewarded[postKey]) {
     gameState.likeRewarded[postKey] = true;
 
@@ -335,9 +360,7 @@ function handleMomentLike(post, postKey, charId) {
         gameState.stress = Math.max(0, Math.min(100, gameState.stress + effect.stress));
         parts.push(`压力 ${effect.stress > 0 ? "+" : ""}${effect.stress}`);
       }
-      if (effect.flag) {
-        gameState.flags[effect.flag] = true;
-      }
+      if (effect.flag) gameState.flags[effect.flag] = true;
       if (effect.toast) {
         showToast(effect.toast + (parts.length ? `（${parts.join("，")}）` : ""));
       } else if (parts.length) {
@@ -347,13 +370,12 @@ function handleMomentLike(post, postKey, charId) {
   }
 
   saveGame();
-  syncUnlockedMoments(true);
+  syncWorldState(true);
   if (activeTab === "moments") renderGlobalMoments();
   if (viewMoments.classList.contains("active") && momentsCharId) {
     renderSingleMomentsFeed(momentsCharId);
   }
   if (activeCharId) renderOptions(activeCharId);
-  flushAllTriggers();
 }
 
 function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
@@ -367,9 +389,7 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
   const baseLikes = (post.likes || []).filter((u) => u !== "我");
   const displayLikes = isLiked ? [...baseLikes, "我"] : baseLikes;
 
-  const imgsHtml = (post.images || [])
-    .map((src) => `<img src="${src}" alt="朋友圈图片" />`)
-    .join("");
+  const imgsHtml = (post.images || []).map((src) => `<img src="${src}" alt="朋友圈图片" />`).join("");
 
   const hasLikes = displayLikes.length > 0;
   const hasComments = post.comments && post.comments.length > 0;
@@ -385,8 +405,6 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
     interactHtml += `</div>`;
   }
 
-  const displayTime = post.displayTime || post.time || "刚刚";
-
   card.innerHTML = `
     <div class="moment-post-avatar" style="background-image: url('${cfg.avatar}')"></div>
     <div class="moment-post-body">
@@ -394,7 +412,7 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
       <div class="moment-post-text">${formatTextWithTime(post.text)}</div>
       ${imgsHtml ? `<div class="moment-post-images">${imgsHtml}</div>` : ""}
       <div class="moment-post-meta">
-        <span>${displayTime}</span>
+        <span>${post.displayTime || post.time || "刚刚"}</span>
         <button class="moment-like-btn ${isLiked ? "liked" : ""}">${isLiked ? "♥ 已赞" : "♡ 赞"}</button>
       </div>
       ${interactHtml}
@@ -423,6 +441,7 @@ function renderGlobalMoments() {
 
   const allPosts = [];
   Object.entries(storyData.characters || {}).forEach(([charId, cfg]) => {
+    if (cfg.isGroup) return;
     (cfg.moments || []).forEach((post, idx) => {
       if (!checkCondition(post.condition, charId)) return;
       const postKey = post.id || `${charId}_${idx}`;
@@ -445,10 +464,10 @@ function renderGlobalMoments() {
   });
 }
 
-// ====== Tab 1：渲染联系人列表 ======
+// ====== Tab 1：渲染联系人与群聊列表 ======
 function renderChatList() {
   chatListEl.innerHTML = "";
-  const charIds = Object.keys(storyData.characters || {});
+  const charIds = Object.keys(storyData.characters || {}).filter((id) => gameState.chars[id]?.unlocked);
   charIds.sort((a, b) => (gameState.chars[b].updatedAt || 0) - (gameState.chars[a].updatedAt || 0));
 
   let totalUnread = 0;
@@ -457,6 +476,8 @@ function renderChatList() {
     const cfg = storyData.characters[charId];
     const st = gameState.chars[charId];
     totalUnread += st.unread || 0;
+
+    const mentionHtml = st.hasMention ? `<span class="at-mention">[有人@我]</span>` : "";
 
     const item = document.createElement("div");
     item.className = "chat-item";
@@ -470,7 +491,7 @@ function renderChatList() {
           <div class="chat-item-name">${cfg.name}<span class="chat-item-role">${cfg.role || ""}</span></div>
           <div class="chat-item-time">${st.lastTime || ""}</div>
         </div>
-        <div class="chat-item-preview">${st.lastMsg || "点击开始聊天"}</div>
+        <div class="chat-item-preview">${mentionHtml}${st.lastMsg || "点击开始聊天"}</div>
       </div>
     `;
     item.addEventListener("click", () => openChat(charId));
@@ -483,6 +504,23 @@ function renderChatList() {
   } else {
     tabUnreadBadge.classList.add("hidden");
   }
+}
+
+// ====== 群聊发言人解析 ======
+function resolveSender(chatCfg, sender) {
+  if (!sender) {
+    return { name: chatCfg.name, avatar: chatCfg.avatar, charId: chatCfg.isGroup ? null : activeCharId };
+  }
+  if (typeof sender === "string") {
+    if (storyData.characters[sender] && !storyData.characters[sender].isGroup) {
+      return { name: storyData.characters[sender].name, avatar: storyData.characters[sender].avatar, charId: sender };
+    }
+    if (chatCfg.members?.[sender]) {
+      return { name: chatCfg.members[sender].name, avatar: chatCfg.members[sender].avatar, charId: null };
+    }
+    return { name: sender, avatar: chatCfg.avatar, charId: null };
+  }
+  return { name: sender.name || chatCfg.name, avatar: sender.avatar || chatCfg.avatar, charId: sender.charId || null };
 }
 
 // ====== 第二层：聊天窗口与记录渲染 ======
@@ -527,6 +565,138 @@ document.getElementById("closeEndingBtn").addEventListener("click", () => {
   endingModal.classList.remove("show");
 });
 
+// ====== 社死挑战：实时撤回与后台概率判定 ======
+function applyEffectsObj(eff, charId) {
+  if (!eff) return;
+  const targetId = eff.charId || charId;
+  const st = gameState.chars[targetId];
+  if (eff.stage !== undefined) gameState.stage = Math.max(gameState.stage, eff.stage);
+  if (eff.stress) gameState.stress = Math.max(0, Math.min(100, gameState.stress + eff.stress));
+  if (eff.affection && st && !storyData.characters[targetId]?.isGroup) {
+    st.affection = Math.max(0, Math.min(100, st.affection + eff.affection));
+  }
+  if (eff.flag) gameState.flags[eff.flag] = true;
+}
+
+function triggerOtherConfig(triggerCfg) {
+  if (!triggerCfg) return;
+  const list = Array.isArray(triggerCfg) ? triggerCfg : [triggerCfg];
+  list.forEach((t) => enqueueTrigger(t.charId, t.nodeId, t));
+}
+
+function handlePlayerRecall(charId, msgId) {
+  const st = gameState.chars[charId];
+  const idx = st?.history?.findIndex((h) => h.id === msgId);
+  if (idx === -1 || idx === undefined) return;
+
+  const item = st.history[idx];
+  const ch = item.recallChallenge;
+  if (!ch || ch.resolved || item.recalled) return;
+
+  const elapsedSec = (Date.now() - ch.sentAt) / 1000;
+  if (elapsedSec >= (ch.maxWindowSec || 120)) {
+    resolveRecallTimeout(charId, item);
+    return;
+  }
+
+  item.recalled = true;
+  ch.resolved = true;
+
+  const noticeItem = { id: item.id, type: "notice", text: "你撤回了一条消息" };
+  st.history[idx] = noticeItem;
+  st.lastMsg = "[你撤回了一条消息]";
+
+  if (activeCharId === charId) {
+    const oldEl = chatBox.querySelector(`[data-msg-id="${item.id}"]`);
+    if (oldEl) oldEl.replaceWith(createMessageNode(noticeItem, charId, false));
+  }
+
+  renderChatList();
+  saveGame();
+
+  // 根据撤回时点与是否已被静默瞥见决定后续节点
+  let nextNode = null;
+  if (ch.caught) {
+    nextNode = ch.onCaughtRecall || ch.onCloseCall || ch.onSafeRecall;
+  } else if (elapsedSec <= (ch.safeWindowSec ?? 5)) {
+    nextNode = ch.onSafeRecall;
+  } else {
+    nextNode = ch.onCloseCall || ch.onSafeRecall;
+  }
+
+  if (nextNode) {
+    setTimeout(() => playNode(charId, nextNode), 450);
+  }
+  syncWorldState(true);
+}
+
+function resolveRecallTimeout(charId, item) {
+  const ch = item.recallChallenge;
+  if (!ch || ch.resolved) return;
+  ch.resolved = true;
+
+  if (activeCharId === charId) {
+    const btn = chatBox.querySelector(`[data-recall-msg="${item.id}"]`);
+    if (btn) btn.remove();
+  }
+
+  applyEffectsObj(ch.timeoutEffects, charId);
+  triggerOtherConfig(ch.timeoutTriggerOther);
+  saveGame();
+
+  if (ch.onTimeout) {
+    playNode(charId, ch.onTimeout);
+  }
+  syncWorldState(true);
+}
+
+function tickRecallChallenges() {
+  const now = Date.now();
+  let dirty = false;
+
+  Object.entries(gameState.chars).forEach(([charId, st]) => {
+    (st.history || []).forEach((item) => {
+      const ch = item.recallChallenge;
+      if (!ch || ch.resolved || item.recalled) return;
+
+      const maxSec = ch.maxWindowSec || 120;
+      const safeSec = ch.safeWindowSec ?? 5;
+      const intervalSec = ch.checkIntervalSec || 5;
+      const elapsedSec = (now - ch.sentAt) / 1000;
+
+      if (elapsedSec >= maxSec) {
+        resolveRecallTimeout(charId, item);
+        return;
+      }
+
+      // 实时刷新撤回倒计时
+      if (activeCharId === charId) {
+        const btn = chatBox.querySelector(`[data-recall-msg="${item.id}"]`);
+        if (btn) btn.textContent = `撤回 ${Math.ceil(maxSec - elapsedSec)}s`;
+      }
+
+      // 超过 5 秒后按间隔静默判定是否被群友瞥见（不打断、不生硬弹窗）
+      if (!ch.caught && elapsedSec >= safeSec) {
+        const checksDue = Math.floor((elapsedSec - safeSec) / intervalSec) + 1;
+        if (checksDue > (ch.checksDone || 0)) {
+          ch.checksDone = checksDue;
+          const chance = Math.min(0.92, (ch.baseCatchChance ?? 0.25) + (checksDue - 1) * (ch.chanceStep ?? 0.15));
+          if (Math.random() < chance) {
+            ch.caught = true;
+            if (ch.caughtFlag) gameState.flags[ch.caughtFlag] = true;
+            applyEffectsObj(ch.caughtEffects, charId);
+            triggerOtherConfig(ch.caughtTriggerOther);
+            syncWorldState(true);
+          }
+          dirty = true;
+        }
+      }
+    });
+  });
+
+  if (dirty) saveGame();
+}
+
 function createMessageNode(item, charId, animate = false) {
   const cfg = storyData.characters[charId];
 
@@ -549,13 +719,32 @@ function createMessageNode(item, charId, animate = false) {
   msgEl.className = `message ${side} ${animate ? "animate-in" : ""}`;
   msgEl.dataset.msgId = item.id;
 
+  const senderInfo = side === "left" ? resolveSender(cfg, item.sender) : null;
   const avatar = document.createElement("div");
   avatar.className = "avatar";
-  avatar.style.backgroundImage = `url("${side === "right" ? storyData.playerAvatar : (item.avatar || cfg.avatar)}")`;
-  if (side === "left") {
-    avatar.addEventListener("click", () => openMoments(charId));
+  avatar.style.backgroundImage = `url("${side === "right" ? storyData.playerAvatar : (item.avatar || senderInfo.avatar)}")`;
+
+  const profileTargetId = side === "left" ? (cfg.isGroup ? senderInfo.charId : charId) : null;
+  if (profileTargetId && storyData.characters[profileTargetId] && !storyData.characters[profileTargetId].isGroup) {
+    avatar.classList.add("clickable");
+    avatar.addEventListener("click", () => openMoments(profileTargetId));
   }
   msgEl.appendChild(avatar);
+
+  // 左侧消息外包一层 msg-col，群聊时在气泡上方显示发言人昵称
+  let contentHost = msgEl;
+  if (side === "left") {
+    const col = document.createElement("div");
+    col.className = "msg-col";
+    if (cfg.isGroup && senderInfo?.name) {
+      const nameEl = document.createElement("div");
+      nameEl.className = "sender-name";
+      nameEl.textContent = senderInfo.name;
+      col.appendChild(nameEl);
+    }
+    msgEl.appendChild(col);
+    contentHost = col;
+  }
 
   if (item.type === "transfer") {
     const amount = Number(item.amount || 0);
@@ -578,7 +767,6 @@ function createMessageNode(item, charId, animate = false) {
       <div class="transfer-footer">微信转账</div>
     `;
 
-    // 点击收取对方发来的转账（支持附带好感/压力变动）
     if (side === "left" && !item.accepted) {
       card.addEventListener("click", () => {
         if (item.accepted) return;
@@ -587,13 +775,14 @@ function createMessageNode(item, charId, animate = false) {
         card.querySelector(".transfer-icon").textContent = "✓";
         card.querySelector(".transfer-note").textContent = "已收款";
 
-        const st = gameState.chars[charId];
+        const senderName = senderInfo?.name || cfg.name;
+        const targetAffId = senderInfo?.charId || charId;
         if (item.acceptEffects) {
           const eff = item.acceptEffects;
           const parts = [];
-          if (eff.affection) {
-            st.affection = Math.max(0, Math.min(100, st.affection + eff.affection));
-            parts.push(`${cfg.name}好感 ${eff.affection > 0 ? "+" : ""}${eff.affection}`);
+          if (eff.affection && gameState.chars[targetAffId] && !storyData.characters[targetAffId]?.isGroup) {
+            gameState.chars[targetAffId].affection = Math.max(0, Math.min(100, gameState.chars[targetAffId].affection + eff.affection));
+            parts.push(`${senderName}好感 ${eff.affection > 0 ? "+" : ""}${eff.affection}`);
           }
           if (eff.stress) {
             gameState.stress = Math.max(0, Math.min(100, gameState.stress + eff.stress));
@@ -603,14 +792,13 @@ function createMessageNode(item, charId, animate = false) {
           if (parts.length) showToast(`已收款 ${amountText} · ${parts.join("，")}`);
         }
 
-        recordTransaction(amount, `收款 · ${cfg.name}`, item.note || "微信转账", true);
-        pushHistory(charId, { type: "notice", text: `你已收取 ${cfg.name} 的转账 ${amountText}` });
-        syncUnlockedMoments(true);
+        recordTransaction(amount, `收款 · ${senderName}`, item.note || "微信转账", true);
+        pushHistory(charId, { type: "notice", text: `你已收取 ${senderName} 的转账 ${amountText}` });
+        syncWorldState(true);
         if (activeCharId === charId) renderOptions(charId);
-        flushAllTriggers();
       });
     }
-    msgEl.appendChild(card);
+    contentHost.appendChild(card);
   } else if (item.type === "voice") {
     const duration = item.duration || 5;
     const bubbleWidth = Math.min(72 + duration * 10, 220);
@@ -671,42 +859,58 @@ function createMessageNode(item, charId, animate = false) {
         scrollToBottom(true);
       });
     }
-    msgEl.appendChild(wrapper);
+    contentHost.appendChild(wrapper);
   } else if (item.type === "image") {
     const img = document.createElement("img");
     img.className = "msg-image";
     img.src = item.src;
     img.onload = () => scrollToBottom(false);
     img.addEventListener("click", () => openImagePreview(item.src));
-    msgEl.appendChild(img);
+    contentHost.appendChild(img);
   } else if (item.type === "sticker") {
     const img = document.createElement("img");
     img.className = "msg-sticker";
     img.src = item.src;
     img.onload = () => scrollToBottom(false);
-    msgEl.appendChild(img);
+    contentHost.appendChild(img);
   } else {
     const bubble = document.createElement("div");
     bubble.className = "bubble";
     bubble.textContent = item.text;
-    msgEl.appendChild(bubble);
-    if (item.blocked) {
+    contentHost.appendChild(bubble);
+
+    if (side === "right" && item.blocked) {
       const fail = document.createElement("span");
       fail.className = "fail-icon";
       fail.textContent = "!";
       msgEl.appendChild(fail);
+    }
+
+    // 社死挑战：在自己发出的绿色气泡左侧挂上实时撤回按钮
+    if (side === "right" && item.recallChallenge && !item.recallChallenge.resolved && !item.recalled) {
+      const remain = Math.max(1, Math.ceil((item.recallChallenge.maxWindowSec || 120) - (Date.now() - item.recallChallenge.sentAt) / 1000));
+      const recallBtn = document.createElement("button");
+      recallBtn.className = "recall-action-btn";
+      recallBtn.dataset.recallMsg = item.id;
+      recallBtn.textContent = `撤回 ${remain}s`;
+      recallBtn.addEventListener("click", () => handlePlayerRecall(charId, item.id));
+      msgEl.appendChild(recallBtn);
     }
   }
   return msgEl;
 }
 
 function pushHistory(charId, item, previewText) {
+  const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
   item.id = item.id || `m_${msgSeq++}`;
   st.history.push(item);
 
   if (previewText) {
-    st.lastMsg = previewText;
+    const senderPrefix = (cfg.isGroup && item.side === "left" && item.sender)
+      ? `${resolveSender(cfg, item.sender).name}: `
+      : "";
+    st.lastMsg = `${senderPrefix}${previewText}`;
     st.lastTime = getRealTimeInfo().timeStr;
     st.updatedAt = Date.now();
   }
@@ -716,6 +920,7 @@ function pushHistory(charId, item, previewText) {
     scrollToBottom(true);
   } else if (item.side === "left") {
     st.unread += 1;
+    if (item.mentionMe) st.hasMention = true;
   }
 
   renderChatList();
@@ -760,8 +965,11 @@ function openChat(charId) {
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
   st.unread = 0;
+  st.hasMention = false;
 
   chatTitleEl.textContent = st.typingText || cfg.name;
+  openMomentsBtn.style.visibility = cfg.isGroup ? "hidden" : "visible";
+
   chatBox.innerHTML = "";
   st.history.forEach((item) => {
     chatBox.appendChild(createMessageNode(item, charId, false));
@@ -793,8 +1001,10 @@ function closeChat() {
 }
 
 document.getElementById("chatBackBtn").addEventListener("click", () => history.back());
-document.getElementById("openMomentsBtn").addEventListener("click", () => {
-  if (activeCharId) openMoments(activeCharId);
+openMomentsBtn.addEventListener("click", () => {
+  if (activeCharId && !storyData.characters[activeCharId]?.isGroup) {
+    openMoments(activeCharId);
+  }
 });
 
 // ====== 待触发队列 ======
@@ -819,7 +1029,7 @@ function enqueueTrigger(charId, nodeId, trigger = {}) {
 function flushTriggers(charId) {
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
-  if (!cfg || !st || st.playing || triggerTimers[charId]) return;
+  if (!cfg || !st || !st.unlocked || st.playing || triggerTimers[charId]) return;
 
   const idx = st.pendingTriggers.findIndex((t) => {
     if (!t.allowBeforeStart && cfg.startNode && !st.doneNodes.includes(cfg.startNode)) return false;
@@ -868,14 +1078,13 @@ async function handleOptionClick(charId, opt) {
 
   let sentItem = null;
 
-  // 玩家主动发转账：自动扣款并结算转账附带的好感度
   if (opt.transfer) {
     const amt = Number(opt.transfer.amount || 0);
     const transferAff = opt.transfer.affection !== undefined
       ? opt.transfer.affection
       : (opt.effects?.affection !== undefined ? 0 : Math.min(15, Math.max(2, Math.floor(amt / 200))));
 
-    if (transferAff !== 0) {
+    if (transferAff !== 0 && !cfg.isGroup) {
       st.affection = Math.max(0, Math.min(100, st.affection + transferAff));
       showToast(`已转账 ¥${amt} · ${cfg.name}好感 ${transferAff > 0 ? "+" : ""}${transferAff}`);
     }
@@ -893,12 +1102,25 @@ async function handleOptionClick(charId, opt) {
 
   const replyText = opt.sendText !== undefined ? opt.sendText : (opt.transfer ? "" : opt.text);
   if (replyText) {
-    sentItem = pushHistory(charId, {
+    const msgPayload = {
       type: "text",
       side: "right",
       text: formatTextWithTime(replyText),
       blocked: false
-    }, formatTextWithTime(replyText));
+    };
+
+    // 若为社死挑战选项，挂载现实时间撤回倒计时与静默抓包配置
+    if (opt.recallChallenge) {
+      msgPayload.recallChallenge = {
+        ...opt.recallChallenge,
+        sentAt: Date.now(),
+        checksDone: 0,
+        caught: false,
+        resolved: false
+      };
+    }
+
+    sentItem = pushHistory(charId, msgPayload, formatTextWithTime(replyText));
   }
 
   if (opt.cost && !opt.transfer) {
@@ -906,21 +1128,10 @@ async function handleOptionClick(charId, opt) {
   }
 
   if (opt.effects) {
-    if (opt.effects.stage !== undefined) {
-      gameState.stage = Math.max(gameState.stage, opt.effects.stage);
-    }
-    if (opt.effects.stress) {
-      gameState.stress = Math.max(0, Math.min(100, gameState.stress + opt.effects.stress));
-    }
+    applyEffectsObj(opt.effects, charId);
     if (opt.effects.money) {
       const m = Number(opt.effects.money);
       recordTransaction(m, m > 0 ? `入账 · ${cfg.name}` : `支出 · ${cfg.name}`, opt.effects.moneyNote || "", true);
-    }
-    if (opt.effects.affection) {
-      st.affection = Math.max(0, Math.min(100, st.affection + opt.effects.affection));
-    }
-    if (opt.effects.flag) {
-      gameState.flags[opt.effects.flag] = true;
     }
     saveGame();
   }
@@ -944,17 +1155,12 @@ async function handleOptionClick(charId, opt) {
     await sleep(700);
   }
 
-  if (opt.triggerOther) {
-    const list = Array.isArray(opt.triggerOther) ? opt.triggerOther : [opt.triggerOther];
-    list.forEach((t) => enqueueTrigger(t.charId, t.nodeId, t));
-  }
+  triggerOtherConfig(opt.triggerOther);
+  syncWorldState(true);
 
-  syncUnlockedMoments(true);
-
-  if (opt.next) {
+  if (opt.next && !opt.recallChallenge) {
     playNode(charId, opt.next);
   }
-  flushAllTriggers();
 }
 
 async function playNode(charId, nodeId) {
@@ -980,22 +1186,26 @@ async function playNode(charId, nodeId) {
 
     if (msg.type === "time_divider") {
       pushHistory(charId, { type: "time_divider", text: getRealTimeInfo().timeStr });
+    } else if (msg.type === "notice") {
+      pushHistory(charId, { type: "notice", text: formatTextWithTime(msg.text) });
+      await sleep(300);
     } else if (msg.type === "fake_typing") {
-      setTypingTitle(charId, "对方正在输入...");
+      if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
       await sleep(msg.duration || 2200);
-      setTypingTitle(charId, null);
+      if (!cfg.isGroup) setTypingTitle(charId, null);
       await sleep(msg.gap || 700);
     } else if (msg.type === "recall") {
       await sleep(350 + Math.random() * 300);
-      setTypingTitle(charId, "对方正在输入...");
+      if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
       await sleep(calcTypingTime(msg.text, msg.typingTime));
-      setTypingTitle(charId, null);
+      if (!cfg.isGroup) setTypingTitle(charId, null);
 
       const text = formatTextWithTime(msg.text);
-      const item = pushHistory(charId, { type: "text", side: "left", text }, text);
+      const item = pushHistory(charId, { type: "text", side: "left", sender: msg.sender, text }, text);
       await sleep(msg.stay || 1800);
 
-      const noticeText = `"${cfg.name}" 撤回了一条消息`;
+      const senderName = resolveSender(cfg, msg.sender).name;
+      const noticeText = `"${senderName}" 撤回了一条消息`;
       const idx = st.history.findIndex((h) => h.id === item.id);
       if (idx !== -1) st.history[idx] = { id: item.id, type: "notice", text: noticeText };
       st.lastMsg = "[撤回了一条消息]";
@@ -1012,6 +1222,7 @@ async function playNode(charId, nodeId) {
       pushHistory(charId, {
         type: "transfer",
         side: "left",
+        sender: msg.sender,
         amount: amt,
         note: msg.note || "请收款",
         acceptEffects: msg.acceptEffects || null,
@@ -1020,12 +1231,13 @@ async function playNode(charId, nodeId) {
       await sleep(450);
     } else if (msg.type === "voice") {
       await sleep(350);
-      setTypingTitle(charId, "对方正在讲话...");
+      if (!cfg.isGroup) setTypingTitle(charId, "对方正在讲话...");
       await sleep(Math.min((msg.duration || 4) * 320, 2000));
-      setTypingTitle(charId, null);
+      if (!cfg.isGroup) setTypingTitle(charId, null);
       pushHistory(charId, {
         type: "voice",
         side: "left",
+        sender: msg.sender,
         duration: msg.duration || 5,
         audio: msg.audio || "",
         transcript: msg.transcript || ""
@@ -1033,19 +1245,25 @@ async function playNode(charId, nodeId) {
       await sleep(400);
     } else if (msg.type === "image") {
       await sleep(550);
-      pushHistory(charId, { type: "image", side: "left", src: msg.src }, "[图片]");
+      pushHistory(charId, { type: "image", side: "left", sender: msg.sender, src: msg.src }, "[图片]");
       await sleep(450);
     } else if (msg.type === "sticker") {
       await sleep(400);
-      pushHistory(charId, { type: "sticker", side: "left", src: msg.src }, "[动画表情]");
+      pushHistory(charId, { type: "sticker", side: "left", sender: msg.sender, src: msg.src }, "[动画表情]");
       await sleep(400);
     } else {
       await sleep(350 + Math.random() * 350);
-      setTypingTitle(charId, "对方正在输入...");
+      if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
       await sleep(calcTypingTime(msg.text, msg.typingTime));
-      setTypingTitle(charId, null);
+      if (!cfg.isGroup) setTypingTitle(charId, null);
       const text = formatTextWithTime(msg.text);
-      pushHistory(charId, { type: "text", side: "left", text }, text);
+      pushHistory(charId, {
+        type: "text",
+        side: "left",
+        sender: msg.sender,
+        mentionMe: Boolean(msg.mentionMe),
+        text
+      }, text);
       await sleep(250 + Math.random() * 250);
     }
   }
@@ -1054,7 +1272,7 @@ async function playNode(charId, nodeId) {
   st.activeNode = null;
   if (!st.doneNodes.includes(nodeId)) st.doneNodes.push(nodeId);
 
-  syncUnlockedMoments(true);
+  syncWorldState(true);
 
   if (node.branches?.length) {
     const matched = node.branches.find((b) => checkCondition(b.condition, charId));
@@ -1078,8 +1296,6 @@ async function playNode(charId, nodeId) {
     await sleep(500);
     showEndingCard(node.ending);
   }
-
-  flushAllTriggers();
 }
 
 // ====== 第三层：单人朋友圈 ======
@@ -1110,8 +1326,9 @@ function renderSingleMomentsFeed(charId) {
 }
 
 function openMoments(charId) {
-  momentsCharId = charId;
   const cfg = storyData.characters[charId];
+  if (!cfg || cfg.isGroup) return;
+  momentsCharId = charId;
 
   document.getElementById("momentsTopTitle").textContent = `${cfg.name}的朋友圈`;
   document.getElementById("momentsName").textContent = cfg.name;
@@ -1163,16 +1380,12 @@ function renderDebugPanel() {
   `;
   const moneyInput = moneyRow.querySelector("input");
   const moneyValEl = moneyRow.querySelector(".debug-val");
-  moneyInput.addEventListener("input", (e) => {
-    moneyValEl.textContent = `¥${e.target.value}`;
-  });
+  moneyInput.addEventListener("input", (e) => { moneyValEl.textContent = `¥${e.target.value}`; });
   moneyInput.addEventListener("change", (e) => {
     const delta = Number(e.target.value) - gameState.money;
-    // 调试面板调钱不触发短时压力波动（isReal = false）
     recordTransaction(delta, "数值调试调整", "测试面板", false);
     if (activeCharId) renderOptions(activeCharId);
-    syncUnlockedMoments(true);
-    flushAllTriggers();
+    syncWorldState(true);
   });
   debugBody.appendChild(moneyRow);
 
@@ -1188,8 +1401,7 @@ function renderDebugPanel() {
     gameState.stage = Number(e.target.value);
     stageValEl.textContent = gameState.stage;
     saveGame();
-    syncUnlockedMoments(true);
-    flushAllTriggers();
+    syncWorldState(true);
   });
   debugBody.appendChild(stageRow);
 
@@ -1206,12 +1418,12 @@ function renderDebugPanel() {
     stressValEl.textContent = gameState.stress;
     saveGame();
     if (activeCharId) renderOptions(activeCharId);
-    syncUnlockedMoments(true);
-    flushAllTriggers();
+    syncWorldState(true);
   });
   debugBody.appendChild(stressRow);
 
   Object.entries(storyData.characters || {}).forEach(([id, cfg]) => {
+    if (cfg.isGroup) return;
     const row = document.createElement("div");
     row.className = "debug-row";
     const val = gameState.chars[id].affection;
@@ -1226,8 +1438,7 @@ function renderDebugPanel() {
       valEl.textContent = e.target.value;
       saveGame();
       if (activeCharId) renderOptions(activeCharId);
-      syncUnlockedMoments(true);
-      flushAllTriggers();
+      syncWorldState(true);
     });
     debugBody.appendChild(row);
   });
@@ -1259,6 +1470,7 @@ async function init() {
   history.replaceState({ view: "list" }, "");
   applyThemeByTime();
   setInterval(applyThemeByTime, 60000);
+  setInterval(tickRecallChallenges, 1000);
 
   try {
     const res = await fetch(`story.json?t=${Date.now()}`);
@@ -1307,6 +1519,7 @@ async function init() {
       if (savedChar) {
         savedChar.playing = false;
         savedChar.typingText = null;
+        savedChar.unlocked = savedChar.unlocked ?? !cfg.unlockCondition;
         savedChar.doneNodes = savedChar.doneNodes || [];
         savedChar.pendingTriggers = savedChar.pendingTriggers || [];
         if (!savedChar.history || savedChar.history.length === 0) {
@@ -1319,6 +1532,8 @@ async function init() {
       } else {
         gameState.chars[id] = {
           affection: cfg.initialAffection ?? 50,
+          unlocked: !cfg.unlockCondition,
+          hasMention: Boolean(cfg.initialMention),
           history: [],
           pendingOptions: [],
           doneNodes: [],
@@ -1338,11 +1553,11 @@ async function init() {
       tabMomentsDot.classList.remove("hidden");
     }
 
-    syncUnlockedMoments(false);
+    syncWorldState(false);
     renderChatList();
     renderGlobalMoments();
     renderWallet();
-    flushAllTriggers();
+    tickRecallChallenges();
   } catch (err) {
     chatListEl.innerHTML = `<div class="moments-empty">读取 story.json 失败，请检查文件名与 JSON 格式。</div>`;
     console.error(err);

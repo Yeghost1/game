@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>微信</title>
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
   <!-- 第一层：三栏主界面（联系人 / 朋友圈 / 余额） -->
@@ -99,7 +99,7 @@
     </nav>
   </section>
 
-  <!-- 第二层：聊天窗口页 -->
+  <!-- 第二层：聊天窗口页（兼容单聊与群聊） -->
   <section class="view view-chat" id="viewChat">
     <header class="header">
       <div class="header-left">
@@ -155,9 +155,9 @@
     </div>
   </div>
 
-  <!-- 轻量状态提示条（点赞/转账/资金波动反馈） -->
+  <!-- 轻量状态提示条 -->
   <div class="toast" id="toast"></div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

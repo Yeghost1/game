@@ -311,7 +311,7 @@ function renderActionBar() {
           <div class="action-title">${act.title}</div>
           <div class="action-meta">${act.timeLabel || ""}${act.location ? ` · ${act.location}` : ""}</div>
         </div>
-        <button class="action-go-btn" data-action-id="${id}">赴约</button>
+        <button class="action-go-btn" data-action-id="${id}">${act.btnText || "赴约"}</button>
       </div>
     `;
   }).join("");
@@ -322,8 +322,14 @@ function renderActionBar() {
 }
 
 function startCutscene(actionId) {
-  const act = storyData.actions?.[actionId];
-  if (!act) return;
+  const baseAct = storyData.actions?.[actionId];
+  if (!baseAct) return;
+
+  const count = gameState.actionCounts[actionId] || 0;
+  const variant = Array.isArray(baseAct.variants) && baseAct.variants.length
+    ? baseAct.variants[Math.min(count, baseAct.variants.length - 1)]
+    : null;
+  const act = variant ? { ...baseAct, ...variant } : baseAct;
 
   stopCurrentVoice();
   activeCutscene = { actionId, act, index: 0 };

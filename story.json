@@ -1,4 +1,5 @@
 {
+  "initialMoney": 8000,
   "playerAvatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%234A90E2'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E我%3C/text%3E%3C/svg%3E",
   "characters": {
     "linqing": {
@@ -13,6 +14,8 @@
       "startNode": "lq_01",
       "moments": [
         {
+          "id": "lq_m1",
+          "order": 50,
           "time": "2小时前",
           "text": "周末在高尔夫球场跟几个老朋友聊新项目。年轻人还是要多拼，别总想着躺平。",
           "likes": ["阿艺"],
@@ -27,7 +30,8 @@
           ],
           "options": [
             {
-              "text": "好的林总，我周末加班改（压力+40，触发何璇新消息）",
+              "text": "【忍气接下加班】（压力+40，拿加班费）",
+              "sendText": "好的林总，我周末加班改完发您。",
               "effects": { "stress": 40 },
               "triggerOther": {
                 "charId": "hexuan",
@@ -35,16 +39,23 @@
                 "condition": { "doneNode": "hx_01" },
                 "waitReply": true
               },
-              "next": "lq_02"
+              "next": "lq_bonus"
             },
             {
-              "text": "周末约了女朋友，周一早点到公司改行吗？（压力+10）",
+              "text": "【委婉推脱】（压力+10）",
+              "sendText": "林总，周末约了女朋友，周一早点到公司改行吗？",
               "effects": { "stress": 10 },
-              "next": "lq_02"
+              "next": "lq_cold"
             }
           ]
         },
-        "lq_02": {
+        "lq_bonus": {
+          "messages": [
+            { "type": "text", "text": "不错，年轻人就该这样。这是周末辛苦费，点一下收款。" },
+            { "type": "transfer", "amount": 1500, "note": "周末加班补贴" }
+          ]
+        },
+        "lq_cold": {
           "messages": [
             { "type": "text", "text": "行，年轻人自己把握分寸。" }
           ]
@@ -66,19 +77,23 @@
       "startNode": "hx_01",
       "moments": [
         {
-          "time": "10分钟前",
+          "id": "hx_m_betray",
+          "time": "刚刚",
           "text": "【高压+低好感触发】谢谢林总请的晚餐，刚毕业能遇到愿意指点自己的前辈太幸运了✨",
           "likes": ["林清"],
           "condition": { "minStress": 65, "maxAffection": 50 }
         },
         {
-          "time": "1小时前",
+          "id": "hx_m_ntr",
+          "time": "刚刚",
           "text": "【高好感+高压触发】新买的裙子，某人说周末没空陪我，那我只能自己出去逛啦～",
           "likes": ["林清"],
           "condition": { "minStress": 65, "minAffection": 65 }
         },
         {
-          "time": "昨天",
+          "id": "hx_m1",
+          "order": 30,
+          "time": "昨天 18:20",
           "text": "拿到毕业证啦！以后也要一起好好生活呀 🎓",
           "likes": ["我"]
         }
@@ -90,13 +105,24 @@
             { "type": "text", "text": "宝！现在 {{time}} 了，你下班没？周末去吃那家新开的日料好不好呀？" }
           ],
           "options": [
-            { "text": "好呀，周末全听你的（好感+10）", "effects": { "affection": 10 }, "next": "hx_sweet" },
-            { "text": "别闹了，我最近忙得要死（好感-30，压力+15）", "effects": { "affection": -30, "stress": 15 }, "next": "hx_cold" }
+            {
+              "text": "【直接转账 520 哄她】（好感+15）",
+              "transfer": { "amount": 520, "note": "去吃日料，不够再找我" },
+              "sendText": "好呀，先转你520订位子，周末全听你的。",
+              "effects": { "affection": 15 },
+              "next": "hx_sweet"
+            },
+            {
+              "text": "【烦躁敷衍】（好感-30，压力+15）",
+              "sendText": "别闹了，我最近忙得要死。",
+              "effects": { "affection": -30, "stress": 15 },
+              "next": "hx_cold"
+            }
           ]
         },
         "hx_sweet": {
           "messages": [
-            { "type": "text", "text": "耶！那我先去订位子啦～（点我头像或右上角 ••• 可看朋友圈）" }
+            { "type": "text", "text": "哇！谢谢老公！那我先去订位子啦～" }
           ]
         },
         "hx_cold": {
@@ -124,11 +150,14 @@
       "startNode": "ay_01",
       "moments": [
         {
+          "id": "ay_m_secret",
           "time": "刚刚",
           "text": "【发现秘密后触发】今晚失眠。有些账，早晚要还。",
           "condition": { "flag": "ayi_secret" }
         },
         {
+          "id": "ay_m1",
+          "order": 40,
           "time": "昨天 22:10",
           "text": "冰美式续命的一天，下班去练普拉提。",
           "likes": ["林清"]
@@ -143,13 +172,24 @@
             { "type": "text", "text": "抱歉发错窗口了，你没看清吧？" }
           ],
           "options": [
-            { "text": "我看见了。晚上出来聊聊吧（标记秘密）", "effects": { "flag": "ayi_secret", "affection": -15 }, "next": "ay_02" },
-            { "text": "没看清，刚在接水（好感+15）", "effects": { "flag": "ayi_secret", "affection": 15 }, "next": "ay_02" }
+            {
+              "text": "【高压专属：借题施压】（需压力≥60）",
+              "sendText": "我看清了。今晚下班别走，单独聊聊这笔返点。",
+              "condition": { "minStress": 60 },
+              "effects": { "flag": "ayi_secret", "affection": -20 },
+              "next": "ay_02"
+            },
+            {
+              "text": "【装作没看见】（好感+15）",
+              "sendText": "没看清，刚在接水，怎么了？",
+              "effects": { "flag": "ayi_secret", "affection": 15 },
+              "next": "ay_02"
+            }
           ]
         },
         "ay_02": {
           "messages": [
-            { "type": "text", "text": "……行，晚点再说。（现在点我头像看朋友圈，会多出一条新动态）" }
+            { "type": "text", "text": "……行，晚点再说。" }
           ]
         }
       }
@@ -166,12 +206,15 @@
       "startNode": "xt_01",
       "moments": [
         {
-          "time": "30分钟前",
+          "id": "xt_m_queen",
+          "time": "刚刚",
           "text": "【高压+高好感触发】新室友笨手笨脚的，看来得立点规矩天天盯着管教才行。",
           "condition": { "minStress": 70, "minAffection": 70 }
         },
         {
-          "time": "昨天",
+          "id": "xt_m1",
+          "order": 20,
+          "time": "昨天 16:40",
           "text": "今天按了五个程序员，手腕快断了，下班撸串去！",
           "likes": ["我"]
         }
@@ -188,12 +231,18 @@
             }
           ],
           "options": [
-            { "text": "被你发现了，今晚老时间（好感+20）", "effects": { "affection": 20 }, "next": "xt_02" }
+            {
+              "text": "【预付 398 加钟解压】（压力-20，好感+20）",
+              "transfer": { "amount": 398, "note": "今晚留最里面包间" },
+              "sendText": "被你发现了，今晚老时间，帮我好好按按。",
+              "effects": { "stress": -20, "affection": 20 },
+              "next": "xt_02"
+            }
           ]
         },
         "xt_02": {
           "messages": [
-            { "type": "text", "text": "行，给你留最里面那个包间。" }
+            { "type": "text", "text": "爽快！给你留最里面那个包间。" }
           ]
         }
       }
@@ -210,16 +259,20 @@
       "startNode": "bb_01",
       "moments": [
         {
+          "id": "bb_m_mama",
           "time": "刚刚",
           "text": "【高压+高好感触发】外面的世界太吵了，乖孩子累了就回来休息吧。",
           "condition": { "minStress": 70, "minAffection": 75 }
         },
         {
+          "id": "bb_m_tribute",
           "time": "刚刚",
           "text": "【高压+中低好感触发】今天收到了很乖的礼物，脱敏训练很有成效。",
           "condition": { "minStress": 70, "maxAffection": 65 }
         },
         {
+          "id": "bb_m1",
+          "order": 10,
           "time": "2天前",
           "text": "睡前放下手机半小时，听听白噪音。",
           "likes": ["我"]
@@ -238,13 +291,36 @@
             }
           ],
           "options": [
-            { "text": "白医生，我真的很累，什么都不想管了（好感+25）", "effects": { "affection": 25 }, "next": "bb_02" }
+            {
+              "text": "【转账 2000 预约深夜私人催眠】（测试分流与结局卡）",
+              "transfer": { "amount": 2000, "note": "私人诊疗费" },
+              "sendText": "白医生，我真的很累，今晚想做一次深度催眠。",
+              "effects": { "affection": 25 },
+              "next": "bb_route_check"
+            }
           ]
         },
-        "bb_02": {
-          "messages": [
-            { "type": "text", "text": "没关系，慢慢说给我听就好。" }
+        "bb_route_check": {
+          "branches": [
+            { "condition": { "minStress": 70, "minAffection": 75 }, "next": "bb_end_mama" },
+            { "next": "bb_normal" }
           ]
+        },
+        "bb_normal": {
+          "messages": [
+            { "type": "text", "text": "收到。今晚十点诊室见，不用再勉强自己了。（把压力拉到70以上再选，会触发结局分流）" }
+          ]
+        },
+        "bb_end_mama": {
+          "messages": [
+            { "type": "text", "text": "乖，外面的世界把你磋磨得太辛苦了。以后什么都不用管，听话待在我身边就好。" }
+          ],
+          "ending": {
+            "id": "baibing_mama",
+            "title": "白冰 · 仁爱「妈妈」线",
+            "subtitle": "达成条件：高压状态 + 深度依赖",
+            "desc": "（演示结局卡片）你彻底卸下了成年人的重担，把精神与生活的控制权交给了唯一接纳你脆弱的人。"
+          }
         }
       }
     }

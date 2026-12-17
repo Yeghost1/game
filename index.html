@@ -4,19 +4,99 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>微信</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
-  <!-- 第一层：消息列表页 -->
+  <!-- 第一层：三栏主界面（联系人 / 朋友圈 / 余额） -->
   <section class="view view-list" id="viewList">
     <header class="header">
       <div class="header-left"></div>
-      <div class="header-title" id="listHeaderTitle">微信</div>
+      <div class="header-title" id="listHeaderTitle">联系人</div>
       <div class="header-right">
         <button class="header-btn" id="openDebugBtn">数值</button>
       </div>
     </header>
-    <main class="list-container" id="chatList"></main>
+
+    <div class="tab-pages">
+      <!-- Tab 1：联系人（消息列表） -->
+      <main class="tab-page active" id="tabContacts">
+        <div class="list-container" id="chatList"></div>
+      </main>
+
+      <!-- Tab 2：全局朋友圈（所有人按时序呈现） -->
+      <main class="tab-page" id="tabMoments">
+        <div class="moments-scroll" id="globalMomentsScroll">
+          <div class="moments-cover global-cover">
+            <div class="moments-profile">
+              <span class="moments-name">我</span>
+              <div class="moments-avatar" id="globalPlayerAvatar"></div>
+            </div>
+          </div>
+          <div class="moments-feed" id="globalMomentsFeed"></div>
+        </div>
+      </main>
+
+      <!-- Tab 3：余额与出入账明细 -->
+      <main class="tab-page" id="tabWallet">
+        <div class="wallet-scroll">
+          <div class="wallet-card">
+            <div class="wallet-card-label">我的零钱</div>
+            <div class="wallet-card-amount" id="walletAmount">¥8000.00</div>
+            <div class="wallet-card-stats">
+              <div class="wallet-stat">
+                <span>累计入账</span>
+                <strong id="walletIncome">+¥0.00</strong>
+              </div>
+              <div class="wallet-stat-divider"></div>
+              <div class="wallet-stat">
+                <span>累计支出</span>
+                <strong id="walletExpense">-¥0.00</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="ledger-section">
+            <div class="ledger-header">账单明细</div>
+            <div class="ledger-list" id="ledgerList"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- 仿微信底部三栏导航 -->
+    <nav class="tab-bar" id="tabBar">
+      <button class="tab-item active" data-tab="contacts">
+        <span class="tab-icon-wrap">
+          <svg class="tab-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+          </svg>
+          <span class="tab-badge hidden" id="tabUnreadBadge">0</span>
+        </span>
+        <span class="tab-label">联系人</span>
+      </button>
+
+      <button class="tab-item" data-tab="moments">
+        <span class="tab-icon-wrap">
+          <svg class="tab-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>
+          </svg>
+          <span class="tab-dot hidden" id="tabMomentsDot"></span>
+        </span>
+        <span class="tab-label">朋友圈</span>
+      </button>
+
+      <button class="tab-item" data-tab="wallet">
+        <span class="tab-icon-wrap">
+          <svg class="tab-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2"/>
+            <path d="M16 12h4"/>
+            <circle cx="16" cy="12" r="1" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="tab-label">余额</span>
+      </button>
+    </nav>
   </section>
 
   <!-- 第二层：聊天窗口页 -->
@@ -34,7 +114,7 @@
     <footer class="options-bar hidden" id="optionsBar"></footer>
   </section>
 
-  <!-- 第三层：角色资料与朋友圈页 -->
+  <!-- 第三层：角色个人资料与朋友圈页 -->
   <section class="view view-moments" id="viewMoments">
     <header class="moments-topbar">
       <button class="moments-back-btn" id="momentsBackBtn">‹</button>
@@ -53,17 +133,28 @@
     </main>
   </section>
 
-  <!-- 测试用数值调试面板 -->
+  <!-- 数值调试面板 -->
   <div class="debug-modal" id="debugModal">
     <div class="debug-sheet">
       <div class="debug-header">
-        <span>数值调试（实时影响朋友圈）</span>
+        <span>数值调试（实时影响剧情与朋友圈）</span>
         <button class="debug-close" id="closeDebugBtn">完成</button>
       </div>
       <div class="debug-body" id="debugBody"></div>
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <!-- 结局达成弹窗 -->
+  <div class="ending-modal" id="endingModal">
+    <div class="ending-card">
+      <div class="ending-tag">结局达成</div>
+      <h2 class="ending-title" id="endingTitle"></h2>
+      <p class="ending-sub" id="endingSub"></p>
+      <p class="ending-desc" id="endingDesc"></p>
+      <button class="ending-btn" id="closeEndingBtn">继续浏览聊天</button>
+    </div>
+  </div>
+
+  <script src="app.js?v=6"></script>
 </body>
 </html>

@@ -110,6 +110,9 @@ function stopCurrentVoice() {
   if (activeVoice.timer) {
     clearTimeout(activeVoice.timer);
   }
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
   if (activeVoice.bubbleEl) {
     activeVoice.bubbleEl.classList.remove("playing");
   }

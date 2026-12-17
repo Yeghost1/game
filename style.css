@@ -558,3 +558,83 @@ body.dark-mode .toast { background-color: rgba(245, 245, 245, 0.92); color: #111
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.06); }
 }
+
+/* ====== 5秒限时截图按钮（证据获取） ====== */
+.screenshot-btn {
+  align-self: center;
+  margin-left: 8px;
+  flex-shrink: 0;
+  background-color: rgba(7, 193, 96, 0.14);
+  color: #07C160;
+  border: 1px solid rgba(7, 193, 96, 0.45);
+  border-radius: 12px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  animation: pulse-snap 1s infinite;
+}
+.screenshot-btn:disabled {
+  animation: none;
+  background-color: rgba(0, 0, 0, 0.06);
+  color: #888888;
+  border-color: transparent;
+  cursor: default;
+}
+@keyframes pulse-snap {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+/* ====== 聊天视频 & 未填充素材智能占位 ====== */
+.msg-video-wrap {
+  max-width: 210px;
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: #111111;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+.msg-video-wrap video {
+  width: 100%;
+  max-height: 260px;
+  display: block;
+  object-fit: cover;
+}
+.media-placeholder {
+  width: 196px;
+  padding: 12px 10px;
+  border-radius: 6px;
+  background-color: #F4F5F7;
+  border: 1px dashed #C0C4CC;
+  color: #555555;
+  font-size: 13px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.media-placeholder.video-ph {
+  background-color: #1E242B;
+  border-color: #4A5568;
+  color: #E2E8F0;
+}
+.ph-path {
+  font-size: 11px;
+  color: #888888;
+  font-family: ui-monospace, Menlo, monospace;
+  word-break: break-all;
+}
+.sticker-placeholder {
+  width: 104px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  background-color: rgba(0, 0, 0, 0.04);
+  border: 1px dashed #CCCCCC;
+  text-align: center;
+  font-size: 12px;
+  color: #666666;
+  line-height: 1.4;
+}
+body.dark-mode .media-placeholder { background-color: #242424; border-color: #444444; color: #CCCCCC; }
+body.dark-mode .sticker-placeholder { background-color: rgba(255, 255, 255, 0.05); border-color: #444444; color: #AAAAAA; }

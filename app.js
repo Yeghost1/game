@@ -1,5 +1,7 @@
 const DEBUG_HOUR = null; // 改成 2 可模拟凌晨 2 点自动深色模式
-const SAVE_KEY = "wechat_vn_save_v3";
+const SAVE_KEY = "wechat_vn_save_v4";
+const MONEY_SHOCK_WINDOW_MS = 60 * 1000; // 短时间判定窗口：60 秒
+const MONEY_SHOCK_THRESHOLD = 1500;      // 短时净变动触发压力阈值：¥1500
 
 const viewChat = document.getElementById("viewChat");
 const viewMoments = document.getElementById("viewMoments");
@@ -19,6 +21,7 @@ const ledgerListEl = document.getElementById("ledgerList");
 const debugModal = document.getElementById("debugModal");
 const debugBody = document.getElementById("debugBody");
 const endingModal = document.getElementById("endingModal");
+const toastEl = document.getElementById("toast");
 
 let storyData = {};
 let activeTab = "contacts"; // contacts | moments | wallet
@@ -26,6 +29,8 @@ let activeCharId = null;
 let momentsCharId = null;
 let msgSeq = 1;
 let activeVoice = { audio: null, timer: null, bubbleEl: null };
+let toastQueue = [];
+let toastTimer = null;
 
 // 全局状态
 const gameState = {
@@ -35,13 +40,35 @@ const gameState = {
   flags: {},
   endings: [],
   transactions: [],
-  momentUnlockTimes: {}, // 记录动态解锁时间戳，保证按真实触发时序排到最前
+  momentUnlockTimes: {},
+  likedMoments: {},      // 记录当前点赞状态
+  likeRewarded: {},      // 记录是否已结算过该条动态的点赞数值（防刷分）
   hasUnreadMoment: false,
   chars: {}
 };
 const triggerTimers = {};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ====== 轻量提示条（队列防覆盖） ======
+function showToast(text) {
+  if (!text) return;
+  toastQueue.push(text);
+  if (!toastTimer) playNextToast();
+}
+
+function playNextToast() {
+  if (!toastQueue.length) {
+    toastTimer = null;
+    return;
+  }
+  toastEl.textContent = toastQueue.shift();
+  toastEl.classList.add("show");
+  toastTimer = setTimeout(() => {
+    toastEl.classList.remove("show");
+    toastTimer = setTimeout(playNextToast, 260);
+  }, 2200);
+}
 
 // ====== 自动存档与读档 ======
 function saveGame() {
@@ -55,6 +82,8 @@ function saveGame() {
       endings: gameState.endings,
       transactions: gameState.transactions,
       momentUnlockTimes: gameState.momentUnlockTimes,
+      likedMoments: gameState.likedMoments,
+      likeRewarded: gameState.likeRewarded,
       hasUnreadMoment: gameState.hasUnreadMoment,
       chars: gameState.chars
     };
@@ -109,8 +138,36 @@ function applyThemeByTime() {
 listHeaderTitle.addEventListener("dblclick", () => document.body.classList.toggle("dark-mode"));
 chatTitleEl.addEventListener("dblclick", () => document.body.classList.toggle("dark-mode"));
 
-// ====== 经济与账单记录 ======
-function recordTransaction(delta, title, note = "") {
+// ====== 经济、账单与短时资金波动压力判定 ======
+function checkMoneyShock() {
+  const now = Date.now();
+  const recent = gameState.transactions.filter(
+    (tx) => tx.isReal && !tx.shocked && tx.ts && (now - tx.ts <= MONEY_SHOCK_WINDOW_MS)
+  );
+  if (!recent.length) return;
+
+  const net = recent.reduce((sum, tx) => sum + (tx.type === "in" ? tx.amount : -tx.amount), 0);
+
+  if (net <= -MONEY_SHOCK_THRESHOLD) {
+    const stressAdd = Math.min(20, Math.max(6, Math.round(Math.abs(net) / 250)));
+    gameState.stress = Math.min(100, gameState.stress + stressAdd);
+    recent.forEach((tx) => { tx.shocked = true; });
+    saveGame();
+    showToast(`短时大额支出 ¥${Math.abs(net)}，经济焦虑上升（压力 +${stressAdd}）`);
+    syncUnlockedMoments(true);
+    flushAllTriggers();
+  } else if (net >= MONEY_SHOCK_THRESHOLD) {
+    const stressSub = Math.min(18, Math.max(6, Math.round(net / 250)));
+    gameState.stress = Math.max(0, gameState.stress - stressSub);
+    recent.forEach((tx) => { tx.shocked = true; });
+    saveGame();
+    showToast(`短时大额入账 ¥${net}，心里踏实不少（压力 -${stressSub}）`);
+    syncUnlockedMoments(true);
+    flushAllTriggers();
+  }
+}
+
+function recordTransaction(delta, title, note = "", isReal = true) {
   const num = Number(delta || 0);
   if (num === 0) return;
 
@@ -122,10 +179,17 @@ function recordTransaction(delta, title, note = "") {
     amount: Math.abs(num),
     type: num > 0 ? "in" : "out",
     time: getRealTimeInfo().timeStr,
+    ts: Date.now(),
+    isReal,
+    shocked: false,
     balanceAfter: gameState.money
   });
   renderWallet();
   saveGame();
+
+  if (isReal) {
+    checkMoneyShock();
+  }
 }
 
 function renderWallet() {
@@ -211,7 +275,7 @@ document.querySelectorAll(".tab-item").forEach((btn) => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
 
-// ====== 动态朋友圈解锁检测与全局时序渲染 ======
+// ====== 朋友圈解锁、点赞情景结算与渲染 ======
 function syncUnlockedMoments(markUnread = true) {
   let newlyUnlocked = false;
   const now = Date.now();
@@ -238,20 +302,81 @@ function syncUnlockedMoments(markUnread = true) {
   }
 }
 
-function buildMomentCard(post, charId, cfg, clickableAuthor = false) {
+function handleMomentLike(post, postKey, charId) {
+  const cfg = storyData.characters[charId];
+  const st = gameState.chars[charId];
+  const wasLiked = gameState.likedMoments[postKey] !== undefined
+    ? gameState.likedMoments[postKey]
+    : (post.likes || []).includes("我");
+
+  const nowLiked = !wasLiked;
+  gameState.likedMoments[postKey] = nowLiked;
+
+  // 首次点赞按当前情景结算好感/压力（防反复点赞刷分）
+  if (nowLiked && !gameState.likeRewarded[postKey]) {
+    gameState.likeRewarded[postKey] = true;
+
+    let effect = null;
+    if (Array.isArray(post.likeEffects)) {
+      effect = post.likeEffects.find((e) => checkCondition(e.condition, charId)) || null;
+    } else if (post.likeEffect) {
+      effect = post.likeEffect;
+    } else {
+      effect = { affection: 3 };
+    }
+
+    if (effect) {
+      const parts = [];
+      if (effect.affection) {
+        st.affection = Math.max(0, Math.min(100, st.affection + effect.affection));
+        parts.push(`${cfg.name}好感 ${effect.affection > 0 ? "+" : ""}${effect.affection}`);
+      }
+      if (effect.stress) {
+        gameState.stress = Math.max(0, Math.min(100, gameState.stress + effect.stress));
+        parts.push(`压力 ${effect.stress > 0 ? "+" : ""}${effect.stress}`);
+      }
+      if (effect.flag) {
+        gameState.flags[effect.flag] = true;
+      }
+      if (effect.toast) {
+        showToast(effect.toast + (parts.length ? `（${parts.join("，")}）` : ""));
+      } else if (parts.length) {
+        showToast(`已点赞 · ${parts.join("，")}`);
+      }
+    }
+  }
+
+  saveGame();
+  syncUnlockedMoments(true);
+  if (activeTab === "moments") renderGlobalMoments();
+  if (viewMoments.classList.contains("active") && momentsCharId) {
+    renderSingleMomentsFeed(momentsCharId);
+  }
+  if (activeCharId) renderOptions(activeCharId);
+  flushAllTriggers();
+}
+
+function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
   const card = document.createElement("article");
   card.className = "moment-post";
+
+  const isLiked = gameState.likedMoments[postKey] !== undefined
+    ? gameState.likedMoments[postKey]
+    : (post.likes || []).includes("我");
+
+  const baseLikes = (post.likes || []).filter((u) => u !== "我");
+  const displayLikes = isLiked ? [...baseLikes, "我"] : baseLikes;
 
   const imgsHtml = (post.images || [])
     .map((src) => `<img src="${src}" alt="朋友圈图片" />`)
     .join("");
 
-  const hasLikes = post.likes && post.likes.length > 0;
+  const hasLikes = displayLikes.length > 0;
   const hasComments = post.comments && post.comments.length > 0;
   let interactHtml = "";
   if (hasLikes || hasComments) {
     interactHtml = `<div class="moment-interactions">`;
-    if (hasLikes) interactHtml += `<div class="moment-likes">♡ ${post.likes.join("，")}</div>`;
+    if (hasLikes) interactHtml += `<div class="moment-likes">♡ ${displayLikes.join("，")}</div>`;
     if (hasComments) {
       interactHtml += `<div class="moment-comments">` +
         post.comments.map((c) => `<div class="moment-comment-item"><span class="moment-comment-user">${c.user}</span>：${c.text}</div>`).join("") +
@@ -268,7 +393,10 @@ function buildMomentCard(post, charId, cfg, clickableAuthor = false) {
       <div class="moment-post-author">${cfg.name}</div>
       <div class="moment-post-text">${formatTextWithTime(post.text)}</div>
       ${imgsHtml ? `<div class="moment-post-images">${imgsHtml}</div>` : ""}
-      <div class="moment-post-meta">${displayTime}</div>
+      <div class="moment-post-meta">
+        <span>${displayTime}</span>
+        <button class="moment-like-btn ${isLiked ? "liked" : ""}">${isLiked ? "♥ 已赞" : "♡ 赞"}</button>
+      </div>
       ${interactHtml}
     </div>
   `;
@@ -277,6 +405,10 @@ function buildMomentCard(post, charId, cfg, clickableAuthor = false) {
     card.querySelector(".moment-post-avatar").addEventListener("click", () => openMoments(charId));
     card.querySelector(".moment-post-author").addEventListener("click", () => openMoments(charId));
   }
+
+  card.querySelector(".moment-like-btn").addEventListener("click", () => {
+    handleMomentLike(post, postKey, charId);
+  });
 
   card.querySelectorAll(".moment-post-images img").forEach((img) => {
     img.addEventListener("click", () => openImagePreview(img.src));
@@ -293,12 +425,11 @@ function renderGlobalMoments() {
   Object.entries(storyData.characters || {}).forEach(([charId, cfg]) => {
     (cfg.moments || []).forEach((post, idx) => {
       if (!checkCondition(post.condition, charId)) return;
-      const key = post.id || `${charId}_${idx}`;
-      // 动态解锁的帖子使用真实解锁时间戳排到最前；初始帖子按 order 排序
+      const postKey = post.id || `${charId}_${idx}`;
       const sortKey = post.condition
-        ? (gameState.momentUnlockTimes[key] || 1000000 + (post.order || 0))
+        ? (gameState.momentUnlockTimes[postKey] || 1000000 + (post.order || 0))
         : (post.order || 0);
-      allPosts.push({ charId, cfg, post, sortKey });
+      allPosts.push({ charId, cfg, post, postKey, sortKey });
     });
   });
 
@@ -309,8 +440,8 @@ function renderGlobalMoments() {
     return;
   }
 
-  allPosts.forEach(({ charId, cfg, post }) => {
-    globalMomentsFeed.appendChild(buildMomentCard(post, charId, cfg, true));
+  allPosts.forEach(({ charId, cfg, post, postKey }) => {
+    globalMomentsFeed.appendChild(buildMomentCard(post, postKey, charId, cfg, true));
   });
 }
 
@@ -447,6 +578,7 @@ function createMessageNode(item, charId, animate = false) {
       <div class="transfer-footer">微信转账</div>
     `;
 
+    // 点击收取对方发来的转账（支持附带好感/压力变动）
     if (side === "left" && !item.accepted) {
       card.addEventListener("click", () => {
         if (item.accepted) return;
@@ -454,8 +586,26 @@ function createMessageNode(item, charId, animate = false) {
         card.classList.add("accepted");
         card.querySelector(".transfer-icon").textContent = "✓";
         card.querySelector(".transfer-note").textContent = "已收款";
-        recordTransaction(amount, `收款 · ${cfg.name}`, item.note || "微信转账");
+
+        const st = gameState.chars[charId];
+        if (item.acceptEffects) {
+          const eff = item.acceptEffects;
+          const parts = [];
+          if (eff.affection) {
+            st.affection = Math.max(0, Math.min(100, st.affection + eff.affection));
+            parts.push(`${cfg.name}好感 ${eff.affection > 0 ? "+" : ""}${eff.affection}`);
+          }
+          if (eff.stress) {
+            gameState.stress = Math.max(0, Math.min(100, gameState.stress + eff.stress));
+            parts.push(`压力 ${eff.stress > 0 ? "+" : ""}${eff.stress}`);
+          }
+          if (eff.flag) gameState.flags[eff.flag] = true;
+          if (parts.length) showToast(`已收款 ${amountText} · ${parts.join("，")}`);
+        }
+
+        recordTransaction(amount, `收款 · ${cfg.name}`, item.note || "微信转账", true);
         pushHistory(charId, { type: "notice", text: `你已收取 ${cfg.name} 的转账 ${amountText}` });
+        syncUnlockedMoments(true);
         if (activeCharId === charId) renderOptions(charId);
         flushAllTriggers();
       });
@@ -718,9 +868,18 @@ async function handleOptionClick(charId, opt) {
 
   let sentItem = null;
 
+  // 玩家主动发转账：自动扣款并结算转账附带的好感度
   if (opt.transfer) {
     const amt = Number(opt.transfer.amount || 0);
-    recordTransaction(-amt, `转账给 ${cfg.name}`, opt.transfer.note || "微信转账");
+    const transferAff = opt.transfer.affection !== undefined
+      ? opt.transfer.affection
+      : (opt.effects?.affection !== undefined ? 0 : Math.min(15, Math.max(2, Math.floor(amt / 200))));
+
+    if (transferAff !== 0) {
+      st.affection = Math.max(0, Math.min(100, st.affection + transferAff));
+      showToast(`已转账 ¥${amt} · ${cfg.name}好感 ${transferAff > 0 ? "+" : ""}${transferAff}`);
+    }
+
     sentItem = pushHistory(charId, {
       type: "transfer",
       side: "right",
@@ -728,6 +887,8 @@ async function handleOptionClick(charId, opt) {
       note: opt.transfer.note || "转账给你",
       accepted: opt.transfer.accepted ?? true
     }, `[转账] ¥${amt}`);
+
+    recordTransaction(-amt, `转账给 ${cfg.name}`, opt.transfer.note || "微信转账", true);
   }
 
   const replyText = opt.sendText !== undefined ? opt.sendText : (opt.transfer ? "" : opt.text);
@@ -741,7 +902,7 @@ async function handleOptionClick(charId, opt) {
   }
 
   if (opt.cost && !opt.transfer) {
-    recordTransaction(-Number(opt.cost), opt.costTitle || `消费 · ${cfg.name}`, opt.costNote || "");
+    recordTransaction(-Number(opt.cost), opt.costTitle || `消费 · ${cfg.name}`, opt.costNote || "", true);
   }
 
   if (opt.effects) {
@@ -753,7 +914,7 @@ async function handleOptionClick(charId, opt) {
     }
     if (opt.effects.money) {
       const m = Number(opt.effects.money);
-      recordTransaction(m, m > 0 ? `入账 · ${cfg.name}` : `支出 · ${cfg.name}`, opt.effects.moneyNote || "");
+      recordTransaction(m, m > 0 ? `入账 · ${cfg.name}` : `支出 · ${cfg.name}`, opt.effects.moneyNote || "", true);
     }
     if (opt.effects.affection) {
       st.affection = Math.max(0, Math.min(100, st.affection + opt.effects.affection));
@@ -853,6 +1014,7 @@ async function playNode(charId, nodeId) {
         side: "left",
         amount: amt,
         note: msg.note || "请收款",
+        acceptEffects: msg.acceptEffects || null,
         accepted: false
       }, `[转账] ¥${amt}`);
       await sleep(450);
@@ -921,6 +1083,32 @@ async function playNode(charId, nodeId) {
 }
 
 // ====== 第三层：单人朋友圈 ======
+function renderSingleMomentsFeed(charId) {
+  const cfg = storyData.characters[charId];
+  const feedEl = document.getElementById("momentsFeed");
+  feedEl.innerHTML = "";
+
+  const visiblePosts = (cfg.moments || [])
+    .map((post, idx) => {
+      const postKey = post.id || `${charId}_${idx}`;
+      const sortKey = post.condition
+        ? (gameState.momentUnlockTimes[postKey] || 1000000 + (post.order || 0))
+        : (post.order || 0);
+      return { post, postKey, sortKey };
+    })
+    .filter(({ post }) => checkCondition(post.condition, charId))
+    .sort((a, b) => b.sortKey - a.sortKey);
+
+  if (!visiblePosts.length) {
+    feedEl.innerHTML = `<div class="moments-empty">朋友仅展示最近三天的朋友圈</div>`;
+    return;
+  }
+
+  visiblePosts.forEach(({ post, postKey }) => {
+    feedEl.appendChild(buildMomentCard(post, postKey, charId, cfg, false));
+  });
+}
+
 function openMoments(charId) {
   momentsCharId = charId;
   const cfg = storyData.characters[charId];
@@ -939,26 +1127,7 @@ function openMoments(charId) {
   }
   document.getElementById("momentsSignature").textContent = sig;
 
-  const feedEl = document.getElementById("momentsFeed");
-  feedEl.innerHTML = "";
-  const visiblePosts = (cfg.moments || [])
-    .map((post, idx) => {
-      const key = post.id || `${charId}_${idx}`;
-      const sortKey = post.condition
-        ? (gameState.momentUnlockTimes[key] || 1000000 + (post.order || 0))
-        : (post.order || 0);
-      return { post, sortKey };
-    })
-    .filter(({ post }) => checkCondition(post.condition, charId))
-    .sort((a, b) => b.sortKey - a.sortKey);
-
-  if (!visiblePosts.length) {
-    feedEl.innerHTML = `<div class="moments-empty">朋友仅展示最近三天的朋友圈</div>`;
-  } else {
-    visiblePosts.forEach(({ post }) => {
-      feedEl.appendChild(buildMomentCard(post, charId, cfg, false));
-    });
-  }
+  renderSingleMomentsFeed(charId);
 
   document.getElementById("momentsScroll").scrollTop = 0;
   if (!viewMoments.classList.contains("active")) {
@@ -999,7 +1168,8 @@ function renderDebugPanel() {
   });
   moneyInput.addEventListener("change", (e) => {
     const delta = Number(e.target.value) - gameState.money;
-    recordTransaction(delta, "数值调试调整", "测试面板");
+    // 调试面板调钱不触发短时压力波动（isReal = false）
+    recordTransaction(delta, "数值调试调整", "测试面板", false);
     if (activeCharId) renderOptions(activeCharId);
     syncUnlockedMoments(true);
     flushAllTriggers();
@@ -1111,6 +1281,8 @@ async function init() {
       gameState.endings = saved.endings || [];
       gameState.transactions = saved.transactions || [];
       gameState.momentUnlockTimes = saved.momentUnlockTimes || {};
+      gameState.likedMoments = saved.likedMoments || {};
+      gameState.likeRewarded = saved.likeRewarded || {};
       gameState.hasUnreadMoment = saved.hasUnreadMoment || false;
     } else {
       gameState.money = storyData.initialMoney ?? 8000;
@@ -1122,6 +1294,9 @@ async function init() {
           amount: gameState.money,
           type: "in",
           time: "本月1日",
+          ts: 0,
+          isReal: false,
+          shocked: true,
           balanceAfter: gameState.money
         }
       ];

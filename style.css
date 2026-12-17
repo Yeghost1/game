@@ -9,20 +9,44 @@ body {
   background-color: #EDEDED;
   color: #111111;
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", sans-serif;
-  display: flex;
-  flex-direction: column;
   height: 100dvh;
+  width: 100vw;
   overflow: hidden;
+  position: relative;
 }
 
-body,
-.header,
-.bubble,
-.options-bar,
-.option-btn,
-.voice-bubble,
-.voice-transcript {
-  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease;
+/* ====== 三层视图与滑动切换 ====== */
+.view {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: #EDEDED;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
+}
+
+.view-list {
+  z-index: 10;
+  background-color: #FFFFFF;
+}
+
+.view-chat {
+  z-index: 20;
+  transform: translateX(100%);
+}
+
+.view-chat.active {
+  transform: translateX(0);
+}
+
+.view-moments {
+  z-index: 30;
+  background-color: #FFFFFF;
+  transform: translateX(100%);
+}
+
+.view-moments.active {
+  transform: translateX(0);
 }
 
 /* ====== 顶部导航栏 ====== */
@@ -32,15 +56,151 @@ body,
   border-bottom: 1px solid #DCDCDC;
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  font-weight: 600;
+  justify-content: space-between;
+  padding: 0 10px;
   flex-shrink: 0;
   user-select: none;
+}
+
+.header-left,
+.header-right {
+  width: 64px;
+  display: flex;
+  align-items: center;
+}
+
+.header-right {
+  justify-content: flex-end;
+}
+
+.header-title {
+  flex: 1;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
-/* ====== 聊天区 ====== */
+.header-btn {
+  background: none;
+  border: none;
+  color: #111111;
+  font-size: 14px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.back-btn {
+  font-size: 28px;
+  line-height: 1;
+  padding: 0 10px 3px 4px;
+}
+
+/* ====== 第一层：消息列表 ====== */
+.list-container {
+  flex: 1;
+  overflow-y: auto;
+  background-color: #FFFFFF;
+}
+
+.chat-item {
+  display: flex;
+  align-items: center;
+  padding: 12px 14px;
+  cursor: pointer;
+  position: relative;
+}
+
+.chat-item:active {
+  background-color: #ECECEC;
+}
+
+.chat-item::after {
+  content: "";
+  position: absolute;
+  left: 74px;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background-color: #EFEFEF;
+}
+
+.list-avatar-wrap {
+  position: relative;
+  margin-right: 12px;
+  flex-shrink: 0;
+}
+
+.list-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  background-color: #CCCCCC;
+  background-size: cover;
+  background-position: center;
+}
+
+.unread-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background-color: #FA5151;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.chat-item-name {
+  font-size: 16px;
+  font-weight: 500;
+  color: #111111;
+}
+
+.chat-item-role {
+  font-size: 11px;
+  color: #888888;
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+.chat-item-time {
+  font-size: 12px;
+  color: #B2B2B2;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+.chat-item-preview {
+  font-size: 13px;
+  color: #888888;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ====== 第二层：聊天区 ====== */
 .chat-box {
   flex: 1;
   overflow-y: auto;
@@ -65,25 +225,15 @@ body,
   flex-direction: row-reverse;
 }
 
-/* ====== 微信气泡上浮动画 ====== */
-.message,
-.time-divider,
-.system-notice {
+.animate-in {
   animation: msg-float-up 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes msg-float-up {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-/* ====== 头像 ====== */
 .avatar {
   width: 40px;
   height: 40px;
@@ -91,11 +241,13 @@ body,
   background-color: #CCCCCC;
   background-size: cover;
   background-position: center;
-  background-repeat: no-repeat;
   flex-shrink: 0;
 }
 
-/* ====== 文本气泡 ====== */
+.message.left .avatar {
+  cursor: pointer;
+}
+
 .bubble {
   padding: 10px 13px;
   border-radius: 6px;
@@ -116,7 +268,6 @@ body,
   margin-right: 10px;
 }
 
-/* ====== 时间条 & 撤回/拒收提示 ====== */
 .time-divider {
   align-self: center;
   font-size: 12px;
@@ -136,7 +287,7 @@ body,
   text-align: center;
 }
 
-/* ====== 语音条（三弧线图标） ====== */
+/* ====== 语音条 ====== */
 .voice-wrapper {
   display: flex;
   flex-direction: column;
@@ -165,22 +316,13 @@ body,
   max-width: 220px;
 }
 
-.voice-bubble:active {
-  background-color: #E5E5E5;
-}
-
 .voice-svg {
   flex-shrink: 0;
   display: block;
 }
 
-.voice-bubble.playing .arc-2 {
-  animation: arc-step-2 1s infinite;
-}
-
-.voice-bubble.playing .arc-3 {
-  animation: arc-step-3 1s infinite;
-}
+.voice-bubble.playing .arc-2 { animation: arc-step-2 1s infinite; }
+.voice-bubble.playing .arc-3 { animation: arc-step-3 1s infinite; }
 
 @keyframes arc-step-2 {
   0%, 32% { opacity: 0; }
@@ -192,9 +334,7 @@ body,
   66%, 100% { opacity: 1; }
 }
 
-.voice-duration {
-  font-size: 14px;
-}
+.voice-duration { font-size: 14px; }
 
 .unread-dot {
   width: 7px;
@@ -204,9 +344,7 @@ body,
   flex-shrink: 0;
 }
 
-.unread-dot.read {
-  display: none;
-}
+.unread-dot.read { display: none; }
 
 .transcribe-btn {
   background: rgba(0, 0, 0, 0.06);
@@ -230,11 +368,9 @@ body,
   word-break: break-word;
 }
 
-.voice-transcript.show {
-  display: block;
-}
+.voice-transcript.show { display: block; }
 
-/* ====== 图片 & 表情包 ====== */
+/* ====== 图片 & 表情包 & 大图预览 ====== */
 .msg-image {
   max-width: 180px;
   max-height: 220px;
@@ -244,14 +380,7 @@ body,
   cursor: zoom-in;
   border: 1px solid rgba(0, 0, 0, 0.08);
   background-color: #DCDCDC;
-}
-
-.message.left .msg-image {
   margin-left: 10px;
-}
-
-.message.right .msg-image {
-  margin-right: 10px;
 }
 
 .msg-sticker {
@@ -259,14 +388,7 @@ body,
   max-height: 110px;
   object-fit: contain;
   display: block;
-}
-
-.message.left .msg-sticker {
   margin-left: 10px;
-}
-
-.message.right .msg-sticker {
-  margin-right: 10px;
 }
 
 .image-preview-overlay {
@@ -281,21 +403,13 @@ body,
   cursor: zoom-out;
 }
 
-.image-preview-overlay.show {
-  display: flex;
-}
+.image-preview-overlay.show { display: flex; }
 
 .image-preview-overlay img {
   max-width: 100%;
   max-height: 90vh;
   object-fit: contain;
   border-radius: 4px;
-  animation: zoom-in 0.18s ease-out;
-}
-
-@keyframes zoom-in {
-  from { transform: scale(0.92); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
 }
 
 /* ====== 拉黑红色感叹号 ====== */
@@ -313,13 +427,6 @@ body,
   flex-shrink: 0;
   align-self: center;
   margin-right: 8px;
-  user-select: none;
-  animation: pop-in 0.2s ease-out;
-}
-
-@keyframes pop-in {
-  from { transform: scale(0.5); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
 }
 
 /* ====== 底部选项区 ====== */
@@ -334,9 +441,7 @@ body,
   flex-shrink: 0;
 }
 
-.options-bar.hidden {
-  visibility: hidden;
-}
+.options-bar.hidden { visibility: hidden; }
 
 .option-btn {
   background-color: #FFFFFF;
@@ -348,14 +453,260 @@ body,
   cursor: pointer;
 }
 
-.option-btn:active {
-  background-color: #E5E5E5;
+.option-btn:active { background-color: #E5E5E5; }
+
+/* ====== 第三层：个人朋友圈 ====== */
+.moments-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  z-index: 5;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45), transparent);
+  color: #FFFFFF;
+}
+
+.moments-back-btn {
+  width: 36px;
+  background: none;
+  border: none;
+  color: #FFFFFF;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+  text-align: left;
+}
+
+.moments-topbar-title {
+  font-size: 15px;
+  font-weight: 500;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.moments-scroll {
+  flex: 1;
+  overflow-y: auto;
+  background-color: #FFFFFF;
+}
+
+.moments-cover {
+  height: 210px;
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  margin-bottom: 26px;
+}
+
+.moments-profile {
+  position: absolute;
+  right: 16px;
+  bottom: -20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.moments-name {
+  color: #FFFFFF;
+  font-size: 17px;
+  font-weight: 600;
+  margin-top: 12px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.moments-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  background-size: cover;
+  background-position: center;
+  background-color: #CCCCCC;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+.moments-signature {
+  text-align: right;
+  padding: 2px 16px 14px;
+  font-size: 13px;
+  color: #888888;
+  border-bottom: 1px solid #F0F0F0;
+}
+
+.moments-feed {
+  display: flex;
+  flex-direction: column;
+}
+
+.moment-post {
+  display: flex;
+  padding: 16px 14px;
+  gap: 10px;
+  border-bottom: 1px solid #F0F0F0;
+}
+
+.moment-post-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 5px;
+  background-size: cover;
+  background-position: center;
+  flex-shrink: 0;
+}
+
+.moment-post-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.moment-post-author {
+  font-size: 15px;
+  font-weight: 600;
+  color: #576B95;
+  margin-bottom: 4px;
+}
+
+.moment-post-text {
+  font-size: 15px;
+  line-height: 1.5;
+  color: #111111;
+  margin-bottom: 8px;
+  white-space: pre-wrap;
+}
+
+.moment-post-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.moment-post-images img {
+  max-width: 190px;
+  max-height: 190px;
+  border-radius: 4px;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+
+.moment-post-meta {
+  font-size: 12px;
+  color: #999999;
+  margin-bottom: 8px;
+}
+
+.moment-interactions {
+  background-color: #F7F7F7;
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.moment-likes {
+  color: #576B95;
+  font-weight: 500;
+}
+
+.moment-comments {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #EAEAEA;
+}
+
+.moment-comment-item {
+  color: #222222;
+}
+
+.moment-comment-user {
+  color: #576B95;
+  font-weight: 500;
+}
+
+.moments-empty {
+  text-align: center;
+  color: #999999;
+  font-size: 13px;
+  padding: 40px 20px;
+}
+
+/* ====== 数值调试面板 ====== */
+.debug-modal {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.45);
+  z-index: 100;
+  display: none;
+  align-items: flex-end;
+}
+
+.debug-modal.show { display: flex; }
+
+.debug-sheet {
+  width: 100%;
+  background-color: #FFFFFF;
+  border-radius: 14px 14px 0 0;
+  padding: 14px 16px 24px;
+  max-height: 75dvh;
+  overflow-y: auto;
+}
+
+.debug-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #EFEFEF;
+  margin-bottom: 12px;
+}
+
+.debug-close {
+  background: none;
+  border: none;
+  color: #07C160;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.debug-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.debug-row input[type="range"] {
+  flex: 1;
+}
+
+.debug-val {
+  width: 34px;
+  text-align: right;
+  font-weight: 600;
 }
 
 /* ====== 微信深色模式 ====== */
-body.dark-mode {
+body.dark-mode,
+body.dark-mode .view {
   background-color: #111111;
   color: #E5E5E5;
+}
+
+body.dark-mode .view-list,
+body.dark-mode .list-container,
+body.dark-mode .view-moments,
+body.dark-mode .moments-scroll {
+  background-color: #111111;
 }
 
 body.dark-mode .header {
@@ -364,19 +715,17 @@ body.dark-mode .header {
   color: #E5E5E5;
 }
 
-body.dark-mode .avatar {
-  filter: brightness(0.9);
-}
+body.dark-mode .header-btn { color: #E5E5E5; }
+body.dark-mode .chat-item:active { background-color: #1F1F1F; }
+body.dark-mode .chat-item::after { background-color: #242424; }
+body.dark-mode .chat-item-name { color: #E5E5E5; }
+body.dark-mode .chat-item-preview { color: #777777; }
 
 body.dark-mode .message.left .bubble,
 body.dark-mode .voice-bubble,
 body.dark-mode .voice-transcript {
   background-color: #2C2C2C;
   color: #E5E5E5;
-}
-
-body.dark-mode .voice-bubble:active {
-  background-color: #3A3A3A;
 }
 
 body.dark-mode .message.right .bubble {
@@ -389,19 +738,11 @@ body.dark-mode .time-divider {
   background-color: rgba(255, 255, 255, 0.06);
 }
 
-body.dark-mode .system-notice {
-  color: #666666;
-}
+body.dark-mode .system-notice { color: #666666; }
 
 body.dark-mode .transcribe-btn {
   background: rgba(255, 255, 255, 0.08);
   color: #999999;
-}
-
-body.dark-mode .msg-image {
-  filter: brightness(0.85);
-  border-color: rgba(255, 255, 255, 0.1);
-  background-color: #2C2C2C;
 }
 
 body.dark-mode .options-bar {
@@ -415,6 +756,15 @@ body.dark-mode .option-btn {
   color: #E5E5E5;
 }
 
-body.dark-mode .option-btn:active {
-  background-color: #3A3A3A;
-}
+body.dark-mode .moments-avatar { border-color: #111111; }
+body.dark-mode .moments-signature,
+body.dark-mode .moment-post { border-bottom-color: #242424; }
+body.dark-mode .moment-post-author,
+body.dark-mode .moment-likes,
+body.dark-mode .moment-comment-user { color: #7D90A9; }
+body.dark-mode .moment-post-text,
+body.dark-mode .moment-comment-item { color: #E5E5E5; }
+body.dark-mode .moment-interactions { background-color: #1E1E1E; }
+body.dark-mode .moment-comments { border-top-color: #2C2C2C; }
+body.dark-mode .debug-sheet { background-color: #1E1E1E; color: #E5E5E5; }
+body.dark-mode .debug-header { border-bottom-color: #2E2E2E; }

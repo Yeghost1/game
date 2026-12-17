@@ -19,7 +19,12 @@
           "time": "2小时前",
           "text": "周末在高尔夫球场跟几个老朋友聊新项目。年轻人还是要多拼，别总想着躺平。",
           "likes": ["阿艺"],
-          "comments": [{ "user": "阿艺", "text": "林总说得对，周末愉快" }]
+          "comments": [{ "user": "阿艺", "text": "林总说得对，周末愉快" }],
+          "likeEffect": {
+            "affection": 8,
+            "stress": 3,
+            "toast": "你顺手给老板的鸡汤点了赞"
+          }
         }
       ],
       "nodes": {
@@ -52,7 +57,12 @@
         "lq_bonus": {
           "messages": [
             { "type": "text", "text": "不错，年轻人就该这样。这是周末辛苦费，点一下收款。" },
-            { "type": "transfer", "amount": 1500, "note": "周末加班补贴" }
+            {
+              "type": "transfer",
+              "amount": 1500,
+              "note": "周末加班补贴",
+              "acceptEffects": { "affection": 5 }
+            }
           ]
         },
         "lq_cold": {
@@ -81,21 +91,42 @@
           "time": "刚刚",
           "text": "【高压+低好感触发】谢谢林总请的晚餐，刚毕业能遇到愿意指点自己的前辈太幸运了✨",
           "likes": ["林清"],
-          "condition": { "minStress": 65, "maxAffection": 50 }
+          "condition": { "minStress": 65, "maxAffection": 50 },
+          "likeEffect": {
+            "affection": -10,
+            "stress": 8,
+            "toast": "你鬼使神差地点了赞，她觉得你在阴阳怪气"
+          }
         },
         {
           "id": "hx_m_ntr",
           "time": "刚刚",
           "text": "【高好感+高压触发】新买的裙子，某人说周末没空陪我，那我只能自己出去逛啦～",
           "likes": ["林清"],
-          "condition": { "minStress": 65, "minAffection": 65 }
+          "condition": { "minStress": 65, "minAffection": 65 },
+          "likeEffect": {
+            "affection": 5,
+            "stress": 5,
+            "toast": "你默默点了赞，心里有种说不清的躁动"
+          }
         },
         {
           "id": "hx_m1",
           "order": 30,
           "time": "昨天 18:20",
           "text": "拿到毕业证啦！以后也要一起好好生活呀 🎓",
-          "likes": ["我"]
+          "likes": [],
+          "likeEffects": [
+            {
+              "condition": { "maxAffection": 50 },
+              "affection": -5,
+              "toast": "刚闹完不愉快才来点赞，她反而更委屈了"
+            },
+            {
+              "affection": 5,
+              "toast": "何璇看到你的点赞开心坏了"
+            }
+          ]
         }
       ],
       "nodes": {
@@ -106,10 +137,9 @@
           ],
           "options": [
             {
-              "text": "【直接转账 520 哄她】（好感+15）",
-              "transfer": { "amount": 520, "note": "去吃日料，不够再找我" },
+              "text": "【直接转账 520 哄她】（附带好感+15）",
+              "transfer": { "amount": 520, "note": "去吃日料，不够再找我", "affection": 15 },
               "sendText": "好呀，先转你520订位子，周末全听你的。",
-              "effects": { "affection": 15 },
               "next": "hx_sweet"
             },
             {
@@ -153,14 +183,27 @@
           "id": "ay_m_secret",
           "time": "刚刚",
           "text": "【发现秘密后触发】今晚失眠。有些账，早晚要还。",
-          "condition": { "flag": "ayi_secret" }
+          "likes": [],
+          "condition": { "flag": "ayi_secret" },
+          "likeEffects": [
+            {
+              "condition": { "maxAffection": 45 },
+              "affection": -10,
+              "toast": "你在她失眠动态下点赞，像是在无声施压"
+            },
+            {
+              "affection": 6,
+              "toast": "你悄悄点了个赞，算是一种无声的安慰"
+            }
+          ]
         },
         {
           "id": "ay_m1",
           "order": 40,
           "time": "昨天 22:10",
           "text": "冰美式续命的一天，下班去练普拉提。",
-          "likes": ["林清"]
+          "likes": ["林清"],
+          "likeEffect": { "affection": 4 }
         }
       ],
       "nodes": {
@@ -209,14 +252,21 @@
           "id": "xt_m_queen",
           "time": "刚刚",
           "text": "【高压+高好感触发】新室友笨手笨脚的，看来得立点规矩天天盯着管教才行。",
-          "condition": { "minStress": 70, "minAffection": 70 }
+          "likes": [],
+          "condition": { "minStress": 70, "minAffection": 70 },
+          "likeEffect": {
+            "affection": 8,
+            "stress": -4,
+            "toast": "你乖乖点了个赞，像是认领了这条动态"
+          }
         },
         {
           "id": "xt_m1",
           "order": 20,
           "time": "昨天 16:40",
           "text": "今天按了五个程序员，手腕快断了，下班撸串去！",
-          "likes": ["我"]
+          "likes": [],
+          "likeEffect": { "affection": 6 }
         }
       ],
       "nodes": {
@@ -232,10 +282,10 @@
           ],
           "options": [
             {
-              "text": "【预付 398 加钟解压】（压力-20，好感+20）",
-              "transfer": { "amount": 398, "note": "今晚留最里面包间" },
+              "text": "【预付 398 加钟解压】（压力-20，转账好感+15）",
+              "transfer": { "amount": 398, "note": "今晚留最里面包间", "affection": 15 },
               "sendText": "被你发现了，今晚老时间，帮我好好按按。",
-              "effects": { "stress": -20, "affection": 20 },
+              "effects": { "stress": -20 },
               "next": "xt_02"
             }
           ]
@@ -262,20 +312,25 @@
           "id": "bb_m_mama",
           "time": "刚刚",
           "text": "【高压+高好感触发】外面的世界太吵了，乖孩子累了就回来休息吧。",
-          "condition": { "minStress": 70, "minAffection": 75 }
+          "likes": [],
+          "condition": { "minStress": 70, "minAffection": 75 },
+          "likeEffect": { "affection": 6, "stress": -6, "toast": "看到这句话，紧绷的神经松了一点" }
         },
         {
           "id": "bb_m_tribute",
           "time": "刚刚",
           "text": "【高压+中低好感触发】今天收到了很乖的礼物，脱敏训练很有成效。",
-          "condition": { "minStress": 70, "maxAffection": 65 }
+          "likes": [],
+          "condition": { "minStress": 70, "maxAffection": 65 },
+          "likeEffect": { "affection": 5, "stress": 4 }
         },
         {
           "id": "bb_m1",
           "order": 10,
           "time": "2天前",
           "text": "睡前放下手机半小时，听听白噪音。",
-          "likes": ["我"]
+          "likes": [],
+          "likeEffect": { "affection": 5, "stress": -2 }
         }
       ],
       "nodes": {
@@ -292,10 +347,9 @@
           ],
           "options": [
             {
-              "text": "【转账 2000 预约深夜私人催眠】（测试分流与结局卡）",
-              "transfer": { "amount": 2000, "note": "私人诊疗费" },
+              "text": "【转账 2000 预约深夜私人催眠】（触发大额支出压力+好感）",
+              "transfer": { "amount": 2000, "note": "私人诊疗费", "affection": 25 },
               "sendText": "白医生，我真的很累，今晚想做一次深度催眠。",
-              "effects": { "affection": 25 },
               "next": "bb_route_check"
             }
           ]

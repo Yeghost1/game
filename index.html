@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>微信</title>
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <!-- 第一层：三栏主界面（联系人 / 朋友圈 / 余额） -->
@@ -20,13 +20,13 @@
     </header>
 
     <div class="tab-pages">
-      <!-- Tab 1：联系人（含顶部待办赴约栏） -->
+      <!-- Tab 1：联系人（含顶部待办行动栏） -->
       <main class="tab-page active" id="tabContacts">
         <div class="action-bar hidden" id="actionBar"></div>
         <div class="list-container" id="chatList"></div>
       </main>
 
-      <!-- Tab 2：全局朋友圈（所有人按时序呈现） -->
+      <!-- Tab 2：全局朋友圈 -->
       <main class="tab-page" id="tabMoments">
         <div class="moments-scroll" id="globalMomentsScroll">
           <div class="moments-cover global-cover">
@@ -102,7 +102,7 @@
     </nav>
   </section>
 
-  <!-- 第二层：聊天窗口页（兼容单聊与群聊） -->
+  <!-- 第二层：聊天窗口页 -->
   <section class="view view-chat" id="viewChat">
     <header class="header">
       <div class="header-left">
@@ -136,7 +136,7 @@
     </main>
   </section>
 
-  <!-- 第四层：线下赴约全屏演出层（图片 / 视频 / 监控视角） -->
+  <!-- 第四层：线下全屏演出层 -->
   <div class="cutscene-modal" id="cutsceneModal">
     <div class="cutscene-stage" id="cutsceneStage">
       <div class="cutscene-media" id="cutsceneMedia"></div>
@@ -181,6 +181,6 @@
   <!-- 轻量状态提示条 -->
   <div class="toast" id="toast"></div>
 
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

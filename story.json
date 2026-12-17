@@ -434,7 +434,7 @@
               "text": "【社死挑战：切错窗口把吐槽发进工作群】（2分钟内可撤回，超5秒有概率被瞥见）",
               "sendText": "服了，姓林的又在周五下班前画大饼，自己打高尔夫让我加班……",
               "recallChallenge": {
-                "safeWindowSec": 5, "maxWindowSec": 120, "checkIntervalSec": 5,
+                "safeWindowSec": 5, "maxWindowSec": 30, "checkIntervalSec": 5,
                 "baseCatchChance": 0.35, "chanceStep": 0.2,
                 "caughtFlag": "wg_vent_caught", "caughtEffects": { "stress": 6 },
                 "caughtTriggerOther": { "charId": "ayi", "nodeId": "ay_caught_hint", "condition": { "doneNode": "ay_01" }, "waitReply": true, "delay": 3500 },

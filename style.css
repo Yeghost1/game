@@ -65,6 +65,24 @@ body,
   flex-direction: row-reverse;
 }
 
+/* ====== 微信气泡上浮动画 ====== */
+.message,
+.time-divider,
+.system-notice {
+  animation: msg-float-up 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes msg-float-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* ====== 头像 ====== */
 .avatar {
   width: 40px;
@@ -118,7 +136,7 @@ body,
   text-align: center;
 }
 
-/* ====== 语音条 ====== */
+/* ====== 语音条（三弧线图标） ====== */
 .voice-wrapper {
   display: flex;
   flex-direction: column;
@@ -151,19 +169,27 @@ body,
   background-color: #E5E5E5;
 }
 
-.voice-icon {
-  font-size: 15px;
-  display: inline-block;
-  width: 18px;
+.voice-svg {
+  flex-shrink: 0;
+  display: block;
 }
 
-.voice-bubble.playing .voice-icon {
-  animation: voice-blink 0.9s infinite;
+.voice-bubble.playing .arc-2 {
+  animation: arc-step-2 1s infinite;
 }
 
-@keyframes voice-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.25; }
+.voice-bubble.playing .arc-3 {
+  animation: arc-step-3 1s infinite;
+}
+
+@keyframes arc-step-2 {
+  0%, 32% { opacity: 0; }
+  33%, 100% { opacity: 1; }
+}
+
+@keyframes arc-step-3 {
+  0%, 65% { opacity: 0; }
+  66%, 100% { opacity: 1; }
 }
 
 .voice-duration {
@@ -347,6 +373,10 @@ body.dark-mode .voice-bubble,
 body.dark-mode .voice-transcript {
   background-color: #2C2C2C;
   color: #E5E5E5;
+}
+
+body.dark-mode .voice-bubble:active {
+  background-color: #3A3A3A;
 }
 
 body.dark-mode .message.right .bubble {

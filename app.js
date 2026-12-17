@@ -54,6 +54,7 @@ const gameState = {
   endings: [],
   pendingActions: [],
   doneActions: [],
+  actionCounts: {},
   transactions: [],
   momentUnlockTimes: {},
   likedMoments: {},
@@ -95,6 +96,7 @@ function saveGame() {
       endings: gameState.endings,
       pendingActions: gameState.pendingActions,
       doneActions: gameState.doneActions,
+      actionCounts: gameState.actionCounts,
       transactions: gameState.transactions,
       momentUnlockTimes: gameState.momentUnlockTimes,
       likedMoments: gameState.likedMoments,
@@ -273,20 +275,25 @@ function syncWorldState(notify = true) {
   flushAllTriggers();
 }
 
-// ====== 待办赴约与线下全屏演出层 ======
+// ====== 待办赴约与线下全屏演出层（支持可重复预约与返现） ======
 function addPendingAction(actionId) {
-  if (!actionId || !storyData.actions?.[actionId]) return;
-  if (gameState.doneActions.includes(actionId) || gameState.pendingActions.includes(actionId)) return;
+  const act = storyData.actions?.[actionId];
+  if (!actionId || !act) return;
+  if (gameState.pendingActions.includes(actionId)) return;
+  if (!act.repeatable && gameState.doneActions.includes(actionId)) return;
+
   gameState.pendingActions.push(actionId);
   saveGame();
   renderActionBar();
-  showToast(`新增待办：${storyData.actions[actionId].title}`);
+  showToast(`新增待办：${act.title}`);
 }
 
 function renderActionBar() {
   const visible = gameState.pendingActions.filter((id) => {
     const act = storyData.actions?.[id];
-    return act && !gameState.doneActions.includes(id) && checkCondition(act.condition);
+    if (!act) return false;
+    if (!act.repeatable && gameState.doneActions.includes(id)) return false;
+    return checkCondition(act.condition);
   });
 
   if (!visible.length) {
@@ -365,6 +372,7 @@ function finishCutscene() {
 
   gameState.pendingActions = gameState.pendingActions.filter((id) => id !== actionId);
   if (!gameState.doneActions.includes(actionId)) gameState.doneActions.push(actionId);
+  gameState.actionCounts[actionId] = (gameState.actionCounts[actionId] || 0) + 1;
 
   if (act.advanceTime) {
     gameState.gameTime = act.advanceTime;
@@ -372,6 +380,15 @@ function finishCutscene() {
   }
   if (act.advanceStage !== undefined) {
     gameState.stage = Math.max(gameState.stage, act.advanceStage);
+  }
+
+  if (act.rewardMoney) {
+    recordTransaction(
+      Number(act.rewardMoney),
+      act.rewardTitle || `返还 · ${act.title}`,
+      act.rewardNote || "按约返还",
+      true
+    );
   }
 
   applyEffectsObj(act.effects);
@@ -1025,6 +1042,26 @@ function createMessageNode(item, charId, animate = false) {
     bubble.textContent = item.text;
     contentHost.appendChild(bubble);
 
+    // 5秒限时截图按钮（用于阿艺证据等限时撤回消息）
+    if (side === "left" && item.screenshotFlag && !item.recalled) {
+      const snapBtn = document.createElement("button");
+      snapBtn.className = "screenshot-btn";
+      snapBtn.textContent = item.screenshotted ? "已截图" : "截图";
+      snapBtn.disabled = Boolean(item.screenshotted);
+      snapBtn.addEventListener("click", () => {
+        if (item.screenshotted) return;
+        item.screenshotted = true;
+        gameState.flags[item.screenshotFlag] = true;
+        snapBtn.textContent = "已截图";
+        snapBtn.disabled = true;
+        showToast(item.screenshotToast || "已截图保存关键证据！");
+        saveGame();
+        syncWorldState(true);
+        if (activeCharId === charId) renderOptions(charId);
+      });
+      msgEl.appendChild(snapBtn);
+    }
+
     if (side === "right" && item.blocked) {
       const fail = document.createElement("span");
       fail.className = "fail-icon";
@@ -1347,8 +1384,15 @@ async function playNode(charId, nodeId) {
       if (!cfg.isGroup) setTypingTitle(charId, null);
 
       const text = formatTextWithTime(msg.text);
-      const item = pushHistory(charId, { type: "text", side: "left", sender: msg.sender, text }, text);
-      await sleep(msg.stay || 1800);
+      const item = pushHistory(charId, {
+        type: "text",
+        side: "left",
+        sender: msg.sender,
+        text,
+        screenshotFlag: msg.screenshotFlag || null,
+        screenshotToast: msg.screenshotToast || null
+      }, text);
+      await sleep(msg.stay || (msg.screenshotFlag ? 5000 : 1800));
 
       const senderName = resolveSender(cfg, msg.sender).name;
       const noticeText = `"${senderName}" 撤回了一条消息`;
@@ -1641,6 +1685,7 @@ async function init() {
       gameState.endings = saved.endings || [];
       gameState.pendingActions = saved.pendingActions || [];
       gameState.doneActions = saved.doneActions || [];
+      gameState.actionCounts = saved.actionCounts || {};
       gameState.transactions = saved.transactions || [];
       gameState.momentUnlockTimes = saved.momentUnlockTimes || {};
       gameState.likedMoments = saved.likedMoments || {};

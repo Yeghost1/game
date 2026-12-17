@@ -262,6 +262,7 @@ function checkCondition(cond, charId) {
   if (cond.minAffection !== undefined && aff < cond.minAffection) return false;
   if (cond.maxAffection !== undefined && aff > cond.maxAffection) return false;
   if (cond.flag && !gameState.flags[cond.flag]) return false;
+  if (cond.flag2 && !gameState.flags[cond.flag2]) return false;
   if (cond.notFlag && gameState.flags[cond.notFlag]) return false;
   if (cond.doneNode && !st?.doneNodes?.includes(cond.doneNode)) return false;
   if (cond.doneAction && !gameState.doneActions.includes(cond.doneAction)) return false;
@@ -275,7 +276,7 @@ function syncWorldState(notify = true) {
   flushAllTriggers();
 }
 
-// ====== 待办赴约与线下全屏演出层（支持可重复预约与返现） ======
+// ====== 待办行动栏与全屏演出层（支持自定义按钮文案、多次轮换与返现） ======
 function addPendingAction(actionId) {
   const act = storyData.actions?.[actionId];
   if (!actionId || !act) return;
@@ -338,9 +339,19 @@ function startCutscene(actionId) {
   cutsceneMedia.style.background = act.bgStyle || "radial-gradient(circle at 50% 35%, #243447, #0b0f14)";
 
   if (act.mediaSrc && act.mediaType === "video") {
-    cutsceneMedia.innerHTML = `<video src="${act.mediaSrc}" autoplay loop muted playsinline></video>`;
+    const vid = document.createElement("video");
+    vid.src = act.mediaSrc;
+    vid.autoplay = true;
+    vid.loop = true;
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.addEventListener("error", () => vid.remove());
+    cutsceneMedia.appendChild(vid);
   } else if (act.mediaSrc) {
-    cutsceneMedia.innerHTML = `<img src="${act.mediaSrc}" alt="" />`;
+    const img = document.createElement("img");
+    img.src = act.mediaSrc;
+    img.addEventListener("error", () => img.remove());
+    cutsceneMedia.appendChild(img);
   }
 
   if (act.mode === "cctv") {
@@ -603,6 +614,12 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
 
   card.querySelectorAll(".moment-post-images img").forEach((img) => {
     img.addEventListener("click", () => openImagePreview(img.src));
+    img.addEventListener("error", () => {
+      const ph = document.createElement("div");
+      ph.className = "media-placeholder";
+      ph.innerHTML = `<span>🖼️ 待填充朋友圈配图</span><span class="ph-path">${img.getAttribute("src") || ""}</span>`;
+      img.replaceWith(ph);
+    });
   });
 
   return card;
@@ -738,7 +755,7 @@ document.getElementById("closeEndingBtn").addEventListener("click", () => {
   endingModal.classList.remove("show");
 });
 
-// ====== 社死挑战：实时撤回与后台概率判定（按真实时间） ======
+// ====== 社死挑战：实时撤回与后台概率判定 ======
 function applyEffectsObj(eff, charId) {
   if (!eff) return;
   const targetId = eff.charId || charId;
@@ -753,6 +770,7 @@ function applyEffectsObj(eff, charId) {
     st.affection = Math.max(0, Math.min(100, st.affection + eff.affection));
   }
   if (eff.flag) gameState.flags[eff.flag] = true;
+  if (eff.flag2) gameState.flags[eff.flag2] = true;
 }
 
 function triggerOtherConfig(triggerCfg) {
@@ -771,7 +789,7 @@ function handlePlayerRecall(charId, msgId) {
   if (!ch || ch.resolved || item.recalled) return;
 
   const elapsedSec = (Date.now() - ch.sentAt) / 1000;
-  if (elapsedSec >= (ch.maxWindowSec || 120)) {
+  if (elapsedSec >= (ch.maxWindowSec || 30)) {
     resolveRecallTimeout(charId, item);
     return;
   }
@@ -831,7 +849,7 @@ function tickRecallChallenges() {
       const ch = item.recallChallenge;
       if (!ch || ch.resolved || item.recalled) return;
 
-      const maxSec = ch.maxWindowSec || 120;
+      const maxSec = ch.maxWindowSec || 30;
       const safeSec = ch.safeWindowSec ?? 5;
       const intervalSec = ch.checkIntervalSec || 5;
       const elapsedSec = (now - ch.sentAt) / 1000;
@@ -1003,7 +1021,18 @@ function createMessageNode(item, charId, animate = false) {
         const audio = new Audio(item.audio);
         activeVoice = { audio, timer: null, bubbleEl };
         audio.addEventListener("ended", stopCurrentVoice);
-        audio.play().catch(() => { activeVoice.timer = setTimeout(stopCurrentVoice, duration * 1000); });
+        audio.play().catch(() => {
+          if (item.transcript && "speechSynthesis" in window) {
+            const utter = new SpeechSynthesisUtterance(formatTextWithTime(item.transcript));
+            utter.lang = "zh-CN";
+            utter.onend = stopCurrentVoice;
+            utter.onerror = stopCurrentVoice;
+            activeVoice = { audio: null, timer: setTimeout(stopCurrentVoice, Math.max(duration * 1000 + 2000, 5000)), bubbleEl };
+            window.speechSynthesis.speak(utter);
+          } else {
+            activeVoice.timer = setTimeout(stopCurrentVoice, duration * 1000);
+          }
+        });
       } else if (item.transcript && "speechSynthesis" in window) {
         const utter = new SpeechSynthesisUtterance(formatTextWithTime(item.transcript));
         utter.lang = "zh-CN";
@@ -1030,25 +1059,67 @@ function createMessageNode(item, charId, animate = false) {
     }
     contentHost.appendChild(wrapper);
   } else if (item.type === "image") {
-    const img = document.createElement("img");
-    img.className = "msg-image";
-    img.src = item.src;
-    img.onload = () => scrollToBottom(false);
-    img.addEventListener("click", () => openImagePreview(item.src));
-    contentHost.appendChild(img);
+    const makeImgPh = () => {
+      const ph = document.createElement("div");
+      ph.className = "media-placeholder";
+      ph.innerHTML = `<span>🖼️ ${item.placeholder || "待填充照片"}</span><span class="ph-path">${item.src || "未指定路径"}</span>`;
+      return ph;
+    };
+    if (!item.src) {
+      contentHost.appendChild(makeImgPh());
+    } else {
+      const img = document.createElement("img");
+      img.className = "msg-image";
+      img.src = item.src;
+      img.onload = () => scrollToBottom(false);
+      img.onerror = () => img.replaceWith(makeImgPh());
+      img.addEventListener("click", () => openImagePreview(item.src));
+      contentHost.appendChild(img);
+    }
+  } else if (item.type === "video") {
+    const makeVidPh = () => {
+      const ph = document.createElement("div");
+      ph.className = "media-placeholder video-ph";
+      ph.innerHTML = `<span>🎬 ${item.placeholder || "待填充短视频"}</span><span class="ph-path">${item.src || "未指定路径"}</span>`;
+      return ph;
+    };
+    if (!item.src) {
+      contentHost.appendChild(makeVidPh());
+    } else {
+      const wrap = document.createElement("div");
+      wrap.className = "msg-video-wrap";
+      const vid = document.createElement("video");
+      vid.src = item.src;
+      vid.controls = true;
+      vid.playsInline = true;
+      vid.preload = "metadata";
+      vid.addEventListener("error", () => wrap.replaceWith(makeVidPh()));
+      wrap.appendChild(vid);
+      contentHost.appendChild(wrap);
+    }
   } else if (item.type === "sticker") {
-    const img = document.createElement("img");
-    img.className = "msg-sticker";
-    img.src = item.src;
-    img.onload = () => scrollToBottom(false);
-    contentHost.appendChild(img);
+    const makeStkPh = () => {
+      const ph = document.createElement("div");
+      ph.className = "sticker-placeholder";
+      ph.innerHTML = `😊 ${item.placeholder || "表情包"}<div class="ph-path">${item.src || ""}</div>`;
+      return ph;
+    };
+    if (!item.src) {
+      contentHost.appendChild(makeStkPh());
+    } else {
+      const img = document.createElement("img");
+      img.className = "msg-sticker";
+      img.src = item.src;
+      img.onload = () => scrollToBottom(false);
+      img.onerror = () => img.replaceWith(makeStkPh());
+      contentHost.appendChild(img);
+    }
   } else {
     const bubble = document.createElement("div");
     bubble.className = "bubble";
     bubble.textContent = item.text;
     contentHost.appendChild(bubble);
 
-    // 5秒限时截图按钮（用于阿艺证据等限时撤回消息）
     if (side === "left" && item.screenshotFlag && !item.recalled) {
       const snapBtn = document.createElement("button");
       snapBtn.className = "screenshot-btn";
@@ -1076,7 +1147,7 @@ function createMessageNode(item, charId, animate = false) {
     }
 
     if (side === "right" && item.recallChallenge && !item.recallChallenge.resolved && !item.recalled) {
-      const remain = Math.max(1, Math.ceil((item.recallChallenge.maxWindowSec || 120) - (Date.now() - item.recallChallenge.sentAt) / 1000));
+      const remain = Math.max(1, Math.ceil((item.recallChallenge.maxWindowSec || 30) - (Date.now() - item.recallChallenge.sentAt) / 1000));
       const recallBtn = document.createElement("button");
       recallBtn.className = "recall-action-btn";
       recallBtn.dataset.recallMsg = item.id;
@@ -1195,7 +1266,7 @@ openMomentsBtn.addEventListener("click", () => {
   }
 });
 
-// ====== 待触发队列（防插队、防挤掉未回复选项） ======
+// ====== 待触发队列 ======
 function enqueueTrigger(charId, nodeId, trigger = {}) {
   const st = gameState.chars[charId];
   if (!st) return;
@@ -1441,11 +1512,15 @@ async function playNode(charId, nodeId) {
       await sleep(400);
     } else if (msg.type === "image") {
       await sleep(550);
-      pushHistory(charId, { type: "image", side: "left", sender: msg.sender, src: msg.src }, "[图片]");
+      pushHistory(charId, { type: "image", side: "left", sender: msg.sender, src: msg.src, placeholder: msg.placeholder }, "[图片]");
+      await sleep(450);
+    } else if (msg.type === "video") {
+      await sleep(550);
+      pushHistory(charId, { type: "video", side: "left", sender: msg.sender, src: msg.src, placeholder: msg.placeholder }, "[视频]");
       await sleep(450);
     } else if (msg.type === "sticker") {
       await sleep(400);
-      pushHistory(charId, { type: "sticker", side: "left", sender: msg.sender, src: msg.src }, "[动画表情]");
+      pushHistory(charId, { type: "sticker", side: "left", sender: msg.sender, src: msg.src, placeholder: msg.placeholder }, "[动画表情]");
       await sleep(400);
     } else {
       await sleep(350 + Math.random() * 350);
@@ -1762,7 +1837,7 @@ async function init() {
     renderWallet();
     tickRecallChallenges();
   } catch (err) {
-    chatListEl.innerHTML = `<div class="moments-empty">读取 story.json 失败，请检查文件名与 JSON 格式。</div>`;
+    chatListEl.innerHTML = `<div class="moments-empty">读取 story.json 失败：${err.message}</div>`;
     console.error(err);
   }
 }

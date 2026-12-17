@@ -2,6 +2,218 @@
   "initialMoney": 8000,
   "playerAvatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%234A90E2'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E我%3C/text%3E%3C/svg%3E",
   "characters": {
+    "work_group": {
+      "name": "项目一组（12）",
+      "role": "工作群",
+      "isGroup": true,
+      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%2334495E'/%3E%3Ctext x='50' y='62' font-size='34' text-anchor='middle' fill='white'%3E工作%3C/text%3E%3C/svg%3E",
+      "initialUnread": 3,
+      "initialMention": true,
+      "initialPreview": "林清: @我 华盛那边临时改了投放方案，周一早会要过",
+      "startNode": "wg_01",
+      "members": {
+        "xiaowang": {
+          "name": "策划-小王",
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%237F8C8D'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E王%3C/text%3E%3C/svg%3E"
+        }
+      },
+      "nodes": {
+        "wg_01": {
+          "messages": [
+            { "type": "time_divider" },
+            { "type": "text", "sender": "linqing", "mentionMe": true, "text": "@我 华盛那边临时改了投放方案，周一早会要过。你周末辛苦一下把数据重跑一遍。" },
+            { "type": "text", "sender": "ayi", "text": "收到林总，上季度的底表我这边留着备份，待会儿我整理一下私发给他。" },
+            { "type": "text", "sender": "xiaowang", "text": "大佬辛苦了，周末加油💪" }
+          ],
+          "options": [
+            {
+              "text": "【忍气接下加班】（压力+25，触发林清私聊发¥800补贴）",
+              "sendText": "收到林总，我周末加班改完发您邮箱。",
+              "effects": { "stress": 25, "flag": "lq_overtime" },
+              "triggerOther": {
+                "charId": "linqing",
+                "nodeId": "lq_01_overtime",
+                "allowBeforeStart": true,
+                "delay": 1200
+              },
+              "next": "wg_done_ok"
+            },
+            {
+              "text": "【委婉推到周一】（压力+10，保住周末约会，触发林清私聊）",
+              "sendText": "林总，周六晚上家里有点事，要不我周一提前两小时到公司赶出来？",
+              "effects": { "stress": 10, "flag": "lq_no_overtime" },
+              "triggerOther": {
+                "charId": "linqing",
+                "nodeId": "lq_01_refuse",
+                "allowBeforeStart": true,
+                "delay": 1200
+              },
+              "next": "wg_done_refuse"
+            },
+            {
+              "text": "【社死挑战：切错窗口把吐槽发进工作群】（2分钟内可撤回，超5秒有概率被瞥见）",
+              "sendText": "服了，姓林的又在周五下班前画大饼，自己打高尔夫让我加班……",
+              "recallChallenge": {
+                "safeWindowSec": 5,
+                "maxWindowSec": 120,
+                "checkIntervalSec": 5,
+                "baseCatchChance": 0.35,
+                "chanceStep": 0.2,
+                "caughtFlag": "wg_vent_caught",
+                "caughtEffects": { "stress": 6 },
+                "caughtTriggerOther": {
+                  "charId": "ayi",
+                  "nodeId": "ay_caught_hint",
+                  "condition": { "doneNode": "ay_01" },
+                  "waitReply": true,
+                  "delay": 3500
+                },
+                "onSafeRecall": "wg_recall_safe",
+                "onCloseCall": "wg_recall_close",
+                "onCaughtRecall": "wg_recall_caught",
+                "onTimeout": "wg_timeout"
+              }
+            }
+          ]
+        },
+        "wg_recall_safe": {
+          "messages": [
+            { "type": "notice", "text": "5秒内极速撤回，群里似乎没人注意到。" }
+          ],
+          "options": [
+            {
+              "text": "【装无事发生：接下加班】（压力+25，触发林清私聊发补贴）",
+              "sendText": "收到林总，我周末加班改完发您。",
+              "effects": { "stress": 25, "flag": "lq_overtime" },
+              "triggerOther": { "charId": "linqing", "nodeId": "lq_01_overtime", "allowBeforeStart": true, "delay": 1200 },
+              "next": "wg_done_ok"
+            },
+            {
+              "text": "【装无事发生：推到周一】（压力+10，触发林清私聊）",
+              "sendText": "林总，周六晚上有点事，周一提前两小时到公司赶行吗？",
+              "effects": { "stress": 10, "flag": "lq_no_overtime" },
+              "triggerOther": { "charId": "linqing", "nodeId": "lq_01_refuse", "allowBeforeStart": true, "delay": 1200 },
+              "next": "wg_done_refuse"
+            }
+          ]
+        },
+        "wg_recall_close": {
+          "messages": [
+            { "type": "text", "sender": "xiaowang", "text": "？刚发了啥撤这么快，打错字了？" }
+          ],
+          "options": [
+            {
+              "text": "【打圆场接下加班】（压力+25，触发林清私聊发补贴）",
+              "sendText": "哈哈输错字了。收到林总，我周末加班改完发您！",
+              "effects": { "stress": 25, "flag": "lq_overtime" },
+              "triggerOther": { "charId": "linqing", "nodeId": "lq_01_overtime", "allowBeforeStart": true, "delay": 1200 },
+              "next": "wg_done_ok"
+            },
+            {
+              "text": "【打圆场推到周一】（压力+10，触发林清私聊）",
+              "sendText": "输错字了。林总，我周六晚上有事，周一提前两小时到公司赶行吗？",
+              "effects": { "stress": 10, "flag": "lq_no_overtime" },
+              "triggerOther": { "charId": "linqing", "nodeId": "lq_01_refuse", "allowBeforeStart": true, "delay": 1200 },
+              "next": "wg_done_refuse"
+            }
+          ]
+        },
+        "wg_recall_caught": {
+          "messages": [
+            { "type": "notice", "text": "群里安静了几秒，好像没人接话……你松了口气，但心里总有点发毛。" }
+          ],
+          "options": [
+            {
+              "text": "【赶紧补救：接下加班】（压力+25，触发林清私聊发补贴）",
+              "sendText": "抱歉发错窗口了！收到林总，我周末加班改完发您。",
+              "effects": { "stress": 25, "flag": "lq_overtime" },
+              "triggerOther": { "charId": "linqing", "nodeId": "lq_01_overtime", "allowBeforeStart": true, "delay": 1200 },
+              "next": "wg_done_ok"
+            },
+            {
+              "text": "【硬着头皮：推到周一】（压力+10，触发林清私聊）",
+              "sendText": "发错窗口了不好意思。林总，周六晚上有事，周一早点来赶行吗？",
+              "effects": { "stress": 10, "flag": "lq_no_overtime" },
+              "triggerOther": { "charId": "linqing", "nodeId": "lq_01_refuse", "allowBeforeStart": true, "delay": 1200 },
+              "next": "wg_done_refuse"
+            }
+          ]
+        },
+        "wg_timeout": {
+          "messages": [
+            { "type": "notice", "text": "已超过 2 分钟，无法撤回。" },
+            { "type": "text", "sender": "xiaowang", "text": "……" },
+            { "type": "text", "sender": "linqing", "mentionMe": true, "text": "@我 发错群了吧。来我私聊说。" }
+          ],
+          "options": [
+            {
+              "text": "【社死道歉，硬着头皮去私聊】（压力+30，林清好感-25）",
+              "sendText": "林总对不起，我刚才情绪上头胡说的，我这就去私聊跟您道歉。",
+              "effects": { "stress": 30, "flag": "lq_overtime" },
+              "triggerOther": { "charId": "linqing", "nodeId": "lq_01_caught", "allowBeforeStart": true, "delay": 1000 },
+              "next": "wg_done_refuse"
+            }
+          ]
+        },
+        "wg_done_ok": {
+          "messages": [
+            { "type": "text", "sender": "linqing", "text": "行，辛苦。私聊找你。" }
+          ]
+        },
+        "wg_done_refuse": {
+          "messages": [
+            { "type": "text", "sender": "linqing", "text": "私聊说。" }
+          ]
+        }
+      }
+    },
+    "family_group": {
+      "name": "相亲相爱一家人（6）",
+      "role": "家族群",
+      "isGroup": true,
+      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%2327AE60'/%3E%3Ctext x='50' y='62' font-size='34' text-anchor='middle' fill='white'%3E家人%3C/text%3E%3C/svg%3E",
+      "initialUnread": 2,
+      "initialPreview": "老妈: 小璇是不是毕业了？什么时候带回家吃顿饭呀",
+      "startNode": "fg_01",
+      "members": {
+        "mom": {
+          "name": "老妈",
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23E74C3C'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E妈%3C/text%3E%3C/svg%3E"
+        },
+        "aunt": {
+          "name": "二姑",
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%239B59B6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E姑%3C/text%3E%3C/svg%3E"
+        }
+      },
+      "nodes": {
+        "fg_01": {
+          "messages": [
+            { "type": "time_divider" },
+            { "type": "text", "sender": "mom", "text": "儿子，小璇是不是刚领毕业证了？什么时候带回家吃顿饭呀？" },
+            { "type": "text", "sender": "aunt", "text": "哎哟小伙子现在大城市上班一个月挣不少吧，女孩子刚毕业开销大，可要多存点钱买房呀。" }
+          ],
+          "options": [
+            {
+              "text": "【报喜不报忧，礼貌应付】（压力+6）",
+              "sendText": "嗯刚毕业，最近都在忙工作，等过阵子安定下来就带她回去看你们。",
+              "effects": { "stress": 6 },
+              "next": "fg_02"
+            },
+            {
+              "text": "【简短敷衍，不想多聊】（压力+2）",
+              "sendText": "还在忙加班呢，晚点再说哈。",
+              "effects": { "stress": 2 },
+              "next": "fg_02"
+            }
+          ]
+        },
+        "fg_02": {
+          "messages": [
+            { "type": "text", "sender": "mom", "text": "行行行，别太累着自己，记得按时吃饭。" }
+          ]
+        }
+      }
+    },
     "linqing": {
       "name": "林清",
       "role": "老板",
@@ -9,374 +221,91 @@
       "cover": "linear-gradient(135deg, #1f2937, #4b5563)",
       "signature": "格局决定结局。",
       "initialAffection": 50,
-      "initialUnread": 1,
-      "initialPreview": "周末把方案改一下，周一早会要",
-      "startNode": "lq_01",
+      "initialUnread": 0,
+      "initialPreview": "（回复工作群 @我 消息后触发）",
       "moments": [
         {
           "id": "lq_m1",
           "order": 50,
           "time": "2小时前",
-          "text": "周末在高尔夫球场跟几个老朋友聊新项目。年轻人还是要多拼，别总想着躺平。",
+          "text": "下午在高尔夫球场跟几个老朋友聊新项目。年轻人还是要多拼，机会永远留给扛得住压力的人。",
           "likes": ["阿艺"],
-          "comments": [{ "user": "阿艺", "text": "林总说得对，周末愉快" }],
+          "comments": [
+            { "user": "阿艺", "text": "林总说得对，周末愉快" }
+          ],
           "likeEffect": {
-            "affection": 8,
+            "affection": 6,
             "stress": 3,
             "toast": "你顺手给老板的鸡汤点了赞"
           }
         }
       ],
       "nodes": {
-        "lq_01": {
+        "lq_01_overtime": {
           "messages": [
             { "type": "time_divider" },
-            { "type": "text", "text": "周末把方案改一下，周一早会要。对了，你女朋友刚毕业，工作找好了吗？" }
-          ],
-          "options": [
-            {
-              "text": "【忍气接下加班】（压力+40，拿加班费）",
-              "sendText": "好的林总，我周末加班改完发您。",
-              "effects": { "stress": 40 },
-              "triggerOther": {
-                "charId": "hexuan",
-                "nodeId": "hx_overtime",
-                "condition": { "doneNode": "hx_01" },
-                "waitReply": true
-              },
-              "next": "lq_bonus"
-            },
-            {
-              "text": "【委婉推脱】（压力+10）",
-              "sendText": "林总，周末约了女朋友，周一早点到公司改行吗？",
-              "effects": { "stress": 10 },
-              "next": "lq_cold"
-            }
-          ]
-        },
-        "lq_bonus": {
-          "messages": [
-            { "type": "text", "text": "不错，年轻人就该这样。这是周末辛苦费，点一下收款。" },
+            { "type": "text", "text": "刚才在群里反应不错，年轻人就该有这股劲头。这是周末餐补，点一下收了。" },
             {
               "type": "transfer",
-              "amount": 1500,
-              "note": "周末加班补贴",
+              "amount": 800,
+              "note": "周末加班辛苦费",
               "acceptEffects": { "affection": 5 }
-            }
-          ]
-        },
-        "lq_cold": {
-          "messages": [
-            { "type": "text", "text": "行，年轻人自己把握分寸。" }
-          ]
-        }
-      }
-    },
-    "hexuan": {
-      "name": "何璇",
-      "role": "女友",
-      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23F08A9D'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E璇%3C/text%3E%3C/svg%3E",
-      "cover": "linear-gradient(135deg, #fbc2eb, #a6c1ee)",
-      "signatures": [
-        { "text": "毕业啦！希望一直甜甜的 🍓" },
-        { "text": "有些事，说了也没用。", "condition": { "minStress": 65, "maxAffection": 50 } }
-      ],
-      "initialAffection": 75,
-      "initialUnread": 2,
-      "initialPreview": "周末去吃那家新开的日料好不好呀？",
-      "startNode": "hx_01",
-      "moments": [
-        {
-          "id": "hx_m_betray",
-          "time": "刚刚",
-          "text": "【高压+低好感触发】谢谢林总请的晚餐，刚毕业能遇到愿意指点自己的前辈太幸运了✨",
-          "likes": ["林清"],
-          "condition": { "minStress": 65, "maxAffection": 50 },
-          "likeEffect": {
-            "affection": -10,
-            "stress": 8,
-            "toast": "你鬼使神差地点了赞，她觉得你在阴阳怪气"
-          }
-        },
-        {
-          "id": "hx_m_ntr",
-          "time": "刚刚",
-          "text": "【高好感+高压触发】新买的裙子，某人说周末没空陪我，那我只能自己出去逛啦～",
-          "likes": ["林清"],
-          "condition": { "minStress": 65, "minAffection": 65 },
-          "likeEffect": {
-            "affection": 5,
-            "stress": 5,
-            "toast": "你默默点了赞，心里有种说不清的躁动"
-          }
-        },
-        {
-          "id": "hx_m1",
-          "order": 30,
-          "time": "昨天 18:20",
-          "text": "拿到毕业证啦！以后也要一起好好生活呀 🎓",
-          "likes": [],
-          "likeEffects": [
-            {
-              "condition": { "maxAffection": 50 },
-              "affection": -5,
-              "toast": "刚闹完不愉快才来点赞，她反而更委屈了"
             },
-            {
-              "affection": 5,
-              "toast": "何璇看到你的点赞开心坏了"
-            }
-          ]
-        }
-      ],
-      "nodes": {
-        "hx_01": {
-          "messages": [
-            { "type": "time_divider" },
-            { "type": "text", "text": "宝！现在 {{time}} 了，你下班没？周末去吃那家新开的日料好不好呀？" }
+            { "type": "text", "text": "对了，之前听阿艺说你女朋友今年刚毕业？工作找好了吗？" },
+            { "type": "text", "text": "我刚好有个做传媒公关的朋友在招新人，你要是不介意，下周一中午我带你俩一块吃个饭，顺便帮她引荐一下。" }
           ],
           "options": [
             {
-              "text": "【直接转账 520 哄她】（附带好感+15）",
-              "transfer": { "amount": 520, "note": "去吃日料，不够再找我", "affection": 15 },
-              "sendText": "好呀，先转你520订位子，周末全听你的。",
-              "next": "hx_sweet"
+              "text": "【顺水推舟答应引荐】（好感+8，推进时点2，埋下周一见面伏笔）",
+              "sendText": "那太麻烦林总了！她最近正为简历发愁呢，我晚点问问她。",
+              "effects": { "affection": 8, "flag": "lq_offer_accepted", "stage": 2 },
+              "triggerOther": {
+                "charId": "hexuan",
+                "nodeId": "hx_02",
+                "condition": { "doneNode": "hx_01" },
+                "waitReply": true,
+                "delay": 1500
+              },
+              "next": "lq_03_yes"
             },
             {
-              "text": "【烦躁敷衍】（好感-30，压力+15）",
-              "sendText": "别闹了，我最近忙得要死。",
-              "effects": { "affection": -30, "stress": 15 },
-              "next": "hx_cold"
+              "text": "【客气谢绝引荐】（好感-3，推进时点2，倾向纯爱线）",
+              "sendText": "谢谢林总好意，不过她性格比较要强，想自己先试试，就不麻烦您费心了。",
+              "effects": { "affection": -3, "flag": "lq_offer_declined", "stage": 2 },
+              "triggerOther": {
+                "charId": "hexuan",
+                "nodeId": "hx_02",
+                "condition": { "doneNode": "hx_01" },
+                "waitReply": true,
+                "delay": 1500
+              },
+              "next": "lq_03_no"
             }
           ]
         },
-        "hx_sweet": {
-          "messages": [
-            { "type": "text", "text": "哇！谢谢老公！那我先去订位子啦～" }
-          ]
-        },
-        "hx_cold": {
-          "messages": [
-            { "type": "fake_typing", "duration": 2200, "gap": 600 },
-            { "type": "text", "text": "……好吧，那你忙，我不打扰你了。" }
-          ]
-        },
-        "hx_overtime": {
-          "messages": [
-            { "type": "text", "text": "听说你们老板又让你周末加班了？好吧，那日料改天再吃……" }
-          ]
-        }
-      }
-    },
-    "ayi": {
-      "name": "阿艺",
-      "role": "同事",
-      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%238E6C88'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E艺%3C/text%3E%3C/svg%3E",
-      "cover": "linear-gradient(135deg, #3a1c71, #d76d77)",
-      "signature": "成年人的体面，都是硬撑出来的。",
-      "initialAffection": 55,
-      "initialUnread": 1,
-      "initialPreview": "林总又给你派活了？",
-      "startNode": "ay_01",
-      "moments": [
-        {
-          "id": "ay_m_secret",
-          "time": "刚刚",
-          "text": "【发现秘密后触发】今晚失眠。有些账，早晚要还。",
-          "likes": [],
-          "condition": { "flag": "ayi_secret" },
-          "likeEffects": [
-            {
-              "condition": { "maxAffection": 45 },
-              "affection": -10,
-              "toast": "你在她失眠动态下点赞，像是在无声施压"
-            },
-            {
-              "affection": 6,
-              "toast": "你悄悄点了个赞，算是一种无声的安慰"
-            }
-          ]
-        },
-        {
-          "id": "ay_m1",
-          "order": 40,
-          "time": "昨天 22:10",
-          "text": "冰美式续命的一天，下班去练普拉提。",
-          "likes": ["林清"],
-          "likeEffect": { "affection": 4 }
-        }
-      ],
-      "nodes": {
-        "ay_01": {
+        "lq_01_refuse": {
           "messages": [
             { "type": "time_divider" },
-            { "type": "text", "text": "林总又给你派活了？我把数据表先帮你整理了一半。" },
-            { "type": "recall", "text": "供应商那笔返点合同我放你邮箱了，别让林清看见", "stay": 2000 },
-            { "type": "text", "text": "抱歉发错窗口了，你没看清吧？" }
+            { "type": "text", "text": "行，年轻人自己把握分寸。周一早上九点前我要看到终稿。" },
+            { "type": "text", "text": "对了，你女朋友今年刚毕业吧？要是找工作不顺，我认识几个传媒圈的朋友，下周一中午可以顺便带她吃个饭引荐一下。" }
           ],
           "options": [
             {
-              "text": "【高压专属：借题施压】（需压力≥60）",
-              "sendText": "我看清了。今晚下班别走，单独聊聊这笔返点。",
-              "condition": { "minStress": 60 },
-              "effects": { "flag": "ayi_secret", "affection": -20 },
-              "next": "ay_02"
+              "text": "【顺水推舟答应引荐】（好感+8，推进时点2，埋下周一见面伏笔）",
+              "sendText": "谢谢林总关照！她这周正好在海投简历，我晚点跟她说一声。",
+              "effects": { "affection": 8, "flag": "lq_offer_accepted", "stage": 2 },
+              "triggerOther": {
+                "charId": "hexuan",
+                "nodeId": "hx_02",
+                "condition": { "doneNode": "hx_01" },
+                "waitReply": true,
+                "delay": 1500
+              },
+              "next": "lq_03_yes"
             },
             {
-              "text": "【装作没看见】（好感+15）",
-              "sendText": "没看清，刚在接水，怎么了？",
-              "effects": { "flag": "ayi_secret", "affection": 15 },
-              "next": "ay_02"
-            }
-          ]
-        },
-        "ay_02": {
-          "messages": [
-            { "type": "text", "text": "……行，晚点再说。" }
-          ]
-        }
-      }
-    },
-    "xiaotao": {
-      "name": "小桃",
-      "role": "技师",
-      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23E67E22'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E桃%3C/text%3E%3C/svg%3E",
-      "cover": "linear-gradient(135deg, #f6d365, #fda085)",
-      "signature": "手重不轻，玻璃心慎约 🍑",
-      "initialAffection": 55,
-      "initialUnread": 1,
-      "initialPreview": "[语音]",
-      "startNode": "xt_01",
-      "moments": [
-        {
-          "id": "xt_m_queen",
-          "time": "刚刚",
-          "text": "【高压+高好感触发】新室友笨手笨脚的，看来得立点规矩天天盯着管教才行。",
-          "likes": [],
-          "condition": { "minStress": 70, "minAffection": 70 },
-          "likeEffect": {
-            "affection": 8,
-            "stress": -4,
-            "toast": "你乖乖点了个赞，像是认领了这条动态"
-          }
-        },
-        {
-          "id": "xt_m1",
-          "order": 20,
-          "time": "昨天 16:40",
-          "text": "今天按了五个程序员，手腕快断了，下班撸串去！",
-          "likes": [],
-          "likeEffect": { "affection": 6 }
-        }
-      ],
-      "nodes": {
-        "xt_01": {
-          "messages": [
-            { "type": "time_divider" },
-            {
-              "type": "voice",
-              "duration": 5,
-              "audio": "",
-              "transcript": "哥，你昨晚被我按肩颈的时候，喊得可不像难受啊，今晚还来不来？"
-            }
-          ],
-          "options": [
-            {
-              "text": "【预付 398 加钟解压】（压力-20，转账好感+15）",
-              "transfer": { "amount": 398, "note": "今晚留最里面包间", "affection": 15 },
-              "sendText": "被你发现了，今晚老时间，帮我好好按按。",
-              "effects": { "stress": -20 },
-              "next": "xt_02"
-            }
-          ]
-        },
-        "xt_02": {
-          "messages": [
-            { "type": "text", "text": "爽快！给你留最里面那个包间。" }
-          ]
-        }
-      }
-    },
-    "baibing": {
-      "name": "白冰",
-      "role": "心理医生",
-      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%235B8C85'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E白%3C/text%3E%3C/svg%3E",
-      "cover": "linear-gradient(135deg, #0f2027, #203a43, #2c5364)",
-      "signature": "深呼吸，把控制权交给我。",
-      "initialAffection": 50,
-      "initialUnread": 1,
-      "initialPreview": "本周的随访，睡眠还好吗？",
-      "startNode": "bb_01",
-      "moments": [
-        {
-          "id": "bb_m_mama",
-          "time": "刚刚",
-          "text": "【高压+高好感触发】外面的世界太吵了，乖孩子累了就回来休息吧。",
-          "likes": [],
-          "condition": { "minStress": 70, "minAffection": 75 },
-          "likeEffect": { "affection": 6, "stress": -6, "toast": "看到这句话，紧绷的神经松了一点" }
-        },
-        {
-          "id": "bb_m_tribute",
-          "time": "刚刚",
-          "text": "【高压+中低好感触发】今天收到了很乖的礼物，脱敏训练很有成效。",
-          "likes": [],
-          "condition": { "minStress": 70, "maxAffection": 65 },
-          "likeEffect": { "affection": 5, "stress": 4 }
-        },
-        {
-          "id": "bb_m1",
-          "order": 10,
-          "time": "2天前",
-          "text": "睡前放下手机半小时，听听白噪音。",
-          "likes": [],
-          "likeEffect": { "affection": 5, "stress": -2 }
-        }
-      ],
-      "nodes": {
-        "bb_01": {
-          "messages": [
-            { "type": "time_divider" },
-            { "type": "text", "text": "现在是 {{time}}，最近压力是不是又变大了？" },
-            {
-              "type": "voice",
-              "duration": 6,
-              "audio": "",
-              "transcript": "戴上耳机，闭上眼睛，告诉我你最近最想逃避的是什么。"
-            }
-          ],
-          "options": [
-            {
-              "text": "【转账 2000 预约深夜私人催眠】（触发大额支出压力+好感）",
-              "transfer": { "amount": 2000, "note": "私人诊疗费", "affection": 25 },
-              "sendText": "白医生，我真的很累，今晚想做一次深度催眠。",
-              "next": "bb_route_check"
-            }
-          ]
-        },
-        "bb_route_check": {
-          "branches": [
-            { "condition": { "minStress": 70, "minAffection": 75 }, "next": "bb_end_mama" },
-            { "next": "bb_normal" }
-          ]
-        },
-        "bb_normal": {
-          "messages": [
-            { "type": "text", "text": "收到。今晚十点诊室见，不用再勉强自己了。（把压力拉到70以上再选，会触发结局分流）" }
-          ]
-        },
-        "bb_end_mama": {
-          "messages": [
-            { "type": "text", "text": "乖，外面的世界把你磋磨得太辛苦了。以后什么都不用管，听话待在我身边就好。" }
-          ],
-          "ending": {
-            "id": "baibing_mama",
-            "title": "白冰 · 仁爱「妈妈」线",
-            "subtitle": "达成条件：高压状态 + 深度依赖",
-            "desc": "（演示结局卡片）你彻底卸下了成年人的重担，把精神与生活的控制权交给了唯一接纳你脆弱的人。"
-          }
-        }
-      }
-    }
-  }
-}
+              "text": "【客气谢绝引荐】（好感-3，推进时点2，倾向纯爱线）",
+              "sendText": "多谢林总，她自己投了几家还在等消息，暂时不麻烦您了。",
+              "effects": { "affection": -3, "flag": "lq_offer_declined", "stage": 2 },
+              "triggerOther": {
+                "charId

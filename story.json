@@ -1,6 +1,61 @@
 {
   "initialMoney": 8000,
+  "initialGameTime": "周五 16:30",
   "playerAvatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%234A90E2'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E我%3C/text%3E%3C/svg%3E",
+  "actions": {
+    "act_xiaotao_massage": {
+      "title": "前往小桃的按摩包间",
+      "timeLabel": "周五 20:30",
+      "location": "悦享SPA · 302包间",
+      "mode": "cctv",
+      "camId": "CAM-02 · 302私密包间",
+      "mediaType": "image",
+      "mediaSrc": "",
+      "bgStyle": "radial-gradient(circle at 50% 30%, #4a2c1d, #120c0a)",
+      "advanceTime": "周五 22:30",
+      "effects": { "stress": -10 },
+      "finishToast": "按完回到家，时间来到 周五 22:30",
+      "lines": [
+        { "speaker": "旁白", "text": "推开 302 包间的门，暖橘色灯光混着淡淡的柑橘精油味扑面而来。" },
+        { "speaker": "小桃", "text": "来啦？快趴好，看你这肩膀端得跟扛了座山似的。" },
+        { "speaker": "旁白", "text": "温热的精油抹开，她的手肘精准压进肩胛骨最酸胀的死角，你忍不住倒抽了一口凉气。" },
+        { "speaker": "小桃", "text": "哟，还挺能忍……不过你刚才那一声，听着可不像嫌疼啊。" },
+        { "speaker": "旁白", "text": "九十分钟一晃而过，走出店门吹到夜风时，紧绷了一整天的神经终于松弛下来。" }
+      ],
+      "triggerOther": {
+        "charId": "xiaotao",
+        "nodeId": "xt_02_after",
+        "waitReply": true,
+        "delay": 1000
+      }
+    },
+    "act_baibing_hypnosis": {
+      "title": "前往白冰私人诊室（深度催眠）",
+      "timeLabel": "周五 23:30",
+      "location": "静谧心理工作室",
+      "mode": "cctv",
+      "camId": "CAM-01 · 私人催眠室",
+      "mediaType": "image",
+      "mediaSrc": "",
+      "bgStyle": "radial-gradient(circle at 50% 35%, #1d3538, #090e10)",
+      "advanceTime": "周六 00:45",
+      "advanceStage": 3,
+      "effects": { "stress": -12, "flag": "bb_session1_done" },
+      "finishToast": "初次催眠结束，时间来到 周六 00:45",
+      "lines": [
+        { "speaker": "旁白", "text": "诊室里只亮着一盏暖黄落地灯，秒针走动的声音在安静的空气里格外清晰。" },
+        { "speaker": "白冰", "text": "躺下来，把手机扣在茶几上。接下来的一个小时，外面发生的一切都和你无关。" },
+        { "speaker": "旁白", "text": "她的声音低沉而有节奏，像温水一样漫过耳膜，你的眼皮渐渐沉重下来……" },
+        { "speaker": "白冰", "text": "很好，呼吸放慢。记住这种把控制权交出来的感觉，以后只要听到这个词，你就会立刻放松。" }
+      ],
+      "triggerOther": {
+        "charId": "baibing",
+        "nodeId": "bb_03_after",
+        "waitReply": true,
+        "delay": 1000
+      }
+    }
+  },
   "characters": {
     "work_group": {
       "name": "项目一组（12）",
@@ -147,7 +202,7 @@
           ],
           "options": [
             {
-              "text": "【社死道歉，硬着头皮去私聊】（压力+30，林清好感-25）",
+              "text": "【社死道歉，硬着头皮去私聊】（压力+30）",
               "sendText": "林总对不起，我刚才情绪上头胡说的，我这就去私聊跟您道歉。",
               "effects": { "stress": 30, "flag": "lq_overtime" },
               "triggerOther": { "charId": "linqing", "nodeId": "lq_01_caught", "allowBeforeStart": true, "delay": 1000 },
@@ -258,7 +313,7 @@
             {
               "text": "【顺水推舟答应引荐】（好感+8，推进时点2，埋下周一见面伏笔）",
               "sendText": "那太麻烦林总了！她最近正为简历发愁呢，我晚点问问她。",
-              "effects": { "affection": 8, "flag": "lq_offer_accepted", "stage": 2 },
+              "effects": { "affection": 8, "flag": "lq_offer_accepted", "stage": 2, "gameTime": "周五 18:10" },
               "triggerOther": {
                 "charId": "hexuan",
                 "nodeId": "hx_02",
@@ -271,7 +326,7 @@
             {
               "text": "【客气谢绝引荐】（好感-3，推进时点2，倾向纯爱线）",
               "sendText": "谢谢林总好意，不过她性格比较要强，想自己先试试，就不麻烦您费心了。",
-              "effects": { "affection": -3, "flag": "lq_offer_declined", "stage": 2 },
+              "effects": { "affection": -3, "flag": "lq_offer_declined", "stage": 2, "gameTime": "周五 18:10" },
               "triggerOther": {
                 "charId": "hexuan",
                 "nodeId": "hx_02",
@@ -293,7 +348,7 @@
             {
               "text": "【顺水推舟答应引荐】（好感+8，推进时点2，埋下周一见面伏笔）",
               "sendText": "谢谢林总关照！她这周正好在海投简历，我晚点跟她说一声。",
-              "effects": { "affection": 8, "flag": "lq_offer_accepted", "stage": 2 },
+              "effects": { "affection": 8, "flag": "lq_offer_accepted", "stage": 2, "gameTime": "周五 18:10" },
               "triggerOther": {
                 "charId": "hexuan",
                 "nodeId": "hx_02",
@@ -306,7 +361,7 @@
             {
               "text": "【客气谢绝引荐】（好感-3，推进时点2，倾向纯爱线）",
               "sendText": "多谢林总，她自己投了几家还在等消息，暂时不麻烦您了。",
-              "effects": { "affection": -3, "flag": "lq_offer_declined", "stage": 2 },
+              "effects": { "affection": -3, "flag": "lq_offer_declined", "stage": 2, "gameTime": "周五 18:10" },
               "triggerOther": {
                 "charId": "hexuan",
                 "nodeId": "hx_02",
@@ -327,7 +382,7 @@
             {
               "text": "【理亏不敢拒绝，答应周一饭局】（压力+10，推进时点2，埋下前任反转雷）",
               "sendText": "好的林总，真是对不起，周一中午我一定带她准时到。",
-              "effects": { "stress": 10, "flag": "lq_offer_accepted", "stage": 2 },
+              "effects": { "stress": 10, "flag": "lq_offer_accepted", "stage": 2, "gameTime": "周五 18:10" },
               "triggerOther": {
                 "charId": "hexuan",
                 "nodeId": "hx_02",
@@ -399,7 +454,7 @@
         "hx_01": {
           "messages": [
             { "type": "time_divider" },
-            { "type": "text", "text": "宝！现在 {{time}} 了，你快下班没？" },
+            { "type": "text", "text": "宝！现在都 {{realTime}} 了，你快下班没？" },
             { "type": "text", "text": "我刷到一家超火的日料放题，周六晚上去吃好不好呀？顺便庆祝我正式脱离学生时代～" },
             { "type": "text", "text": "就是投了一周简历还没什么回音，下个月合租房又要交季租了，有点点焦虑呜呜……" }
           ],
@@ -653,7 +708,7 @@
           "time": "刚刚",
           "text": "今晚遇到个挺有意思的熟客，嘴硬得很，下次可得再加点力道 🍑",
           "likes": [],
-          "condition": { "flag": "xt_booked" },
+          "condition": { "doneAction": "act_xiaotao_massage" },
           "likeEffect": {
             "affection": 6,
             "stress": -3,
@@ -686,10 +741,11 @@
           ],
           "options": [
             {
-              "text": "【转账¥398预约加钟解压】（转账好感+15，压力-18，触发按后回访）",
+              "text": "【转账¥398预约加钟】（转账好感+15，解锁 20:30 线下赴约待办）",
               "transfer": { "amount": 398, "note": "今晚八点半，留最里面包间", "affection": 15 },
-              "sendText": "肩颈确实快断了，今晚老时间，帮我好好按按。",
-              "effects": { "stress": -18, "flag": "xt_booked" },
+              "sendText": "肩颈确实快断了，今晚八点半我过去，帮我好好按按。",
+              "effects": { "flag": "xt_booked" },
+              "addAction": "act_xiaotao_massage",
               "next": "xt_02_book"
             },
             {
@@ -702,7 +758,11 @@
         },
         "xt_02_book": {
           "messages": [
-            { "type": "text", "text": "爽快！那我等你过来，别迟到哈。" },
+            { "type": "text", "text": "爽快！给你留好 302 包间了，到点直接过来就行。（切回联系人列表顶部点击「赴约」前往）" }
+          ]
+        },
+        "xt_02_after": {
+          "messages": [
             { "type": "time_divider" },
             { "type": "text", "text": "到家没？刚才给你按完看你走路都飘了哈哈。" },
             {
@@ -784,7 +844,7 @@
         "bb_01": {
           "messages": [
             { "type": "time_divider" },
-            { "type": "text", "text": "晚上好，现在是 {{time}}。按惯例做一下本周的失眠随访，这几天入睡顺利吗？" },
+            { "type": "text", "text": "按惯例做一下本周的失眠随访，这几天入睡顺利吗？" },
             {
               "type": "voice",
               "duration": 8,
@@ -811,15 +871,16 @@
           "messages": [
             { "type": "fake_typing", "duration": 2000, "gap": 500 },
             { "type": "text", "text": "你能把这句话说出来，说明心理防御已经到临界点了。" },
-            { "type": "text", "text": "常规的文字随访对你来说太浅了。下周三晚上十点，我可以为你单独留一次私人诊室的「深度催眠脱敏疗程」，定金 1200 元。" },
+            { "type": "text", "text": "常规的文字随访对你来说太浅了。今晚十一点半，我可以为你单独留一次私人诊室的「深度催眠脱敏疗程」，定金 1200 元。" },
             { "type": "text", "text": "不需要强撑，到时候闭上眼睛听我引导就好。" }
           ],
           "options": [
             {
-              "text": "【直接转账¥1200预约催眠】（转账好感+15，若刚花过钱会触发大额支出焦虑）",
-              "transfer": { "amount": 1200, "note": "周三晚深度催眠疗程定金", "affection": 15 },
-              "sendText": "好，定金转您了，下周三麻烦白医生。",
+              "text": "【转账¥1200预约今晚催眠】（转账好感+15，解锁 23:30 线下赴约待办）",
+              "transfer": { "amount": 1200, "note": "深度催眠疗程定金", "affection": 15 },
+              "sendText": "好，定金转您了，今晚十一点半我准时过去。",
               "effects": { "flag": "bb_hypnosis_paid" },
+              "addAction": "act_baibing_hypnosis",
               "next": "bb_03_paid"
             },
             {
@@ -832,13 +893,19 @@
         },
         "bb_03_paid": {
           "messages": [
-            { "type": "text", "text": "收到。你很乖，知道什么时候该向我求助。" },
-            { "type": "text", "text": "今晚别再看工作消息了，早点睡，下周三诊室见。" }
+            { "type": "text", "text": "收到。你很乖，知道什么时候该向我求助。诊室的灯会一直为你留着。（切回联系人列表顶部点击「赴约」前往）" }
+          ]
+        },
+        "bb_03_after": {
+          "messages": [
+            { "type": "time_divider" },
+            { "type": "text", "text": "到家了吗？今晚你的配合度比我预想的高很多。" },
+            { "type": "text", "text": "别再看工作消息了，早点睡，下周我们继续下一阶段的脱敏训练。" }
           ]
         },
         "bb_03_later": {
           "messages": [
-            { "type": "text", "text": "可以，我先把周三晚上十点的时段替你留着。今晚早点休息。" }
+            { "type": "text", "text": "可以，我先把下周三晚上的时段替你留着。今晚早点休息。" }
           ]
         },
         "bb_02_closed": {

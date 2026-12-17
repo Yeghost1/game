@@ -4,13 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>微信</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <!-- 第一层：三栏主界面（联系人 / 朋友圈 / 余额） -->
   <section class="view view-list" id="viewList">
     <header class="header">
-      <div class="header-left"></div>
+      <div class="header-left">
+        <span class="game-time-badge" id="gameTimeBadge">周五 16:30</span>
+      </div>
       <div class="header-title" id="listHeaderTitle">联系人</div>
       <div class="header-right">
         <button class="header-btn" id="openDebugBtn">数值</button>
@@ -18,8 +20,9 @@
     </header>
 
     <div class="tab-pages">
-      <!-- Tab 1：联系人（消息列表） -->
+      <!-- Tab 1：联系人（含顶部待办赴约栏） -->
       <main class="tab-page active" id="tabContacts">
+        <div class="action-bar hidden" id="actionBar"></div>
         <div class="list-container" id="chatList"></div>
       </main>
 
@@ -133,6 +136,26 @@
     </main>
   </section>
 
+  <!-- 第四层：线下赴约全屏演出层（图片 / 视频 / 监控视角） -->
+  <div class="cutscene-modal" id="cutsceneModal">
+    <div class="cutscene-stage" id="cutsceneStage">
+      <div class="cutscene-media" id="cutsceneMedia"></div>
+      <div class="cutscene-cctv hidden" id="cutsceneCctv">
+        <div class="cctv-top">
+          <span class="cctv-rec"><i class="rec-dot"></i>REC</span>
+          <span class="cctv-cam" id="cctvCamLabel">CAM-01</span>
+        </div>
+        <div class="cctv-time" id="cctvTimeLabel">周五 20:30</div>
+      </div>
+      <button class="cutscene-skip-btn" id="cutsceneSkipBtn">跳过</button>
+      <div class="cutscene-dialogue" id="cutsceneDialogue">
+        <div class="cutscene-speaker" id="cutsceneSpeaker"></div>
+        <div class="cutscene-text" id="cutsceneText"></div>
+        <div class="cutscene-hint" id="cutsceneHint">轻触屏幕继续 ▸</div>
+      </div>
+    </div>
+  </div>
+
   <!-- 数值调试面板 -->
   <div class="debug-modal" id="debugModal">
     <div class="debug-sheet">
@@ -158,6 +181,6 @@
   <!-- 轻量状态提示条 -->
   <div class="toast" id="toast"></div>
 
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

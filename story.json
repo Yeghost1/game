@@ -1,86 +1,247 @@
 {
-  "avatars": {
-    "player": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%234A90E2'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E我%3C/text%3E%3C/svg%3E",
-    "npc": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23E97C7C'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E林%3C/text%3E%3C/svg%3E"
-  },
-  "start": {
-    "timeBranch": {
-      "late_night": "node_midnight_intro",
-      "default": "node_day_intro"
+  "playerAvatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%234A90E2'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E我%3C/text%3E%3C/svg%3E",
+  "characters": {
+    "linqing": {
+      "name": "林清",
+      "role": "老板",
+      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%232C3E50'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E林%3C/text%3E%3C/svg%3E",
+      "cover": "linear-gradient(135deg, #1f2937, #4b5563)",
+      "signature": "格局决定结局。",
+      "initialAffection": 50,
+      "initialUnread": 1,
+      "initialPreview": "周末把方案改一下，周一早会要",
+      "startNode": "lq_01",
+      "moments": [
+        {
+          "time": "2小时前",
+          "text": "周末在高尔夫球场跟几个老朋友聊新项目。年轻人还是要多拼，别总想着躺平。",
+          "likes": ["阿艺"],
+          "comments": [{ "user": "阿艺", "text": "林总说得对，周末愉快" }]
+        }
+      ],
+      "nodes": {
+        "lq_01": {
+          "messages": [
+            { "type": "time_divider" },
+            { "type": "text", "text": "周末把方案改一下，周一早会要。对了，你女朋友刚毕业，工作找好了吗？" }
+          ],
+          "options": [
+            {
+              "text": "好的林总，我周末加班改（压力+40，触发何璇新消息）",
+              "effects": { "stress": 40 },
+              "triggerOther": { "charId": "hexuan", "nodeId": "hx_overtime" },
+              "next": "lq_02"
+            },
+            {
+              "text": "周末约了女朋友，周一早点到公司改行吗？（压力+10）",
+              "effects": { "stress": 10 },
+              "next": "lq_02"
+            }
+          ]
+        },
+        "lq_02": {
+          "messages": [
+            { "type": "text", "text": "行，年轻人自己把握分寸。" }
+          ]
+        }
+      }
+    },
+    "hexuan": {
+      "name": "何璇",
+      "role": "女友",
+      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23F08A9D'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E璇%3C/text%3E%3C/svg%3E",
+      "cover": "linear-gradient(135deg, #fbc2eb, #a6c1ee)",
+      "signatures": [
+        { "text": "毕业啦！希望一直甜甜的 🍓" },
+        { "text": "有些事，说了也没用。", "condition": { "minStress": 65, "maxAffection": 50 } }
+      ],
+      "initialAffection": 75,
+      "initialUnread": 2,
+      "initialPreview": "周末去吃那家新开的日料好不好呀？",
+      "startNode": "hx_01",
+      "moments": [
+        {
+          "time": "10分钟前",
+          "text": "【高压+低好感触发】谢谢林总请的晚餐，刚毕业能遇到愿意指点自己的前辈太幸运了✨",
+          "likes": ["林清"],
+          "condition": { "minStress": 65, "maxAffection": 50 }
+        },
+        {
+          "time": "1小时前",
+          "text": "【高好感+高压触发】新买的裙子，某人说周末没空陪我，那我只能自己出去逛啦～",
+          "likes": ["林清"],
+          "condition": { "minStress": 65, "minAffection": 65 }
+        },
+        {
+          "time": "昨天",
+          "text": "拿到毕业证啦！以后也要一起好好生活呀 🎓",
+          "likes": ["我"]
+        }
+      ],
+      "nodes": {
+        "hx_01": {
+          "messages": [
+            { "type": "time_divider" },
+            { "type": "text", "text": "宝！现在 {{time}} 了，你下班没？周末去吃那家新开的日料好不好呀？" }
+          ],
+          "options": [
+            { "text": "好呀，周末全听你的（好感+10）", "effects": { "affection": 10 }, "next": "hx_sweet" },
+            { "text": "别闹了，我最近忙得要死（好感-30，压力+15）", "effects": { "affection": -30, "stress": 15 }, "next": "hx_cold" }
+          ]
+        },
+        "hx_sweet": {
+          "messages": [
+            { "type": "text", "text": "耶！那我先去订位子啦～（点我头像或右上角 ••• 可看朋友圈）" }
+          ]
+        },
+        "hx_cold": {
+          "messages": [
+            { "type": "fake_typing", "duration": 2200, "gap": 600 },
+            { "type": "text", "text": "……好吧，那你忙，我不打扰你了。" }
+          ]
+        },
+        "hx_overtime": {
+          "messages": [
+            { "type": "text", "text": "听说你们老板又让你周末加班了？好吧，那日料改天再吃……" }
+          ]
+        }
+      }
+    },
+    "ayi": {
+      "name": "阿艺",
+      "role": "同事",
+      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%238E6C88'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E艺%3C/text%3E%3C/svg%3E",
+      "cover": "linear-gradient(135deg, #3a1c71, #d76d77)",
+      "signature": "成年人的体面，都是硬撑出来的。",
+      "initialAffection": 55,
+      "initialUnread": 1,
+      "initialPreview": "林总又给你派活了？",
+      "startNode": "ay_01",
+      "moments": [
+        {
+          "time": "刚刚",
+          "text": "【发现秘密后触发】今晚失眠。有些账，早晚要还。",
+          "condition": { "flag": "ayi_secret" }
+        },
+        {
+          "time": "昨天 22:10",
+          "text": "冰美式续命的一天，下班去练普拉提。",
+          "likes": ["林清"]
+        }
+      ],
+      "nodes": {
+        "ay_01": {
+          "messages": [
+            { "type": "time_divider" },
+            { "type": "text", "text": "林总又给你派活了？我把数据表先帮你整理了一半。" },
+            { "type": "recall", "text": "供应商那笔返点合同我放你邮箱了，别让林清看见", "stay": 2000 },
+            { "type": "text", "text": "抱歉发错窗口了，你没看清吧？" }
+          ],
+          "options": [
+            { "text": "我看见了。晚上出来聊聊吧（标记秘密）", "effects": { "flag": "ayi_secret", "affection": -15 }, "next": "ay_02" },
+            { "text": "没看清，刚在接水（好感+15）", "effects": { "flag": "ayi_secret", "affection": 15 }, "next": "ay_02" }
+          ]
+        },
+        "ay_02": {
+          "messages": [
+            { "type": "text", "text": "……行，晚点再说。（现在点我头像看朋友圈，会多出一条新动态）" }
+          ]
+        }
+      }
+    },
+    "xiaotao": {
+      "name": "小桃",
+      "role": "技师",
+      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23E67E22'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E桃%3C/text%3E%3C/svg%3E",
+      "cover": "linear-gradient(135deg, #f6d365, #fda085)",
+      "signature": "手重不轻，玻璃心慎约 🍑",
+      "initialAffection": 55,
+      "initialUnread": 1,
+      "initialPreview": "[语音]",
+      "startNode": "xt_01",
+      "moments": [
+        {
+          "time": "30分钟前",
+          "text": "【高压+高好感触发】新室友笨手笨脚的，看来得立点规矩天天盯着管教才行。",
+          "condition": { "minStress": 70, "minAffection": 70 }
+        },
+        {
+          "time": "昨天",
+          "text": "今天按了五个程序员，手腕快断了，下班撸串去！",
+          "likes": ["我"]
+        }
+      ],
+      "nodes": {
+        "xt_01": {
+          "messages": [
+            { "type": "time_divider" },
+            {
+              "type": "voice",
+              "duration": 5,
+              "audio": "",
+              "transcript": "哥，你昨晚被我按肩颈的时候，喊得可不像难受啊，今晚还来不来？"
+            }
+          ],
+          "options": [
+            { "text": "被你发现了，今晚老时间（好感+20）", "effects": { "affection": 20 }, "next": "xt_02" }
+          ]
+        },
+        "xt_02": {
+          "messages": [
+            { "type": "text", "text": "行，给你留最里面那个包间。" }
+          ]
+        }
+      }
+    },
+    "baibing": {
+      "name": "白冰",
+      "role": "心理医生",
+      "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%235B8C85'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E白%3C/text%3E%3C/svg%3E",
+      "cover": "linear-gradient(135deg, #0f2027, #203a43, #2c5364)",
+      "signature": "深呼吸，把控制权交给我。",
+      "initialAffection": 50,
+      "initialUnread": 1,
+      "initialPreview": "本周的随访，睡眠还好吗？",
+      "startNode": "bb_01",
+      "moments": [
+        {
+          "time": "刚刚",
+          "text": "【高压+高好感触发】外面的世界太吵了，乖孩子累了就回来休息吧。",
+          "condition": { "minStress": 70, "minAffection": 75 }
+        },
+        {
+          "time": "刚刚",
+          "text": "【高压+中低好感触发】今天收到了很乖的礼物，脱敏训练很有成效。",
+          "condition": { "minStress": 70, "maxAffection": 65 }
+        },
+        {
+          "time": "2天前",
+          "text": "睡前放下手机半小时，听听白噪音。",
+          "likes": ["我"]
+        }
+      ],
+      "nodes": {
+        "bb_01": {
+          "messages": [
+            { "type": "time_divider" },
+            { "type": "text", "text": "现在是 {{time}}，最近压力是不是又变大了？" },
+            {
+              "type": "voice",
+              "duration": 6,
+              "audio": "",
+              "transcript": "戴上耳机，闭上眼睛，告诉我你最近最想逃避的是什么。"
+            }
+          ],
+          "options": [
+            { "text": "白医生，我真的很累，什么都不想管了（好感+25）", "effects": { "affection": 25 }, "next": "bb_02" }
+          ]
+        },
+        "bb_02": {
+          "messages": [
+            { "type": "text", "text": "没关系，慢慢说给我听就好。" }
+          ]
+        }
+      }
     }
-  },
-  "node_midnight_intro": {
-    "npcName": "林晓",
-    "messages": [
-      { "type": "time_divider" },
-      { "type": "text", "text": "都 {{time}} 了，你果然还没睡。" },
-      { "type": "text", "text": "深夜模式已经自动打开了，接下来测试所有微信交互。" }
-    ],
-    "options": [
-      { "text": "开始测试全部效果", "next": "node_showcase" }
-    ]
-  },
-  "node_day_intro": {
-    "npcName": "林晓",
-    "messages": [
-      { "type": "time_divider" },
-      { "type": "text", "text": "现在是 {{time}}，{{period}}找你没打扰吧？" },
-      { "type": "text", "text": "提示：双击顶部“林晓”可以手动预览深色模式。" }
-    ],
-    "options": [
-      { "text": "没打扰，看看所有特效", "next": "node_showcase" }
-    ]
-  },
-  "node_showcase": {
-    "npcName": "林晓",
-    "messages": [
-      { "type": "fake_typing", "duration": 2600, "gap": 700 },
-      { "type": "recall", "text": "我其实一直都在你家楼下……", "stay": 1800 },
-      { "type": "text", "text": "发错人了！刚想给你发这段语音来着：" },
-      {
-        "type": "voice",
-        "duration": 6,
-        "audio": "",
-        "transcript": "外面雨太大了，你点一下下面那张照片放大看左下角。"
-      },
-      {
-        "type": "image",
-        "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 400'%3E%3Crect width='300' height='400' fill='%23121826'/%3E%3Ccircle cx='220' cy='80' r='28' fill='%23F4E99B'/%3E%3Crect x='20' y='20' width='260' height='360' fill='none' stroke='%232D3748' stroke-width='12'/%3E%3Cline x1='150' y1='20' x2='150' y2='380' stroke='%232D3748' stroke-width='8'/%3E%3Cline x1='20' y1='200' x2='280' y2='200' stroke='%232D3748' stroke-width='8'/%3E%3Ccircle cx='65' cy='335' r='16' fill='%2305070A'/%3E%3Cpath d='M35 380 Q65 345 95 380 Z' fill='%2305070A'/%3E%3Ctext x='150' y='240' font-size='18' text-anchor='middle' fill='%2394A3B8'%3E点击放大看左下角%3C/text%3E%3C/svg%3E",
-        "alt": "漆黑的窗外"
-      },
-      {
-        "type": "sticker",
-        "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='50' fill='%23FFD93D'/%3E%3Ccircle cx='42' cy='48' r='7' fill='%23111111'/%3E%3Ccircle cx='78' cy='48' r='7' fill='%23111111'/%3E%3Cellipse cx='60' cy='80' rx='12' ry='16' fill='%23111111'/%3E%3C/svg%3E",
-        "alt": "震惊表情包"
-      }
-    ],
-    "options": [
-      { "text": "左下角是谁？！你怎么换头像了？", "next": "node_blocked_demo" }
-    ]
-  },
-  "node_blocked_demo": {
-    "npcName": "林晓",
-    "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23111111'/%3E%3Ccircle cx='50' cy='50' r='14' fill='%23FA5151'/%3E%3C/svg%3E",
-    "messages": [
-      { "type": "text", "text": "别再给我发消息了。" }
-    ],
-    "options": [
-      {
-        "text": "等一下！你到底在哪？",
-        "blocked": true,
-        "blockNotice": "消息已发出，但被对方拒收了。",
-        "next": "node_end"
-      }
-    ]
-  },
-  "node_end": {
-    "npcName": "林晓",
-    "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23111111'/%3E%3Ccircle cx='50' cy='50' r='14' fill='%23FA5151'/%3E%3C/svg%3E",
-    "messages": [
-      { "type": "text", "text": "全套交互测试完毕！你现在可以替换成自己的剧情和素材了。" }
-    ],
-    "options": [
-      { "text": "再重头测一遍", "restart": true }
-    ]
   }
 }

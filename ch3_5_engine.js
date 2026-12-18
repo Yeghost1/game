@@ -1,5 +1,5 @@
 /**
- * 微信交互文字冒险 · 第 3–5 章增量引擎 (?v=13)
+ * 微信交互文字冒险 · 第 3–5 章增量引擎 (?v=14)
  * 职责：动态命名 / 随机表情包池 / 双模监控层 / 选项覆写劫持 / Ch4终局路由 / 8结局图鉴
  */
 window.VN_CH35 = (() => {
@@ -164,7 +164,7 @@ window.VN_CH35 = (() => {
 
   /* ==================== 4. 白冰触发词选项劫持 (overrideChoices) ==================== */
   function hijackChoices(choiceButtons, targetText, onComplete) {
-    const appShell = document.querySelector("#chapterView") || document.body;
+    const appShell = document.querySelector("#optionsBar") || document.body;
     appShell.classList.remove("vignette-hypno-pulse");
     void appShell.offsetWidth;
     appShell.classList.add("vignette-hypno-pulse");

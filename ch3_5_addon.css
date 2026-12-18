@@ -65,7 +65,7 @@
   50%  { box-shadow: inset 0 0 95px rgba(128, 70, 210, 0.58); }
   100% { box-shadow: inset 0 0 0 rgba(128, 70, 210, 0); }
 }
-.choice-btn.hijacked {
+.option-btn.hijacked {
   border-color: #8c52ff !important;
   background: rgba(140, 82, 255, 0.16) !important;
   color: #e9ddff !important;
@@ -82,7 +82,7 @@
 }
 
 /* ========== 5. 多结局结算卡片与图鉴 ========== */
-.ending-card {
+#vn-ending-modal .ending-card {
   width: 100%; max-width: 460px;
   background: linear-gradient(160deg, #14171f 0%, #0b0d12 100%);
   border: 1px solid #303645; border-radius: 14px;
@@ -118,14 +118,9 @@
 
 
 .vn-name-card, #vn-ending-modal .ending-card {max-height:92dvh;overflow:auto}
-#chapterView {position:fixed;inset:0;z-index:9000;margin:auto;max-width:560px;background:#ededed;color:#202324;display:flex;flex-direction:column;font:15px/1.55 system-ui}
-#chapterView header {display:flex;align-items:center;justify-content:space-between;padding:12px;border-bottom:1px solid #ddd}
-#chapterView main {flex:1;overflow:auto;padding:14px}
-#chapterView main>div {background:white;width:fit-content;max-width:88%;margin:10px 0;padding:10px 13px;border-radius:9px;white-space:pre-line;overflow-wrap:anywhere}
-#chapterView main>.me {margin-left:auto;background:#95ec69}
-#chapterView main>.system {color:#64696c;font-size:13px;margin:14px auto;text-align:center;background:transparent}
-#chapterView footer {background:#f7f7f7;max-height:44dvh;overflow:auto;padding:10px 12px max(12px,env(safe-area-inset-bottom))}
-#chapterView button {color:#166747;background:white;border:0;border-radius:8px;padding:10px;font:inherit;cursor:pointer}
-#chapterView footer button {width:100%;margin:3px 0;text-align:left}
-#chapterView button:disabled {opacity:.5}
-#chapterView button.hijacked {opacity:1;color:#6739a5}
+
+.options-bar {max-height:45dvh;overflow:auto}
+.action-bar {max-height:42dvh;overflow:auto}
+.chat-box > * {flex-shrink:0}
+.cutscene-media .cam-placeholder-box {padding-bottom:25vh}
+@media(max-width:380px){.game-time-badge{font-size:10px;padding:3px 4px}}

@@ -1,0 +1,131 @@
+/* ========== 1. 开局自定义命名弹窗 ========== */
+.vn-modal-mask {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(8, 10, 14, 0.86);
+  backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+}
+.vn-modal-mask.hidden { display: none; }
+.vn-name-card {
+  width: 100%; max-width: 420px;
+  background: #181a20; color: #e8eaed;
+  border: 1px solid #2e3340; border-radius: 12px;
+  padding: 20px; box-shadow: 0 18px 48px rgba(0,0,0,0.6);
+}
+.vn-name-card h3 { margin: 0 0 6px; font-size: 17px; color: #fff; }
+.vn-name-card p { margin: 0 0 14px; font-size: 12px; color: #9aa0a6; }
+.vn-name-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px;
+}
+.vn-name-field label { display: block; font-size: 11px; color: #9aa0a6; margin-bottom: 4px; }
+.vn-name-field input {
+  width: 100%; box-sizing: border-box;
+  background: #101216; border: 1px solid #303644; border-radius: 6px;
+  color: #fff; padding: 7px 9px; font-size: 13px;
+}
+.vn-name-actions { display: flex; gap: 10px; }
+.vn-btn {
+  flex: 1; padding: 9px 12px; border: none; border-radius: 7px;
+  font-size: 13px; cursor: pointer; font-weight: 600;
+}
+.vn-btn-primary { background: #07c160; color: #fff; }
+.vn-btn-ghost { background: #262a34; color: #cfd4dc; }
+.vn-btn-disabled { background: #23262f; color: #6c727f; cursor: not-allowed; }
+
+/* ========== 2. 双模监控抽帧微动效 ========== */
+.cam-frame-stage {
+  position: relative; width: 100%; height: 100%;
+  overflow: hidden; background: #050608;
+}
+.cam-frame-img {
+  width: 100%; height: 100%; object-fit: cover;
+  filter: contrast(1.08) saturate(0.86);
+  animation: cctvKenBurns 12s ease-in-out infinite alternate;
+  transition: opacity 0.18s linear;
+}
+.cam-frame-img.flicker { opacity: 0.72; }
+@keyframes cctvKenBurns {
+  0%   { transform: scale(1.0) translate(0, 0); }
+  100% { transform: scale(1.055) translate(-1%, -0.8%); }
+}
+.cam-placeholder-box {
+  width: 100%; height: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #8b949e; font-family: monospace; text-align: center; padding: 24px;
+  background: radial-gradient(circle at center, #161b22 0%, #06080a 100%);
+}
+
+/* ========== 3. 白冰触发词劫持暗角脉冲 ========== */
+.vignette-hypno-pulse {
+  animation: hypnoPulse 1.4s ease-in-out 2;
+}
+@keyframes hypnoPulse {
+  0%   { box-shadow: inset 0 0 0 rgba(128, 70, 210, 0); }
+  50%  { box-shadow: inset 0 0 95px rgba(128, 70, 210, 0.58); }
+  100% { box-shadow: inset 0 0 0 rgba(128, 70, 210, 0); }
+}
+.choice-btn.hijacked {
+  border-color: #8c52ff !important;
+  background: rgba(140, 82, 255, 0.16) !important;
+  color: #e9ddff !important;
+}
+
+/* ========== 4. 微信特殊演出（拉黑感叹号 / 表情包） ========== */
+.msg-sticker-img {
+  width: 118px; height: 118px; object-fit: contain;
+  border-radius: 8px; background: #fff; padding: 4px;
+}
+.msg-blocked-tip {
+  font-size: 11px; color: #f56c6c; margin-top: 4px;
+  display: flex; align-items: center; gap: 4px;
+}
+
+/* ========== 5. 多结局结算卡片与图鉴 ========== */
+.ending-card {
+  width: 100%; max-width: 460px;
+  background: linear-gradient(160deg, #14171f 0%, #0b0d12 100%);
+  border: 1px solid #303645; border-radius: 14px;
+  padding: 22px; color: #eceff4; position: relative;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+}
+.ending-watermark {
+  font-family: monospace; font-size: 11px; letter-spacing: 1px;
+  color: #7c8596; display: flex; justify-content: space-between; margin-bottom: 12px;
+}
+.ending-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; margin-bottom: 8px;
+}
+.ending-title { font-size: 22px; font-weight: 700; margin: 0 0 8px; }
+.ending-desc { font-size: 13px; color: #b5bcc9; line-height: 1.6; margin: 0 0 16px; }
+.ending-stats {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+  background: rgba(255,255,255,0.03); border: 1px solid #252a36;
+  border-radius: 8px; padding: 12px; margin-bottom: 16px; font-size: 12px;
+}
+.ending-stats span { color: #8c95a6; display: block; font-size: 11px; }
+.ending-stats b { color: #fff; font-size: 14px; }
+.ending-archive-list {
+  max-height: 180px; overflow-y: auto; margin-top: 12px;
+  border-top: 1px solid #252a36; padding-top: 10px; font-size: 12px;
+}
+.ending-archive-item {
+  display: flex; justify-content: space-between; padding: 6px 8px;
+  border-radius: 6px; margin-bottom: 4px; background: rgba(255,255,255,0.02);
+}
+.ending-archive-item.locked { opacity: 0.42; }
+
+
+.vn-name-card, #vn-ending-modal .ending-card {max-height:92dvh;overflow:auto}
+#chapterView {position:fixed;inset:0;z-index:9000;margin:auto;max-width:560px;background:#ededed;color:#202324;display:flex;flex-direction:column;font:15px/1.55 system-ui}
+#chapterView header {display:flex;align-items:center;justify-content:space-between;padding:12px;border-bottom:1px solid #ddd}
+#chapterView main {flex:1;overflow:auto;padding:14px}
+#chapterView main>div {background:white;width:fit-content;max-width:88%;margin:10px 0;padding:10px 13px;border-radius:9px;white-space:pre-line;overflow-wrap:anywhere}
+#chapterView main>.me {margin-left:auto;background:#95ec69}
+#chapterView main>.system {color:#64696c;font-size:13px;margin:14px auto;text-align:center;background:transparent}
+#chapterView footer {background:#f7f7f7;max-height:44dvh;overflow:auto;padding:10px 12px max(12px,env(safe-area-inset-bottom))}
+#chapterView button {color:#166747;background:white;border:0;border-radius:8px;padding:10px;font:inherit;cursor:pointer}
+#chapterView footer button {width:100%;margin:3px 0;text-align:left}
+#chapterView button:disabled {opacity:.5}
+#chapterView button.hijacked {opacity:1;color:#6739a5}

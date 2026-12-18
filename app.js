@@ -88,6 +88,8 @@ function saveGame() {
   try {
     const payload = {
       msgSeq,
+      names: gameState.names,
+      chapterRun: gameState.chapterRun,
       stage: gameState.stage,
       gameTime: gameState.gameTime,
       stress: gameState.stress,
@@ -151,7 +153,7 @@ function updateGameTimeUI() {
 
 function formatTextWithTime(text = "") {
   const { timeStr, periodText } = getRealTimeInfo();
-  return text
+  return VN_CH35.renderTemplate(text, gameState, () => timeStr)
     .replaceAll("{{realTime}}", timeStr)
     .replaceAll("{{time}}", getGameClockShort())
     .replaceAll("{{gameTime}}", gameState.gameTime)
@@ -297,7 +299,7 @@ function renderActionBar() {
     return checkCondition(act.condition);
   });
 
-  if (!visible.length) {
+  if (!visible.length && !(storyData.nodes && (gameState.flags.ch2_day4_started || gameState.chapterRun))) {
     actionBarEl.classList.add("hidden");
     actionBarEl.innerHTML = "";
     return;
@@ -320,6 +322,14 @@ function renderActionBar() {
   actionBarEl.querySelectorAll(".action-go-btn").forEach((btn) => {
     btn.addEventListener("click", () => startCutscene(btn.dataset.actionId));
   });
+  if (storyData.nodes && (gameState.flags.ch2_day4_started || gameState.chapterRun)) {
+    actionBarEl.classList.remove("hidden");
+    actionBarEl.insertAdjacentHTML("afterbegin", '<div class="action-card"><div class="action-info">后续剧情</div><button class="action-go-btn" id="enterChapter"></button></div>');
+    const enter = document.getElementById("enterChapter");
+    enter.textContent = gameState.chapterRun ? "继续剧情" : "进入第三章";
+    enter.onclick = () => gameState.chapterRun ? renderChapter() : jumpToNode("c3a_fri_xt_movein");
+  }
+
 }
 
 function startCutscene(actionId) {
@@ -1209,7 +1219,7 @@ function renderOptions(charId) {
     const needed = opt.transfer?.amount ?? opt.cost ?? 0;
     const lackMoney = needed > 0 && gameState.money < needed;
 
-    btn.textContent = lackMoney ? `${opt.text}（余额不足，需 ¥${needed}）` : opt.text;
+    btn.textContent = formatTextWithTime(lackMoney ? `${opt.text}（余额不足，需 ¥${needed}）` : opt.text);
     btn.disabled = lackMoney;
 
     if (!lackMoney) {
@@ -1754,6 +1764,27 @@ async function init() {
     }
 
     const saved = loadSavedData();
+    gameState.chapterRun = saved?.chapterRun;
+    if (!saved) await new Promise(resolve => VN_CH35.openNameSetupModal(gameState, resolve));
+    gameState.names = VN_CH35.buildNameMap(saved?.names || gameState.names);
+    const originals = VN_CH35.buildNameMap();
+    const pattern = /陈默|林清|何璇|阿艺|小桃|白冰|林总|白医生|小璇/g;
+    const rename = value => {
+      if (typeof value === "string") return value.startsWith("data:") ? value :
+        value.replace(pattern, name => gameState.names[Object.keys(originals).find(key => originals[key] === name)] || name);
+      if (value && typeof value === "object") for (const key in value) value[key] = rename(value[key]);
+      return value;
+    };
+    rename(storyData);
+    for (const [key,id] of Object.entries(chapterContacts)) storyData.characters[id].name = gameState.names[key];
+    try {
+      const extra = await fetch("story_ch3_5.json?v=13");
+      if (!extra.ok) throw Error(extra.status);
+      Object.assign(storyData, await extra.json());
+    } catch (error) {
+      console.error("扩展章节加载失败", error);
+      showToast("第 3–5 章加载失败，请刷新重试");
+    }
     const now = Date.now();
 
     if (saved) {
@@ -1836,6 +1867,8 @@ async function init() {
     renderGlobalMoments();
     renderWallet();
     tickRecallChallenges();
+    saveGame();
+    if (storyData.nodes && gameState.chapterRun) renderChapter();
   } catch (err) {
     chatListEl.innerHTML = `<div class="moments-empty">读取 story.json 失败：${err.message}</div>`;
     console.error(err);
@@ -1843,3 +1876,134 @@ async function init() {
 }
 
 init();
+
+// Chapters 3–5 share the wallet and flags, but keep their own conversation cursor.
+const chapterMedia = new Set(); // Add paths here when the corresponding assets are deployed.
+const chapterContacts = {xt:"xiaotao",gf:"hexuan",boss:"linqing",ayi:"ayi",bb:"baibing"};
+function chapterEffects(entry) {
+  const f = gameState.flags, e = entry.effects || {};
+  Object.assign(f, entry.setFlags);
+  for (const [key,delta] of Object.entries(entry.incFlags || {})) f[key] = (f[key] || 0) + delta;
+  gameState.stress = Math.max(0,Math.min(100,gameState.stress + (e.stress || 0)));
+  for (const [key,id] of Object.entries(chapterContacts)) {
+    const delta = e[key+"Affection"] || 0;
+    gameState.chars[id].affection += delta;
+    if (key === "xt") gameState.chapterRun.xtAffection += delta;
+  }
+  if (e.money) recordTransaction(e.money,"剧情收支",formatTextWithTime(entry.btnText || entry.text),false);
+}
+function chapterTarget(node) {
+  const f = gameState.flags, route = node.routeByFlag;
+  if (route) return f[route.flag] ? route.trueNext : route.falseNext;
+  if (node.resolveChapter5) return VN_CH35.resolveChapter5Node(f,gameState.chapterRun);
+  // Explicit rules keep script data non-executable.
+  if (node === storyData.nodes.c3b_tue_ayi_fork)
+    return f.ayi_evidence && f.ayi_resentment >= 2 ? "c3b_tue_ayi_betray" : "c3b_tue_ayi_ally";
+  if (node === storyData.nodes.c4_mon_audit_hearing)
+    return f.boss_counter_ready ? "c4_hearing_win" : f.boss_shield_promised ? "c4_hearing_yield" : "c4_hearing_lose";
+  return node.next;
+}
+function logChapter(messages = []) {
+  for (const msg of messages) {
+    const sticker = msg.stickerPool && VN_CH35.pickRandomSticker(storyData,msg.stickerPool);
+    gameState.chapterRun.log.push(sticker ? {...msg,...sticker} : msg);
+  }
+}
+function jumpToNode(id) {
+  if (!storyData.nodes?.[id]) throw Error("找不到剧情节点 " + id);
+  document.getElementById("vn-name-modal")?.classList.add("hidden");
+  gameState.flags.pure_love_route ??= !!gameState.flags.ch2_pure_start;
+  // The extension uses a 30-point route threshold; legacy contacts start at 55.
+  const run = gameState.chapterRun ??= {log:[], xtAffection:0};
+  run.ending = null;
+  for (;;) {
+    const n = storyData.nodes[id];
+    run.id = id;
+    if (n.gameTime) gameState.gameTime = n.gameTime;
+    chapterEffects(n);
+    if (n.messages?.length || n.todo || n.choices || n.momentsPost) break;
+    id = chapterTarget(n);
+  }
+  const node = storyData.nodes[id];
+  const titles = {...gameState.names,group_neitui:"传媒内推对接群",group_work:"项目一组",system_hub:"消息中心"};
+  run.title = node.createGroup?.name || titles[node.chatId] || run.title;
+  logChapter([{sender:"system",text:gameState.gameTime+" · "+run.title}]);
+  const post = node.momentsPost;
+  if (post) logChapter([{sender:"system",text:"朋友圈 · "+post.author+"\n"+post.text+"\n"+post.placeholder}]);
+  if (node.concurrentAlerts) logChapter([{sender:"system",text:node.concurrentAlerts.map(k=>titles[k]).join("、")+" 发来新消息"}]);
+  logChapter(node.messages);
+  updateGameTimeUI();
+  renderActionBar();
+  saveGame();
+  renderChapter();
+}
+function renderChapter() {
+  const run = gameState.chapterRun, node = storyData.nodes[run.id];
+  document.getElementById("chapterView")?.remove();
+  if (run.ending) return VN_CH35.showEndingCard(storyData,run.ending,gameState,resetGame);
+  const view = document.createElement("section");
+  view.id = "chapterView";
+  view.innerHTML = '<header><button>‹ 返回</button><strong></strong><small></small></header><main></main><footer></footer>';
+  document.body.append(view);
+  const feed = view.querySelector("main"), bar = view.querySelector("footer");
+  view.querySelector("strong").textContent = formatTextWithTime(run.title);
+  view.querySelector("small").textContent = "第"+node.chapter+"章 · ¥"+gameState.money;
+  const back = view.querySelector("button");
+  back.onclick = () => view.remove();
+  for (const msg of run.log) {
+    const el = document.createElement("div");
+    el.className = msg.crossChatBanner ? "system" : msg.sender;
+    const label = gameState.names[msg.sender];
+    const prefix = msg.amount ? "转账 ¥"+msg.amount+" · " : msg.type==="voice" ? "语音 "+(msg.duration||"")+" · " : "";
+    el.textContent = (label ? label+"  " : "") + prefix + formatTextWithTime(msg.text || msg.placeholder) + (msg.blockedAfter ? "（已拉黑）" : "");
+    if (chapterMedia.has(msg.src)) {
+      const img = new Image();
+      img.className = "msg-sticker-img";
+      img.src = msg.src;
+      img.alt = formatTextWithTime(msg.placeholder);
+      el.append(img);
+    }
+    feed.append(el);
+  }
+  const options = node.choices || [node.todo || {btnText:"继续",next:chapterTarget(node)}];
+  for (const choice of options) {
+    const req = choice.requireFlag, f = gameState.flags;
+    const btn = document.createElement("button");
+    btn.className = "choice-btn";
+    btn.textContent = formatTextWithTime(choice.text || choice.btnText);
+    btn.disabled = !!(req && ((f.bb_hypno_depth || 0) < req.bb_hypno_depth_gte || (req.ayi_not_enemy && f.ayi_route==="enemy")));
+    btn.onclick = async () => {
+      const buttons = [...bar.children];
+      for (const b of buttons) b.disabled = true;
+      back.disabled = true;
+      const text = formatTextWithTime(choice.hijackText || choice.text);
+      if (choice.hijackText) {
+        if (chapterMedia.has(choice.audio)) new Audio(choice.audio).play().catch(()=>{});
+        await new Promise(done => VN_CH35.hijackChoices(buttons,text,done));
+      }
+      if (choice.camEvent) {
+        const cam = {...choice.camEvent};
+        for (const k of ["audio","video"]) if (!chapterMedia.has(cam[k])) delete cam[k];
+        cam.frames = cam.frames?.filter(path=>chapterMedia.has(path));
+        const box = document.createElement("div");
+        feed.replaceChildren(box);
+        VN_CH35.mountDualCam(box,cam,gameState,()=>getRealTimeInfo().timeStr);
+        const close = document.createElement("button");
+        close.textContent = "结束查看 · 继续";
+        bar.replaceChildren(close);
+        await new Promise(done => close.onclick = done);
+        VN_CH35.stopCamMedia();
+        box.replaceChildren();
+      }
+      if (text) logChapter([{sender:"me",text}]);
+      chapterEffects(choice);
+      logChapter(choice.replyMessages || choice.afterMessages);
+      if (!choice.triggerEnding) return jumpToNode(choice.next);
+      run.ending = choice.triggerEnding;
+      saveGame();
+      renderChapter();
+    };
+    bar.append(btn);
+  }
+  feed.scrollTop = feed.scrollHeight;
+}

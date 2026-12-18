@@ -1,0 +1,1123 @@
+{
+  "stickerPools": {
+    "funny_meme": [
+      { "src": "media/stickers/funny_01.png", "placeholder": "[表情包: 熊猫头墨镜吃瓜]" },
+      { "src": "media/stickers/funny_02.png", "placeholder": "[表情包: 柴犬裂开]" },
+      { "src": "media/stickers/funny_03.png", "placeholder": "[表情包: 地铁看手机]" },
+      { "src": "media/stickers/funny_04.png", "placeholder": "[表情包: 仓鼠我真的会谢]" },
+      { "src": "media/stickers/funny_05.png", "placeholder": "[表情包: 狂笑拍桌]" }
+    ],
+    "cute_cozy": [
+      { "src": "media/stickers/cute_01.png", "placeholder": "[表情包: 小猫贴贴]" },
+      { "src": "media/stickers/cute_02.png", "placeholder": "[表情包: 害羞捂脸打滚]" },
+      { "src": "media/stickers/cute_03.png", "placeholder": "[表情包: 举花求夸夸]" },
+      { "src": "media/stickers/cute_04.png", "placeholder": "[表情包: 委屈巴巴]" },
+      { "src": "media/stickers/cute_05.png", "placeholder": "[表情包: 开心转圈]" }
+    ],
+    "work_dead": [
+      { "src": "media/stickers/work_01.png", "placeholder": "[表情包: 灵魂出窍]" },
+      { "src": "media/stickers/work_02.png", "placeholder": "[表情包: 键盘冒火]" },
+      { "src": "media/stickers/work_03.png", "placeholder": "[表情包: 微笑砸电脑]" },
+      { "src": "media/stickers/work_04.png", "placeholder": "[表情包: 安详躺平]" }
+    ],
+    "boss_passive": [
+      { "src": "media/stickers/boss_01.png", "placeholder": "[表情包: 经典死亡微笑]" },
+      { "src": "media/stickers/boss_02.png", "placeholder": "[表情包: 端茶凝视]" },
+      { "src": "media/stickers/boss_03.png", "placeholder": "[表情包: 敷衍大拇指]" },
+      { "src": "media/stickers/boss_04.png", "placeholder": "[表情包: 收到·红玫瑰]" }
+    ],
+    "flirt_dom": [
+      { "src": "media/stickers/dom_01.png", "placeholder": "[表情包: 挑眉勾手·过来]" },
+      { "src": "media/stickers/dom_02.png", "placeholder": "[表情包: 踩在脚下轻蔑笑]" },
+      { "src": "media/stickers/dom_03.png", "placeholder": "[表情包: 摸头乖一点]" },
+      { "src": "media/stickers/dom_04.png", "placeholder": "[表情包: 红唇吹气·就这？]" },
+      { "src": "media/stickers/dom_05.png", "placeholder": "[表情包: 晃高跟鞋看热闹]" }
+    ],
+    "cold_quiet": [
+      { "src": "media/stickers/cold_01.png", "placeholder": "[表情包: 默默喝茶]" },
+      { "src": "media/stickers/cold_02.png", "placeholder": "[表情包: 哦·面无表情]" },
+      { "src": "media/stickers/cold_03.png", "placeholder": "[表情包: 关门谢客]" }
+    ],
+    "family_elder": [
+      { "src": "media/stickers/mom_01.png", "placeholder": "[表情包: 闪光大红牡丹]" },
+      { "src": "media/stickers/mom_02.png", "placeholder": "[表情包: 端茶辛苦了]" },
+      { "src": "media/stickers/mom_03.png", "placeholder": "[表情包: 旋转爱心]" }
+    ]
+  },
+
+  "endings": {
+    "END-01": {
+      "title": "静谧深渊 · 绝对交权",
+      "tag": "{{bb}}单人线",
+      "color": "#6f42c1",
+      "summary": "你按下了现实世界的静音键，将账户、通讯与意志全部放进了{{bbTitle}}的银色托盘里。",
+      "epilogueStatus": "pending"
+    },
+    "END-02": {
+      "title": "双人脱敏 · 完美驯化",
+      "tag": "{{bb}}情侣线",
+      "color": "#8c52ff",
+      "summary": "你与{{gf}}不再猜忌与争吵——因为两人的情绪开关，如今同步握在{{bbTitle}}手中。",
+      "epilogueStatus": "pending"
+    },
+    "END-03": {
+      "title": "客厅女王 · 温柔枷锁",
+      "tag": "{{xt}}女王线",
+      "color": "#b83254",
+      "summary": "你彻底告别了职场内耗，在{{xt}}定下的居家铁律与足尖戏谑中，找到了卸下防备的归宿。",
+      "epilogueStatus": "pending"
+    },
+    "END-04": {
+      "title": "默契让渡 · 隐秘秩序",
+      "tag": "非纯爱终局",
+      "color": "#3d5a80",
+      "summary": "没有撕破脸的争吵，每个人都得到了自己想要的体面，维系着心照不宣的三角平衡。",
+      "epilogueStatus": "pending"
+    },
+    "END-05": {
+      "title": "掀桌破局 · 双向奔赴",
+      "tag": "纯爱 True End",
+      "color": "#d99b26",
+      "summary": "你联手掀翻了{{boss}}的职场算计，亲手丢掉旧日阴霾，与{{gf}}干干净净地走向新起点。",
+      "epilogueStatus": "pending"
+    },
+    "END-06": {
+      "title": "职场共犯 · 权力易主",
+      "tag": "{{ayi}}共犯线",
+      "color": "#c97a2b",
+      "summary": "你坐上了原本属于{{boss}}的真皮老板椅，百叶窗拉合之间，与{{ayi}}开启了全新的规则。",
+      "epilogueStatus": "pending"
+    },
+    "END-07": {
+      "title": "体面退场 · 各自安好",
+      "tag": "普通结局 NE",
+      "color": "#5c677d",
+      "summary": "风波终究平息，但隐瞒与猜忌留下的裂痕已无法弥合，你们在静默中各自翻篇。",
+      "epilogueStatus": "pending"
+    },
+    "END-08": {
+      "title": "满盘皆输 · 社死出局",
+      "tag": "坏结局 BE",
+      "color": "#c92a2a",
+      "summary": "审计追责、好友拉黑与群聊清退接踵而至，你在彻底崩盘的红字提示中跌入谷底。",
+      "epilogueStatus": "pending"
+    }
+  },
+
+  "nodes": {
+    "c3a_fri_xt_movein": {
+      "chapter": 3,
+      "stage": "3A",
+      "gameTime": "周五 19:30",
+      "chatId": "xt",
+      "messages": [
+        { "sender": "xt", "text": "哥，在吗？救急！！" },
+        { "sender": "xt", "type": "voice", "duration": "14\"", "text": "我真受不了了！我那室友又把她那个不上班的男朋友带回来住，把我刚买的护肤品全扫地上了……" },
+        { "sender": "xt", "type": "image", "src": "media/xt_luggage.jpg", "placeholder": "[图片: 昏暗楼道里两个粉色大行李箱和收纳袋]" },
+        { "sender": "xt", "text": "我直接提箱子出来了，酒店周末全涨到五六百一晚，你那边次卧是不是还空着呀？" }
+      ],
+      "choices": [
+        {
+          "text": "地址发我，我打车去接你，先住我这。",
+          "effects": { "money": -45, "stress": -5, "xtAffection": 8 },
+          "setFlags": { "xt_cohabit": true, "xt_dom_seed": 0 },
+          "next": "c3a_fri_xt_movein_todo"
+        },
+        {
+          "text": "行，过来吧。不过丑话说前头，住进来得按我的规矩分摊。",
+          "effects": { "stress": -2, "xtAffection": 4 },
+          "setFlags": { "xt_cohabit": true, "xt_dom_seed": 0 },
+          "next": "c3a_fri_xt_movein_todo"
+        },
+        {
+          "text": "次卧给你留着，房租好说——前提是以后在家随叫随到给我按。",
+          "effects": { "stress": -6, "xtAffection": 6 },
+          "setFlags": { "xt_cohabit": true, "xt_dom_seed": 1 },
+          "next": "c3a_fri_xt_movein_todo"
+        }
+      ]
+    },
+
+    "c3a_fri_xt_movein_todo": {
+      "gameTime": "周五 20:15",
+      "chatId": "xt",
+      "todo": {
+        "btnText": "去接{{xt}}",
+        "camEvent": {
+          "watermark": "CAM-05 HOME ENTRANCE",
+          "frames": ["media/cam_xt_movein_f1.webp"],
+          "desc": "玄关广角视角。{{me}}拎着两个大箱子进门气喘吁吁，{{xt}}脱了高跟鞋踩着袜子直接瘫进沙发，顺手拿起茶几上印着公司Logo的马克杯喝水笑看门口。"
+        },
+        "afterMessages": [
+          { "sender": "xt", "text": "谢啦大老板！房租我先转你一半，明天周末我把次卧收拾收拾～" },
+          { "sender": "xt", "type": "transfer", "amount": 1200, "text": "合租房租定金" },
+          { "sender": "xt", "stickerPool": "cute_cozy" }
+        ],
+        "effects": { "money": 1200, "stress": -4 },
+        "next": "c3a_sat_hx_split"
+      }
+    },
+
+    "c3a_sat_hx_split": {
+      "gameTime": "周六 10:30",
+      "routeByFlag": {
+        "flag": "pure_love_route",
+        "trueNext": "c3a_sat_hx_pure",
+        "falseNext": "c3a_sat_hx_yield"
+      }
+    },
+
+    "c3a_sat_hx_yield": {
+      "gameTime": "周六 10:30",
+      "chatId": "group_neitui",
+      "messages": [
+        { "sender": "boss", "text": "@{{gf}} 作品集我昨晚帮你过了一遍，有两个案例的数据逻辑不够硬，周一发总监容易被挑刺。" },
+        { "sender": "boss", "text": "我上午刚好在国贸静谧咖啡馆约了人，下午一点前有空。你带电脑过来，我当面帮你顺一遍？" },
+        { "sender": "gf", "text": "真的吗{{bossTitle}}！太麻烦您了，周末还占您时间……" },
+        { "sender": "boss", "text": "@{{me}} 你今天应该在家补觉吧？借用一下你女朋友两小时，不介意她晚点回去吧？" }
+      ],
+      "choices": [
+        {
+          "text": "{{bossTitle}}费心了，正事要紧，你们慢慢改，晚上我做饭等她。",
+          "effects": { "stress": -4, "gfAffection": 3 },
+          "incFlags": { "hx_yield_score": 2 },
+          "camEvent": {
+            "watermark": "CAM-06 CAFE CORNER",
+            "frames": ["media/cam_hx_cafe_f1.webp"],
+            "desc": "咖啡馆卡座远景。{{boss}}把椅子拉近教{{gf}}改PPT，手自然地搭在她椅背上，{{gf}}低头笑着递咖啡。"
+          },
+          "next": "c3a_sat_ayi_split"
+        },
+        {
+          "text": "我刚好也要出门，顺路送她过去，在旁边等你们。",
+          "effects": { "stress": 8 },
+          "incFlags": { "hx_yield_score": -1 },
+          "replyMessages": [
+            { "sender": "boss", "text": "哈哈别折腾了，你们部门下周的渠道复盘表不是还没交吗？安心在家弄吧。" },
+            { "sender": "boss", "stickerPool": "boss_passive" }
+          ],
+          "next": "c3a_sat_ayi_split"
+        }
+      ]
+    },
+
+    "c3a_sat_hx_pure": {
+      "gameTime": "周六 10:30",
+      "chatId": "group_work",
+      "messages": [
+        { "sender": "boss", "text": "@{{me}} 昨晚客户临时改了Q4投放口径，下周一早会必须出新版测算表。你现在重跑一遍，下午四点前发我邮箱。" },
+        { "sender": "ayi", "text": "{{bossTitle}}，这个表工作量挺大的，要不我远程帮他分担一半？" },
+        { "sender": "boss", "text": "不用，他最熟悉这几个渠道。@{{me}} 收到回一下。" }
+      ],
+      "choices": [
+        {
+          "text": "收到{{bossTitle}}，我现在就打开电脑赶。",
+          "effects": { "stress": 14 },
+          "incFlags": { "hx_pure_bond": 1 },
+          "next": "c3a_sat_ayi_split"
+        },
+        {
+          "text": "{{bossTitle}}，今天周末我跟{{gf}}约好了看展，能不能周一早点来赶？",
+          "effects": { "stress": 10 },
+          "incFlags": { "boss_hostility": 1 },
+          "replyMessages": [
+            { "sender": "boss", "stickerPool": "boss_passive" },
+            { "sender": "boss", "text": "行，你安排好就行，别耽误周一全员会。" }
+          ],
+          "next": "c3a_sat_ayi_split"
+        }
+      ]
+    },
+
+    "c3a_sat_ayi_split": {
+      "gameTime": "周六 15:00",
+      "routeByFlag": {
+        "flag": "ayi_evidence",
+        "trueNext": "c3a_sat_ayi_dom",
+        "falseNext": "c3a_sat_ayi_fwb"
+      }
+    },
+
+    "c3a_sat_ayi_dom": {
+      "gameTime": "周六 15:00",
+      "chatId": "ayi",
+      "messages": [
+        { "sender": "ayi", "text": "按你昨天说的，穿好了。" },
+        { "sender": "ayi", "type": "image", "src": "media/ayi_sat_ootd.jpg", "placeholder": "[图片: 落地镜自拍，修身白衬衫配黑丝与短裙]" },
+        { "sender": "ayi", "text": "顺便提醒你一句——昨天财务部去{{boss}}办公室关门聊了一小时，听口风下周要突击审计去年底的渠道返点。" }
+      ],
+      "choices": [
+        {
+          "text": "不用送我家，来楼下咖啡馆。审计的事有我在，你别自己先慌。",
+          "effects": { "ayiAffection": 6 },
+          "setFlags": { "audit_warning_known": true },
+          "next": "c3a_sat_bb_deep"
+        },
+        {
+          "text": "慌什么？真查到你头上，我手里截图一交谁先死还不一定呢。过来陪我逛街。",
+          "effects": { "stress": -8, "ayiAffection": -8 },
+          "setFlags": { "audit_warning_known": true },
+          "incFlags": { "ayi_resentment": 2 },
+          "replyMessages": [
+            { "sender": "ayi", "text": "好。" }
+          ],
+          "next": "c3a_sat_bb_deep"
+        }
+      ]
+    },
+
+    "c3a_sat_ayi_fwb": {
+      "gameTime": "周六 15:00",
+      "chatId": "ayi",
+      "messages": [
+        { "sender": "ayi", "text": "周末闷不闷？晚上老地方清吧有驻唱，出来喝一杯？" },
+        { "sender": "ayi", "text": "顺便跟你说个八卦——我隐约听见{{boss}}给财务打招呼，下周要突击查你手头那几个渠道的账。" }
+      ],
+      "choices": [
+        {
+          "text": "走，晚上老地方见，我请你。",
+          "effects": { "money": -260, "stress": -10, "ayiAffection": 8 },
+          "setFlags": { "audit_warning_known": true },
+          "camEvent": {
+            "watermark": "CAM-04 BAR BOOTH",
+            "frames": ["media/cam_ayi_bar2_f1.webp"],
+            "desc": "清吧昏暗卡座，{{ayi}}微醺靠肩，低声提醒你赶紧留存去年的邮件审批记录防{{boss}}甩锅。"
+          },
+          "next": "c3a_sat_bb_deep"
+        },
+        {
+          "text": "谢了提醒，今晚还有事，改天请你吃饭。",
+          "effects": { "ayiAffection": -2 },
+          "setFlags": { "audit_warning_known": true },
+          "next": "c3a_sat_bb_deep"
+        }
+      ]
+    },
+
+    "c3a_sat_bb_deep": {
+      "gameTime": "周六 22:00",
+      "chatId": "bb",
+      "messages": [
+        { "sender": "bb", "text": "第4次返现已到账，预缴的2000块全部结清。接下来进入第二阶段——深度脱敏。" },
+        { "sender": "bb", "text": "不再预缴费用。每次诊疗我会给你植入一个日常情绪开关，下周按指令打卡还有心理建设奖励金。今晚十点有空吗？" }
+      ],
+      "choices": [
+        {
+          "text": "这两天快被逼疯了，我现在过去。",
+          "effects": { "bbAffection": 8 },
+          "incFlags": { "bb_hypno_depth": 15 },
+          "setFlags": { "bb_trigger_planted": true },
+          "next": "c3a_sat_bb_todo"
+        },
+        {
+          "text": "情绪开关不会影响我正常判断吧？行，我过去聊聊。",
+          "effects": { "bbAffection": 4 },
+          "incFlags": { "bb_hypno_depth": 10 },
+          "setFlags": { "bb_trigger_planted": true },
+          "next": "c3a_sat_bb_todo"
+        }
+      ]
+    },
+
+    "c3a_sat_bb_todo": {
+      "gameTime": "周六 22:30",
+      "chatId": "bb",
+      "todo": {
+        "btnText": "去诊疗",
+        "camEvent": {
+          "watermark": "CAM-03 CLINIC ROOM B",
+          "frames": ["media/cam_bb_deep1_f1.webp"],
+          "audio": "media/bb_trigger_01.mp3",
+          "desc": "昏黄落地灯下，{{bb}}指尖轻敲金属节拍器，俯身贴耳植入情绪开关指令。"
+        },
+        "afterMessages": [
+          { "sender": "bb", "type": "voice", "src": "media/bb_trigger_01.mp3", "duration": "08\"", "text": "记住这个声音。下次觉得喘不过气、想和谁硬碰硬的时候，点开它——深呼吸，看着我。" }
+        ],
+        "effects": { "stress": -15 },
+        "next": "c3a_sun_moments_bomb"
+      }
+    },
+
+    "c3a_sun_moments_bomb": {
+      "gameTime": "周日 16:00",
+      "chatId": "xt",
+      "momentsPost": {
+        "author": "{{xt}}",
+        "text": "终于逃离奇葩室友！新家采光绝了，阳光晒得人想一直赖在沙发上☀️",
+        "image": "media/xt_newroom_pyq.jpg",
+        "placeholder": "[朋友圈配图: 阳光客厅沙发，茶几上放着印有你公司Logo的定制马克杯]"
+      },
+      "messages": [
+        { "sender": "system", "text": "提示：{{gf}}与家人均未加{{xt}}微信，评论区只有她的同行姐妹。" }
+      ],
+      "choices": [
+        {
+          "text": "照片里拍到我公司发的杯子了，赶紧删了吧，省得麻烦。",
+          "effects": { "xtAffection": -2 },
+          "next": "c3a_sun_boss_notice"
+        },
+        {
+          "text": "行，反正我女朋友和家里人又没加你微信，随便发。",
+          "effects": { "xtAffection": 4 },
+          "incFlags": { "xt_dom_seed": 1 },
+          "next": "c3a_sun_boss_notice"
+        }
+      ]
+    },
+
+    "c3a_sun_boss_notice": {
+      "gameTime": "周日 21:15",
+      "chatId": "xt",
+      "messages": [
+        { "sender": "xt", "text": "对了，刚想起来个事。下午我发那条搬家朋友圈，我们店里有个常包VIP房的“{{bossTitle}}”刷到了。" },
+        { "sender": "xt", "text": "他眼神真毒，一眼认出茶几上那个印着Logo的马克杯，问我新室友是不是干传媒投放的。我没多想就回了个“是啊，人挺老实的”。" },
+        { "sender": "xt", "text": "怎么了？你脸色突然这么差……不会这么巧，是你老板吧？" }
+      ],
+      "next": "c3a_sun_boss_dm"
+    },
+
+    "c3a_sun_boss_dm": {
+      "gameTime": "周日 21:20",
+      "chatId": "boss",
+      "messages": [
+        { "sender": "boss", "text": "周末休息得怎么样？" },
+        { "sender": "boss", "text": "年轻人在外面打拼压力大，换个合租环境、下班找点方式放松放松，我都理解。" },
+        { "sender": "boss", "text": "不过分寸感得拿捏住。{{gfNick}}这姑娘心思细，要是听见什么容易误会的风声，挺伤感情的。" },
+        { "sender": "boss", "text": "早点睡。明天上午九点半早会，渠道复盘表和审计材料别忘了带。" },
+        { "sender": "boss", "stickerPool": "boss_passive" }
+      ],
+      "effects": { "stress": 12 },
+      "setFlags": { "boss_knows_xt": true },
+      "next": "c3b_mon_boss_threat"
+    },
+
+    "c3b_mon_boss_threat": {
+      "stage": "3B",
+      "gameTime": "次周一 12:15",
+      "chatId": "boss",
+      "messages": [
+        { "sender": "system", "text": "早会上{{boss}}借渠道ROI下滑当众敲打了你，并宣布财务审计组明天进场。" },
+        { "sender": "boss", "text": "刚才群里当着部门的面话重了点，别往心里去。审计组盯着呢，我得把姿态做足。" },
+        { "sender": "boss", "text": "你家里合租那点小事我不会多嘴，但周三晚上我约了传媒总监带{{gfNick}}吃饭，你安心加班盯审计，就不用来回跑了。你说呢？" }
+      ],
+      "choices": [
+        {
+          "text": "{{bossTitle}}放心，私事我处理得很干净，不劳您费心。",
+          "effects": { "stress": 8 },
+          "setFlags": { "boss_threat_active": true },
+          "next": "c3b_mon_xt_rules"
+        },
+        {
+          "text": "那只是普通朋友临时借住，跟您想的不一样。",
+          "effects": { "stress": 10 },
+          "setFlags": { "boss_threat_active": true },
+          "next": "c3b_mon_xt_rules"
+        },
+        {
+          "text": "明白{{bossTitle}}，我最近顾不过来，{{gfNick}}内推的事全拜托您多照顾了。",
+          "effects": { "stress": -4 },
+          "incFlags": { "hx_yield_score": 2 },
+          "setFlags": { "boss_threat_active": true },
+          "next": "c3b_mon_xt_rules"
+        }
+      ]
+    },
+
+    "c3b_mon_xt_rules": {
+      "gameTime": "次周一 20:00",
+      "chatId": "xt",
+      "messages": [
+        { "sender": "xt", "text": "回来了？先看个好玩的。" },
+        { "sender": "xt", "type": "image", "src": "media/xt_boss_chat_ss.jpg", "placeholder": "[截图: 备注“{{bossTitle}}”私聊试探{{xt}}关于新合租室友的话]" },
+        { "sender": "xt", "text": "看你脸黑得跟锅底一样，姐给你出个主意：以后房租我只交一半，剩下的用居家专属服务抵。但进了这扇门——怎么按、听谁的，得按我的规矩来。" },
+        { "sender": "xt", "stickerPool": "flirt_dom" }
+      ],
+      "choices": [
+        {
+          "text": "行，按你说的办，我这就去切水果拖地。",
+          "effects": { "stress": -10, "xtAffection": 10 },
+          "setFlags": { "xt_cohabit_mode": "queen" },
+          "next": "c3b_mon_xt_todo"
+        },
+        {
+          "text": "房租照常平摊，按摩按次算钱，家务一人一半。",
+          "effects": { "stress": -4, "xtAffection": 4 },
+          "setFlags": { "xt_cohabit_mode": "equal" },
+          "next": "c3b_mon_xt_todo"
+        }
+      ]
+    },
+
+    "c3b_mon_xt_todo": {
+      "gameTime": "次周一 21:00",
+      "chatId": "xt",
+      "todo": {
+        "btnText": "居家放松",
+        "repeatable": true,
+        "camEvent": {
+          "watermark": "CAM-05 HOME LIVING ROOM",
+          "video": "media/cam_xt_living1.mp4",
+          "desc": "客厅暖灯下，{{xt}}穿宽松白T靠在沙发刷手机，赤脚踩在趴在地毯上的{{me}}背脊上轻揉，晃着手机里的老板消息逗弄。"
+        },
+        "effects": { "stress": -14 },
+        "next": "c3b_tue_ayi_fork"
+      }
+    },
+
+    "c3b_tue_ayi_fork": {
+      "gameTime": "次周二 14:00",
+      "routeByExpr": "flags.ayi_evidence && (flags.ayi_resentment || 0) >= 2 ? 'c3b_tue_ayi_betray' : 'c3b_tue_ayi_ally'"
+    },
+
+    "c3b_tue_ayi_ally": {
+      "gameTime": "次周二 14:00",
+      "chatId": "ayi",
+      "messages": [
+        { "sender": "ayi", "text": "刚从{{boss}}办公室出来，手都在抖。他没查我，反而一直诱导我把去年异常渠道的责任往你头上推！" },
+        { "sender": "ayi", "text": "我进门前偷偷开了手机录音，发你了。茶水间没人，过来一趟？" },
+        { "sender": "ayi", "type": "voice", "src": "media/ayi_boss_record.mp3", "duration": "28\"", "text": "（偷录录音）去年的单子本来就是他口头催的流程，审计问起来你照实签字就行……" }
+      ],
+      "todo": {
+        "btnText": "去茶水间",
+        "camEvent": {
+          "watermark": "CAM-02 OFFICE PANTRY",
+          "frames": ["media/cam_ayi_pantry_f1.webp"],
+          "desc": "冷清的茶水间角落，{{ayi}}警惕瞥了一眼门口，贴近展示手机录音，两人正式结成反击同盟。"
+        },
+        "effects": { "ayiAffection": 8, "stress": -6 },
+        "setFlags": { "ayi_betray_to_boss": false, "boss_audit_evidence": true, "ayi_route": "ally_dom" },
+        "next": "c3b_tue_bb_hijack"
+      }
+    },
+
+    "c3b_tue_ayi_betray": {
+      "gameTime": "次周二 14:00",
+      "chatId": "ayi",
+      "messages": [
+        { "sender": "ayi", "typingDelay": 6000, "text": "{{bossTitle}}刚找我谈完审计的事。放心，我全都按你平时教的口径回的。" },
+        { "sender": "ayi", "text": "晚上需要我按你喜欢的穿搭给你送资料吗？" }
+      ],
+      "setFlags": { "ayi_betray_to_boss": true, "ayi_route": "enemy" },
+      "next": "c3b_tue_bb_hijack"
+    },
+
+    "c3b_tue_bb_hijack": {
+      "gameTime": "次周二 22:30",
+      "chatId": "group_work",
+      "messages": [
+        { "sender": "boss", "text": "@{{me}} 审计初版明细三处口径对不上！今晚通宵核对完，明早八点放我桌上，做不好这季度绩效别想要了。" },
+        { "sender": "bb", "crossChatBanner": true, "text": "【{{bb}}私聊提示】十点半了，如果现在正觉得喘不过气、想和谁争输赢——别硬扛。点开我周六发你的那条语音。" }
+      ],
+      "choices": [
+        {
+          "text": "点开{{bbTitle}}语音（触发情绪开关：深呼吸，看着我）",
+          "hijackText": "好的{{bossTitle}}，都是我的疏忽，我马上通宵核对，明早八点准时放您桌上。",
+          "audio": "media/bb_trigger_01.mp3",
+          "effects": { "stress": -18, "money": 200 },
+          "incFlags": { "bb_hypno_depth": 15 },
+          "setFlags": { "bb_override_used": true },
+          "replyMessages": [
+            { "sender": "bb", "text": "【转账 +¥200 情绪平稳打卡奖】交出对抗的那一秒，是不是觉得整个世界都安静了？" }
+          ],
+          "next": "c3b_wed_hx_discord"
+        },
+        {
+          "text": "关掉提醒，在群里硬刚：去年口径是您口头特批的，我有记录！",
+          "effects": { "stress": 12 },
+          "replyMessages": [
+            { "sender": "boss", "text": "很好，明天早会你自己跟财务解释。" }
+          ],
+          "next": "c3b_wed_hx_discord"
+        }
+      ]
+    },
+
+    "c3b_wed_hx_discord": {
+      "gameTime": "次周三 21:40",
+      "chatId": "gf",
+      "messages": [
+        { "sender": "gf", "text": "宝宝，刚才{{boss}}聊天时突然笑着问我一句——“看他最近下班精神头不错，是不是找了个挺合拍的合租室友，平时还能顺便按按摩放松放松？”" },
+        { "sender": "gf", "text": "等等……你什么时候找合租室友了？还去按摩？你上周不是跟我说次卧一直空着吗？" }
+      ],
+      "choices": [
+        {
+          "text": "他就是冲着我来的！次卧确实临时借给朋友住了两天，但我跟她清清白白。",
+          "effects": { "stress": -4 },
+          "incFlags": { "hx_pure_bond": 2, "hx_suspicion": 1 },
+          "setFlags": { "hx_lied_about_xt": false },
+          "next": "c3c_thu_ayi_intel"
+        },
+        {
+          "text": "别听他胡说，根本没有合租这回事，他纯粹是在挑拨离间！",
+          "effects": { "stress": 8 },
+          "incFlags": { "hx_pure_bond": 1, "hx_suspicion": 1 },
+          "setFlags": { "hx_lied_about_xt": true },
+          "next": "c3c_thu_ayi_intel"
+        },
+        {
+          "text": "最近压力大确实找人合租分摊房租了……你忙你的内推吧，晚点聊。",
+          "effects": { "stress": 12 },
+          "incFlags": { "hx_yield_score": 2, "hx_suspicion": 2 },
+          "camEvent": {
+            "watermark": "CAM-07 DASHCAM",
+            "frames": ["media/cam_hx_car_f1.webp"],
+            "desc": "小区门口昏暗路灯下，{{boss}}替微醺的{{gf}}拉开车门递水，临走前意味深长地望向你租住的窗口。"
+          },
+          "next": "c3c_thu_ayi_intel"
+        }
+      ]
+    },
+
+    "c3c_thu_ayi_intel": {
+      "stage": "3C",
+      "gameTime": "次周四 11:00",
+      "routeByFlag": {
+        "flag": "ayi_betray_to_boss",
+        "trueNext": "c3c_thu_ayi_enemy",
+        "falseNext": "c3c_thu_ayi_ally"
+      }
+    },
+
+    "c3c_thu_ayi_ally": {
+      "gameTime": "次周四 11:00",
+      "chatId": "ayi",
+      "messages": [
+        { "sender": "ayi", "text": "别抬头。我偷拍了财务桌上的审计初稿——你名字排在第一行，批注“建议周一听证会追责”！" },
+        { "sender": "ayi", "type": "image", "src": "media/ayi_audit_draft.jpg", "placeholder": "[图片: 红笔重重圈出你名字的纸质审计报告]" },
+        { "sender": "ayi", "text": "另外刚才在楼下大堂，我看见{{boss}}把一个牛皮纸袋递给了{{gf}}。" }
+      ],
+      "choices": [
+        {
+          "text": "谢了，欠你个人情。周六把录音和邮件对一遍，周一咱们反咬他一口！",
+          "effects": { "ayiAffection": 8, "stress": -6 },
+          "setFlags": { "boss_counter_ready": true },
+          "next": "c3c_thu_xt_queen"
+        },
+        {
+          "text": "我知道了……他这是要把我往死里逼。",
+          "effects": { "ayiAffection": 4, "stress": 4 },
+          "next": "c3c_thu_xt_queen"
+        }
+      ]
+    },
+
+    "c3c_thu_ayi_enemy": {
+      "gameTime": "次周四 11:00",
+      "chatId": "ayi",
+      "messages": [
+        { "sender": "ayi", "text": "刚才{{bossTitle}}叫我去财务核对流程，我把你平时在微信里让我按你口径走单的记录，如实交给审计组啦。" },
+        { "sender": "ayi", "type": "image", "src": "media/ayi_audit_draft.jpg", "placeholder": "[图片: 周一听证会第一责任人名单]" },
+        { "sender": "ayi", "text": "别想着拿我返点截图威胁，我已经主动退赔写说明，{{bossTitle}}帮我压下来了。祝你好运。" },
+        { "sender": "ayi", "stickerPool": "boss_passive" }
+      ],
+      "effects": { "stress": 18 },
+      "next": "c3c_thu_xt_queen"
+    },
+
+    "c3c_thu_xt_queen": {
+      "gameTime": "次周四 21:00",
+      "chatId": "xt",
+      "messages": [
+        { "sender": "xt", "text": "手机没收半小时。进门就黑着张脸，又是你们那个{{bossTitle}}给你穿小鞋了吧？" },
+        { "sender": "xt", "text": "去冲个澡，十分钟后到客厅地毯上趴好。今晚工作群闭嘴，老板靠边站，这里只听我的。" }
+      ],
+      "todo": {
+        "btnText": "接受管教",
+        "camEvent": {
+          "watermark": "CAM-05 HOME NIGHT VISION",
+          "video": "media/cam_xt_living2.mp4",
+          "desc": "客厅夜灯下，{{xt}}穿丝质吊带赤脚踩在{{me}}肩背卸力，俯身捏起下巴轻笑：“在外面当孙子舒服，还是在家里听我话舒服？”"
+        },
+        "effects": { "stress": -16, "xtAffection": 10 },
+        "setFlags": { "xt_route_locked": "queen" },
+        "next": "c3c_fri_bb_offer"
+      }
+    },
+
+    "c3c_fri_bb_offer": {
+      "gameTime": "次周五 15:00",
+      "chatId": "bb",
+      "messages": [
+        { "sender": "bb", "text": "后台看到你这周的心率曲线波动极剧烈。四点半空出了加急时段，过来坐坐吧。" }
+      ],
+      "todo": {
+        "btnText": "深度复诊",
+        "camEvent": {
+          "watermark": "CAM-03 CLINIC ROOM B",
+          "frames": ["media/cam_bb_deep2_f1.webp"],
+          "desc": "诊室并排摆着两张深棕色皮质躺椅。{{bb}}听完你在催眠中吐露的窒息感，轻轻合上笔记本。"
+        },
+        "afterMessages": [
+          { "sender": "bb", "text": "明天周六，我为你锁死了一个私密时段，两个方案你今晚想清楚：" },
+          { "sender": "bb", "text": "方案一：你一个人来，把所有执念交给我接管。方案二：把{{gf}}一起带过来，做一次“双人信任脱敏”。" }
+        ],
+        "effects": { "stress": -10 },
+        "incFlags": { "bb_hypno_depth": 15 },
+        "setFlags": { "bb_dual_offer": true },
+        "next": "c3c_fri_night_climax"
+      }
+    },
+
+    "c3c_fri_night_climax": {
+      "gameTime": "次周五 21:30",
+      "chatId": "system_hub",
+      "concurrentAlerts": ["group_neitui", "xt", "ayi", "bb"],
+      "messages": [
+        { "sender": "system", "text": "【四线齐爆】同一分钟内，四个窗口同时弹出未读红点：" },
+        { "sender": "boss", "text": "【内推/工作群】明天周六带{{gf}}去邻市栖云温泉度假村参加两天一夜闭门峰会，明早九点接人。" },
+        { "sender": "xt", "type": "image", "src": "media/xt_resort_invite.jpg", "placeholder": "[截图: {{bossTitle}}发来¥3,000定金，约{{xt}}明晚去同一个栖云温泉度假村出诊！]" },
+        { "sender": "xt", "text": "笑死！你老板居然约我明晚去同一个栖云温泉度假村！你说我接不接呀？" },
+        { "sender": "ayi", "text": "周一早十点听证会！明早十点必须见面整理实名举证材料（若已反水：HRBP已备案，周末免打扰）。" },
+        { "sender": "bb", "type": "voice", "src": "media/bb_fri_invite.mp3", "duration": "11\"", "text": "明天周六的预约锁死了——一个人来彻底放下，还是带她一起来？" }
+      ],
+      "choices": [
+        { "text": "先回【{{gf}} × {{boss}}】：直面栖云温泉度假村", "setFlags": { "c4_first_response": "hx" }, "next": "c4_sat_morning_hub" },
+        { "text": "先回【{{xt}}】：决定是否放她去温泉度假村搞事", "setFlags": { "c4_first_response": "xt" }, "next": "c4_sat_morning_hub" },
+        { "text": "先回【{{ayi}}】：优先保住饭碗、筹备周一反杀", "setFlags": { "c4_first_response": "ayi" }, "next": "c4_sat_morning_hub" },
+        { "text": "先回【{{bb}}】：彻底倒向诊所的平静方案", "setFlags": { "c4_first_response": "bb" }, "next": "c4_sat_morning_hub" }
+      ]
+    },
+
+    "c4_sat_morning_hub": {
+      "chapter": 4,
+      "gameTime": "周六 08:30",
+      "chatId": "system_hub",
+      "messages": [
+        { "sender": "system", "text": "第4章 · 风波定局。距离{{boss}}接{{gf}}还有30分钟，距离周一审计听证会还有49小时。今天你只能把全部精力押在一条线上。" }
+      ],
+      "choices": [
+        { "text": "盯紧栖云度假村——处理{{boss}}、{{gf}}与{{xt}}的局", "next": "c4_sat_resort_clash" },
+        { "text": "关机独自前往{{bb}}诊所，执行「方案一：单人绝对交权」", "requireFlag": { "bb_hypno_depth_gte": 35 }, "next": "c4_sat_bb_solo" },
+        { "text": "立刻下楼截住{{gf}}，带她去诊所执行「方案二：情侣双人脱敏」", "requireFlag": { "bb_hypno_depth_gte": 35 }, "next": "c4_sat_bb_couple" },
+        { "text": "优先找{{ayi}}锁定录音与邮件，全力准备周一听证会反杀", "requireFlag": { "ayi_not_enemy": true }, "next": "c4_sat_ayi_prep" }
+      ]
+    },
+
+    "c4_sat_resort_clash": {
+      "gameTime": "周六 14:00",
+      "chatId": "xt",
+      "messages": [
+        { "sender": "xt", "text": "{{bossTitle}}又催我坐专车去栖云度假村了。说吧室友，我是退了三千定金，还是杀过去替你盯梢搞事？" }
+      ],
+      "choices": [
+        {
+          "text": "去！收他定金，到了度假村给我拍他的消费单据和动向！",
+          "effects": { "xtAffection": 10 },
+          "setFlags": { "xt_resort_chaos": true, "boss_expense_proof": true, "boss_counter_ready": true },
+          "camEvent": {
+            "watermark": "CAM-08 RESORT CORRIDOR",
+            "frames": ["media/cam_resort_corridor_f1.webp"],
+            "desc": "温泉酒店走廊监控。{{xt}}拎着按摩箱正巧撞见{{boss}}替微醺的{{gf}}刷房卡，俏皮冲他眨眼，{{boss}}脸色瞬间僵硬，连夜求她别乱说话并落下了公费报销预授权单。"
+          },
+          "next": "c4_mon_audit_hearing"
+        },
+        {
+          "text": "把定金退了吧，别去搅局。我在家等周一听证会，也别惹{{boss}}不痛快。",
+          "incFlags": { "hx_yield_score": 3 },
+          "setFlags": { "boss_shield_promised": true },
+          "replyMessages": [
+            { "sender": "boss", "text": "【私聊】今天很识趣。周一上午十点的听证会，流程上的事我替你兜底。" }
+          ],
+          "next": "c4_mon_audit_hearing"
+        },
+        {
+          "text": "（纯爱路线）劝住{{gf}}不去峰会，正面迎接{{boss}}甩出朋友圈截图的狗急跳墙。",
+          "next": "c4_sat_pure_confront"
+        }
+      ]
+    },
+
+    "c4_sat_pure_confront": {
+      "gameTime": "周六 15:10",
+      "chatId": "gf",
+      "messages": [
+        { "sender": "gf", "type": "image", "src": "media/boss_leak_pyq.jpg", "placeholder": "[截图: {{boss}}发来的小桃搬家朋友圈红圈截图]" },
+        { "sender": "gf", "text": "这是{{boss}}刚才发给我的！你现在立刻告诉我，住在你家客厅的这个女的是谁？" }
+      ],
+      "routeByFlag": {
+        "flag": "hx_lied_about_xt",
+        "trueNext": "c4_sat_pure_broken",
+        "falseNext": "c4_sat_pure_hold"
+      }
+    },
+
+    "c4_sat_pure_hold": {
+      "gameTime": "周六 15:25",
+      "chatId": "gf",
+      "messages": [
+        { "sender": "me", "text": "她就是周三跟你提过的借住朋友！{{boss}}是她店里熟客故意截来拆散我们，我现在把合租转款记录全发你。" },
+        { "sender": "gf", "text": "看完了！{{boss}}太下作！你别怕，周一听证会我陪你熬夜核材料，跟他死磕到底！" }
+      ],
+      "effects": { "stress": -10 },
+      "incFlags": { "hx_pure_bond": 3 },
+      "setFlags": { "hx_trust_broken": false },
+      "next": "c4_mon_audit_hearing"
+    },
+
+    "c4_sat_pure_broken": {
+      "gameTime": "周六 15:25",
+      "chatId": "gf",
+      "messages": [
+        { "sender": "gf", "text": "你周三发誓说根本没有合租的时候眼睛都不眨。{{boss}}固然恶心，但骗我的人是你。我们冷静一下吧。" }
+      ],
+      "effects": { "stress": 20 },
+      "setFlags": { "hx_trust_broken": true },
+      "next": "c4_mon_audit_hearing"
+    },
+
+    "c4_sat_bb_solo": {
+      "gameTime": "周六 14:30",
+      "chatId": "bb",
+      "messages": [
+        { "sender": "bb", "text": "把解锁密码告诉我，躺下去。外面的世界交给我替你静音。" }
+      ],
+      "todo": {
+        "btnText": "交出手机",
+        "camEvent": {
+          "watermark": "CAM-03 CLINIC ROOM B",
+          "frames": ["media/cam_bb_solo_lock_f1.webp"],
+          "desc": "{{bb}}接过你的手机，将所有工作群与未读红点依次静音折叠，倒扣在银色怀表旁。"
+        },
+        "effects": { "stress": -100 },
+        "setFlags": { "locked_end_route": "bb_solo" },
+        "next": "c4_route_resolver"
+      }
+    },
+
+    "c4_sat_bb_couple": {
+      "gameTime": "周六 14:30",
+      "chatId": "bb",
+      "messages": [
+        { "sender": "system", "text": "你在楼下拦住了准备上车的{{gf}}，带着紧绷的她走进了{{bb}}的诊所。" },
+        { "sender": "bb", "text": "欢迎，两位并排躺下来，听着节拍器的声音，把紧绷的戒备一起放下来。" }
+      ],
+      "todo": {
+        "btnText": "开始双人脱敏",
+        "camEvent": {
+          "watermark": "CAM-03 CLINIC DUAL",
+          "frames": ["media/cam_bb_couple1_f1.webp"],
+          "desc": "两张并排皮质躺椅上，你与{{gf}}十指紧扣，呼吸在怀表声中逐渐同频。"
+        },
+        "effects": { "stress": -20 },
+        "setFlags": { "locked_end_route": "bb_couple" },
+        "next": "c4_route_resolver"
+      }
+    },
+
+    "c4_sat_ayi_prep": {
+      "gameTime": "周六 11:30",
+      "chatId": "ayi",
+      "messages": [
+        { "sender": "ayi", "type": "image", "src": "media/ayi_report_pack.jpg", "placeholder": "[图片: 笔记本屏幕上的实名举证PDF与时间轴目录]" },
+        { "sender": "ayi", "text": "邮件、审批流加上28秒甩锅录音全排好了！周一听证会直接送{{boss}}进纪律委员会！" }
+      ],
+      "choices": [
+        {
+          "text": "多亏你了，周一扳倒他，核心渠道组咱们重新分蛋糕。",
+          "effects": { "stress": -10, "ayiAffection": 6 },
+          "setFlags": { "boss_counter_ready": true },
+          "next": "c4_mon_audit_hearing"
+        },
+        {
+          "text": "等周一坐上他的位置，这部门咱俩说了算。今晚先提前庆功？",
+          "effects": { "stress": -14, "ayiAffection": 12 },
+          "setFlags": { "boss_counter_ready": true, "ayi_end_locked": true },
+          "next": "c4_mon_audit_hearing"
+        }
+      ]
+    },
+
+    "c4_mon_audit_hearing": {
+      "gameTime": "周一 10:00",
+      "chatId": "group_audit",
+      "createGroup": { "id": "group_audit", "name": "集团审计专项临时群" },
+      "messages": [
+        { "sender": "system", "text": "财务总监 邀请你加入了群聊【集团审计专项临时群】" },
+        { "sender": "boss", "text": "总监、HRBP好。去年Q4华东区审批缺失的几笔单子均由@{{me}}全权对接，执行责任非常明确。" },
+        { "sender": "system", "text": "HRBP：@{{me}} 请立刻上传你的说明材料，否则将启动停职调查。" }
+      ],
+      "routeByExpr": "flags.boss_counter_ready ? 'c4_hearing_win' : (flags.boss_shield_promised ? 'c4_hearing_yield' : 'c4_hearing_lose')"
+    },
+
+    "c4_hearing_win": {
+      "gameTime": "周一 10:20",
+      "chatId": "group_audit",
+      "messages": [
+        { "sender": "me", "type": "voice", "src": "media/ayi_boss_record.mp3", "duration": "28\"", "text": "一键发送：{{boss}}诱导甩锅录音 + 审批邮件链 + 违纪报销实锤" },
+        { "sender": "ayi", "text": "我证实录音属实，原始文件已上传集团监察内网。" },
+        { "sender": "system", "text": "财务总监：鉴于涉及管理层恶意构陷及违规报销，即刻暂停{{boss}}一切职务配合调查。@{{me}} 停职程序取消，散会！" }
+      ],
+      "effects": { "stress": -30 },
+      "setFlags": { "boss_defeated": true },
+      "next": "c4_route_resolver"
+    },
+
+    "c4_hearing_yield": {
+      "gameTime": "周一 10:20",
+      "chatId": "group_audit",
+      "messages": [
+        { "sender": "me", "text": "各位领导，确实是我交接疏忽，我接受内部通报与绩效扣罚。" },
+        { "sender": "boss", "text": "总监，当时抢节点是我口头同意他先跑业务的，没造成资金流失，建议内部警告扣奖金即可。" },
+        { "sender": "system", "text": "财务总监：按内部警告处理，扣减季度绩效 ¥1,500。" }
+      ],
+      "effects": { "money": -1500 },
+      "setFlags": { "boss_compromised": true },
+      "next": "c4_route_resolver"
+    },
+
+    "c4_hearing_lose": {
+      "gameTime": "周一 10:20",
+      "chatId": "group_audit",
+      "messages": [
+        { "sender": "ayi", "text": "财务总监好，我补充提交一份聊天记录，去年底是我提醒过流程不合规，但@{{me}}坚持按他口径走单。" },
+        { "sender": "system", "text": "HRBP 已向你发送《解除劳动合同通知书（电子版）》" },
+        { "sender": "system", "text": "你已被{{boss}}移出群聊【公司核心工作群】" }
+      ],
+      "effects": { "stress": 50 },
+      "setFlags": { "job_lost": true },
+      "next": "c4_route_resolver"
+    },
+
+    "c4_route_resolver": {
+      "gameTime": "周一 11:30",
+      "resolveChapter5": true
+    },
+
+    "c5_end01_bb_solo": {
+      "chapter": 5,
+      "gameTime": "周一 11:30",
+      "chatId": "bb",
+      "messages": [
+        { "sender": "system", "text": "顶栏无声滑过灰色通知：你已被移出工作群 / {{gf}}发来14条未读消息（已自动静音）。压力值：0%。" },
+        { "sender": "bb", "text": "听见了吗？什么声音都没有。只要按下一个静音键，外面的喧嚣连隔音门都穿不透。" },
+        { "sender": "bb", "stickerPool": "cold_quiet" },
+        { "sender": "bb", "type": "image", "src": "media/bb_end_tray.jpg", "placeholder": "[图片: 抛光银色托盘里放着金属怀表、钢笔与《深度心理托管确认书》]" },
+        { "sender": "bb", "text": "把工资卡权限、手机面容权限与钥匙放进托盘里。同意的话，就彻底把重量交给我。" }
+      ],
+      "choices": [
+        {
+          "text": "再给我一天考虑……",
+          "hijackText": "是的，{{bbTitle}}。我把一切都交给你。",
+          "audio": "media/bb_end_v1.mp3",
+          "next": "c5_end01_todo"
+        }
+      ]
+    },
+
+    "c5_end01_todo": {
+      "gameTime": "周一 12:15",
+      "chatId": "bb",
+      "todo": {
+        "btnText": "交出一切",
+        "camEvent": {
+          "watermark": "CAM-03 CLINIC ROOM B",
+          "frames": ["media/cam_end_bb_solo_f1.webp"],
+          "audio": "media/bb_end_v1.mp3",
+          "desc": "{{me}}平静地将手机、钥匙和银行卡整齐放进银色托盘。{{bb}}轻抚合上他的双眼，对监控镜头露出绝对掌控的微笑，按灭了落地灯。"
+        },
+        "triggerEnding": "END-01"
+      }
+    },
+
+    "c5_end02_bb_couple": {
+      "chapter": 5,
+      "gameTime": "周一 14:30",
+      "chatId": "group_bb_dual",
+      "createGroup": { "id": "group_bb_dual", "name": "静谧双人打卡组" },
+      "messages": [
+        { "sender": "system", "text": "{{gf}}已主动退出【传媒内推对接群】并删除{{boss}}。" },
+        { "sender": "bb", "type": "image", "src": "media/bb_end_dualchair.jpg", "placeholder": "[图片: 诊室里并排摆放的两张深棕色真皮催眠躺椅]" },
+        { "sender": "bb", "type": "voice", "src": "media/bb_end_dual_trigger.mp3", "duration": "09\"", "text": "握紧旁边那个人的手。听着节拍器的声音，把防备交出来——深呼吸，看着我。" },
+        { "sender": "gf", "text": "好的，{{bbTitle}}。我握紧他的手了，听您的。" },
+        { "sender": "gf", "stickerPool": "cute_cozy" }
+      ],
+      "choices": [
+        {
+          "text": "回复群聊",
+          "hijackText": "好的，{{bbTitle}}。我也握紧她的手了，听您的。",
+          "next": "c5_end02_todo"
+        }
+      ]
+    },
+
+    "c5_end02_todo": {
+      "gameTime": "周一 15:00",
+      "chatId": "group_bb_dual",
+      "todo": {
+        "btnText": "同步深度脱敏",
+        "camEvent": {
+          "watermark": "CAM-03 CLINIC DUAL",
+          "frames": ["media/cam_end_bb_couple_f1.webp"],
+          "audio": "media/bb_end_dual_trigger.mp3",
+          "desc": "正上方俯拍，{{me}}与{{gf}}在双人躺椅上十指紧扣、呼吸完全同频，在{{bb}}轻按额头的瞬间同步闭眼，嘴角扬起如出一辙的平静笑意。"
+        },
+        "triggerEnding": "END-02"
+      }
+    },
+
+    "c5_end03_xt_queen": {
+      "chapter": 5,
+      "gameTime": "周一 18:30",
+      "chatId": "xt",
+      "messages": [
+        { "sender": "xt", "text": "哟，自由身回来啦？门关好，看看茶几上这顿庆功宴——用的可是你前老板{{bossTitle}}白送的三千块出诊定金哈哈哈哈！" },
+        { "sender": "xt", "stickerPool": "funny_meme" },
+        { "sender": "xt", "text": "吃饭前先把规矩过了：手机掏出来，工作群退了没有？{{boss}}删了没有？" },
+        { "sender": "xt", "type": "image", "src": "media/xt_end_heels.jpg", "placeholder": "[图片: 客厅俯拍，细高跟半挂在脚尖晃荡]" },
+        { "sender": "xt", "text": "在外面给{{bossTitle}}点头哈腰，进了这扇门不养大爷只养听话的。领带留着别扯，跪到沙发前面地毯上，先把姐的高跟鞋脱了。" },
+        { "sender": "xt", "stickerPool": "flirt_dom" }
+      ],
+      "choices": [
+        {
+          "text": "单膝跪在地毯上，小心托住脚踝褪下高跟鞋并替她揉捏脚背",
+          "replyMessages": [
+            { "sender": "xt", "type": "voice", "src": "media/xt_end_v1.mp3", "duration": "08\"", "text": "嗯……力道还行嘛。抬头看着我，{{me}}，说说看——在外面受气舒服，还是跪在这儿听我使唤舒服？" }
+          ],
+          "next": "c5_end03_rules"
+        },
+        {
+          "text": "鞋我可以帮你脱……你能不能别老提{{boss}}了。",
+          "replyMessages": [
+            { "sender": "xt", "text": "我偏要提！他花三千块连我衣角都没摸着，他手底下最老实的员工现在却乖乖跪在我脚边捏脚，你敢说你心里一点都不爽？" }
+          ],
+          "next": "c5_end03_rules"
+        }
+      ]
+    },
+
+    "c5_end03_rules": {
+      "gameTime": "周一 19:20",
+      "chatId": "xt",
+      "messages": [
+        { "sender": "xt", "text": "【合租终极家规】1.接居家轻活，买菜做饭洗碗全包；2.我下班前十分钟热水拖鞋备齐；3.工资一半上交当管教费。同意就回话，今晚全套私房手法犒劳你。" }
+      ],
+      "choices": [
+        {
+          "text": "收到，房东大人。以后家里全听你的。",
+          "effects": { "stress": -100 },
+          "next": "c5_end03_todo"
+        }
+      ]
+    },
+
+    "c5_end03_todo": {
+      "gameTime": "周一 20:00",
+      "chatId": "xt",
+      "todo": {
+        "btnText": "向女王报到",
+        "camEvent": {
+          "watermark": "CAM-05 HOME NIGHT VISION",
+          "video": "media/cam_end_xt_queen.mp4",
+          "desc": "客厅暖灯下，{{xt}}身着酒红真丝睡裙倚在沙发晃着红酒，轻拽领带、赤足轻挑{{me}}下巴，笑着将响个不停的手机关机扔进抽屉。"
+        },
+        "triggerEnding": "END-03"
+      }
+    },
+
+    "c5_end04_hx_yield": {
+      "chapter": 5,
+      "gameTime": "周一 20:00",
+      "chatId": "group_neitui",
+      "messages": [
+        { "sender": "boss", "text": "包厢808菜点好了。今天@{{gf}}正式拿到大厂Offer，也谢谢@{{me}}这段时间的理解和大度。" },
+        { "sender": "gf", "type": "image", "src": "media/gf_end_pen.jpg", "placeholder": "[图片: 丝绒礼盒里的昂贵万宝龙钢笔]" },
+        { "sender": "gf", "text": "【私聊】{{boss}}送的入职礼物，今天听证会也是他帮你兜的底，一会儿进来别板着脸呀。" },
+        { "sender": "boss", "type": "image", "src": "media/boss_end_dinner.jpg", "placeholder": "[图片: 昏暖包厢红酒杯与{{gf}}微红侧脸]" },
+        { "sender": "boss", "text": "【私聊】放心，你家里合租那点小插曲我绝不会提。成年人讲究双赢，进来喝一杯吧。" }
+      ],
+      "todo": {
+        "btnText": "赴庆功宴",
+        "camEvent": {
+          "watermark": "CAM-09 PRIVATE ROOM 808",
+          "frames": ["media/cam_end_yield_f1.webp"],
+          "desc": "808包厢俯拍。{{boss}}与{{gf}}在主位亲昵碰杯，{{me}}在门口停顿两秒后挂起体面微笑举杯并退居陪衬。"
+        },
+        "triggerEnding": "END-04"
+      }
+    },
+
+    "c5_end05_pure_love": {
+      "chapter": 5,
+      "gameTime": "周一 17:15",
+      "chatId": "gf",
+      "messages": [
+        { "sender": "system", "text": "全员邮件：《关于对原渠道总监{{boss}}停职配合调查的通报》" },
+        { "sender": "gf", "type": "voice", "src": "media/gf_end_cheer.mp3", "duration": "09\"", "text": "太解气啦！我就知道邪不压正！快下楼，我买了热奶茶，咱俩去吃寿喜烧！" },
+        { "sender": "gf", "type": "image", "src": "media/gf_end_block.jpg", "placeholder": "[截图: 已将{{boss}}加入黑名单]" },
+        { "sender": "gf", "stickerPool": "cute_cozy" }
+      ],
+      "choices": [
+        {
+          "text": "[ 将 {{boss}} 加入黑名单并清空全部聊天记录 ]",
+          "effects": { "stress": -100 },
+          "next": "c5_end05_todo"
+        }
+      ]
+    },
+
+    "c5_end05_todo": {
+      "gameTime": "周一 17:40",
+      "chatId": "gf",
+      "todo": {
+        "btnText": "去见{{gf}}",
+        "camEvent": {
+          "watermark": "CAM-10 STREET SUNSET",
+          "frames": ["media/cam_end_pure_love_f1.webp"],
+          "desc": "金色黄昏街角，{{me}}将旧公司马克杯干脆丢进垃圾桶，{{gf}}拎着奶茶小跑扑进怀里，两人相拥远去。"
+        },
+        "triggerEnding": "END-05"
+      }
+    },
+
+    "c5_end06_ayi_boss": {
+      "chapter": 5,
+      "gameTime": "周一 18:45",
+      "chatId": "ayi",
+      "messages": [
+        { "sender": "system", "text": "集团任命通知：由 {{me}} 暂代华东区渠道部负责人。" },
+        { "sender": "ayi", "type": "image", "src": "media/ayi_end_door.jpg", "placeholder": "[图片: 玻璃门外手持威士忌与报表的自拍]" },
+        { "sender": "ayi", "type": "image", "src": "media/ayi_end_trash.jpg", "placeholder": "[图片: 废纸篓里废弃的旧金属总监名牌]" },
+        { "sender": "ayi", "type": "voice", "src": "media/ayi_end_v1.mp3", "duration": "08\"", "text": "现在咱俩是一条船上的共犯了……新老板，百叶窗要不要拉上，让我进去单独汇报？" },
+        { "sender": "ayi", "stickerPool": "flirt_dom" }
+      ],
+      "todo": {
+        "btnText": "让她进来",
+        "camEvent": {
+          "watermark": "CAM-11 DIRECTOR OFFICE",
+          "frames": ["media/cam_end_ayi_office_f1.webp"],
+          "desc": "高层总监办公室落地窗夜景璀璨，{{ayi}}锁门拉合百叶窗，两人在宽大红木办公桌前举威士忌相碰。"
+        },
+        "triggerEnding": "END-06"
+      }
+    },
+
+    "c5_end07_neutral": {
+      "chapter": 5,
+      "gameTime": "周一 21:00",
+      "chatId": "gf",
+      "messages": [
+        { "sender": "gf", "text": "{{boss}}停职的事我听说了，替你高兴。但我这两天想得很清楚，压垮我们的不是他，是我们开始互相隐瞒与试探。" },
+        { "sender": "gf", "text": "我的东西周三会叫闪送去取，钥匙留在物业。祝你以后工作顺利，别再把自己逼得那么紧了。" },
+        { "sender": "system", "text": "（点开{{gf}}朋友圈，画面缓缓变灰：朋友仅展示最近三天的朋友圈）" }
+      ],
+      "choices": [
+        { "text": "静静锁上手机屏幕", "triggerEnding": "END-07" }
+      ]
+    },
+
+    "c5_end08_bad_end": {
+      "chapter": 5,
+      "gameTime": "周一 12:30",
+      "chatId": "gf",
+      "messages": [
+        { "sender": "ayi", "text": "东西收拾好就走吧，以后别联系了。", "blockedAfter": true },
+        { "sender": "gf", "text": "{{boss}}把合租照片和你们公司的解除合同通知都发给我了。你真让我恶心。", "blockedAfter": true },
+        { "sender": "system", "text": "消息已发出，但被对方拒收了 / 开启了朋友验证，你还不是他（她）朋友" }
+      ],
+      "choices": [
+        { "text": "盯着满屏红色感叹号", "triggerEnding": "END-08" }
+      ]
+    }
+  }
+}
+

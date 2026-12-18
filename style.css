@@ -295,7 +295,7 @@ body {
 .moments-topbar-title { font-size: 15px; font-weight: 500; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
 .moments-scroll { flex: 1; overflow-y: auto; background-color: #FFFFFF; }
 .moments-cover { height: 200px; background-size: cover; background-position: center; position: relative; margin-bottom: 26px; }
-.global-cover { background: linear-gradient(135deg, #1e293b, #334155, #475569); height: 170px; }
+.global-cover { background: url('media/cover_global.jpg') center/cover no-repeat, linear-gradient(135deg, #1e293b, #334155, #475569); height: 170px; }
 .moments-profile { position: absolute; right: 16px; bottom: -20px; display: flex; align-items: flex-start; gap: 12px; }
 .moments-name { color: #FFFFFF; font-size: 17px; font-weight: 600; margin-top: 12px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
 .moments-avatar { width: 64px; height: 64px; border-radius: 8px; background-size: cover; background-position: center; background-color: #CCCCCC; border: 2px solid #FFFFFF; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }

@@ -4,10 +4,13 @@ Automated Integration Verification Suite for Vision Game (/workspace/vision-game
 Checks:
 1. Valid JSON (story.json, story_ch3_5.json) & JS syntax (app.js, ch3_5_engine.js)
 2. Zero hardcoded default character names outside legitimate config fields
-3. Zero broken non-audio media paths (audio .mp3 reported separately as pending TTS)
+3. Zero broken non-audio media paths & 3-way .mp3 audit
 4. Zero broken node / route / action references
 5. Full 10-ending priority simulation against integrated ch3_5_engine.js + story_ch3_5.json
-6. {{xt}} slots 2-6 merge assertions (slot media, route lock, variable names, branch wiring, Sat 14:00 option/effect consistency)
+6. {{xt}} slots 2-6 merge assertions
+7. Gemini Spec 5-Upgrade assertions
+8. Review & Final Audit v18/v19/v20 regression assertions
+9. Node.js Behavioral Regression Suite (dynamic [PASS] count)
 """
 import json, os, re, subprocess, sys
 
@@ -373,7 +376,7 @@ hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", 
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
 # Upgrade 5: Stage Presentation Layer (STAGE_PRESENTATION_SPEC + Section 7 checklist)
-chk("?v=19" in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=19 with Stage Layer DOM")
+chk("?v=20" in html_src and "?v=19" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=20 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -395,32 +398,49 @@ chk("stageBlurBreathe" not in addon_css_src and "stageSoftGlowBreathe" in addon_
 chk("@media (min-width: 520px)" in style_css_src and "env(safe-area-inset-bottom)" in addon_css_src, "Review Fix CSS P1: Desktop phone-shell centering & safe-area-inset-bottom")
 
 
-# ====== 9. Final Audit v18 Regression Assertions (Items 1-8) ======
+# ====== 9. Final Audit v18/v19/v20 Regression Assertions ======
 chk("activeNodeCursor" in app_src and "activeNodeSettled" in app_src and "healLegacyStuckSaves" in app_src, "v18 P0-1: playNode cursor/settlement persistence & legacy stuck-save healer present")
-chk("isOnlyChapterTransitionOptions" in app_src and "ignoreChapterTransition" in app_src, "v18 P0-2: Ch2 action bar ignores pure Ch2->Ch3 transition options (breaks deadlock)")
+chk("isOnlyChapterTransitionOptions" in app_src and "ignoreChapterTransition" in app_src and "function isChapterTransitionOption(" in app_src, "v18 P0-2 / v20 P2-01: Unified isChapterTransitionOption breaks Ch2->Ch3 deadlock even during 503")
 chk("inset-inline: 0;" in style_css_src and "margin-inline: auto;" in style_css_src and ".vn-modal-mask" not in style_css_src.split("@media (min-width: 520px)")[1].split("}")[0] and ".vn-modal-mask" in addon_css_src.split("@media (min-width: 520px)")[1], "v18 P1-3: Desktop 460px centering uses inset-inline/margin-inline & .vn-modal-mask rule sits in ch3_5_addon.css after base reset")
 chk(any(opt.get("addAction") == "act_baibing_clinic" and (opt.get("effects") or {}).get("flag") == "bb_ch2_4th_booked" for n in s1["characters"]["baibing"]["nodes"].values() for opt in n.get("options", [])) and s1["actions"]["act_baibing_clinic"]["variants"][3].get("setFlags", {}).get("bb_ch2_complete") is True and "confirmPendingClinicBeforeCh3" in app_src and "receiptKeys" in app_src, "v18 P1-4: 4th clinic booking separated from completion + receipt dedup + Ch3 entry confirmation modal")
 chk("renderTemplate(item.tag, gameState)" in eng_src and "renderTemplate(meta.tag, gameState)" in eng_src and "formatTextWithTime(tx.title)" in app_src and "formatTextWithTime(c.user)" in app_src and "formatTextWithTime(st.lastMsg" in app_src, "v18 P1-5: All ending tags, wallet, moments likes/comments, and contact previews run through template formatter")
+
 bb_moms = {m["id"]: m for m in s35["characters"]["baibing"].get("moments", [])}
-chk(bb_moms["bb_m_migratory"]["condition"].get("minTimeline") == 60 and bb_moms["bb_m_control_group"]["condition"].get("minTimeline") == 80 and bb_moms["bb_m_ch4_closed"]["condition"].get("minTimeline") == 94 and "isMomentUnlocked(post, charId)" in app_src, "v19 P1-03: Future Baibing moments gated by fine-grained minTimeline (60/80/94) & shared isMomentUnlocked guard")
+ayi_moms = {m["id"]: m for m in s35["characters"]["ayi"].get("moments", [])}
+hx_moms = {m["id"]: m for m in s35["characters"]["hexuan"].get("moments", [])}
+chk(
+    bb_moms["bb_m_migratory"]["condition"].get("minTimeline") == 60
+    and bb_moms["bb_m_control_group"]["condition"].get("minTimeline") == 80
+    and bb_moms["bb_m_ch4_closed"]["condition"].get("minTimeline") == 94
+    and ayi_moms["ay_m_ally_bar"]["condition"].get("minTimeline") == 30
+    and ayi_moms["ay_m_loyal"]["condition"].get("minTimeline") == 50
+    and ayi_moms["ay_m_warning"]["condition"].get("minTimeline") == 50
+    and ayi_moms["ay_m_sat_outing"]["condition"].get("minTimeline") == 93
+    and hx_moms["hx_m_end05"]["condition"].get("minTimeline") == 110
+    and hx_moms["hx_m_end07"]["condition"].get("minTimeline") == 110
+    and "isMomentUnlocked(post, charId)" in app_src,
+    "v19 P1-03 / v20 P1-04: All 9 Ch3-5 moments gated by fine-grained minTimeline & shared isMomentUnlocked guard"
+)
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "19";' in app_src and "SAVE_MIGRATION_VERSION = 19" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v19 P0-01/P2-03: Unified v19 cache version, gameReady save guard, migrationVersion, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "20";' in app_src and "SAVE_MIGRATION_VERSION = 20" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v20 Version & Load Guard: Unified v20 cache version, SAVE_MIGRATION_VERSION=20, gameReady save guard, and persistent retry UI")
+chk("ensureOpeningNodeConsistency" in app_src and "ensureCh2ProgressionConsistency" in app_src and "getTransferIdempotencyKey" in app_src and "hasTransferReceipt" in app_src and "resolveClinicDynamicText" in app_src, "v20 P0/P1/P2 Core Helpers: opening-node & Ch2-progression healers, transfer idempotency, and dynamic clinic copy present")
+chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False), "v20 P2-02: bb_ch2_r4 & c3a_sat_bb_deep use dynamic clinic count & deposit placeholders")
 
 for good, msg in checks:
     (ok if good else fail)(msg)
 
 
-# ====== 10. v19 Node.js Behavioral Regression Suite ======
+# ====== 10. v20 Node.js Behavioral Regression Suite ======
 beh_path = os.path.join(BASE, "test_v19_behavior.js")
 if os.path.isfile(beh_path):
     beh = subprocess.run(["node", beh_path], capture_output=True, text=True)
     if beh.returncode != 0:
-        fail(f"v19 behavioral regression tests failed:\n{beh.stdout}\n{beh.stderr}")
+        fail(f"v20 behavioral regression tests failed:\n{beh.stdout}\n{beh.stderr}")
     else:
-        ok("v19 Node.js behavioral regression suite PASSED (11/11 scenarios)")
-        for line in beh.stdout.strip().splitlines():
-            if line.startswith("[PASS]"):
-                print(f"       {line}")
+        pass_lines = [line for line in beh.stdout.strip().splitlines() if line.startswith("[PASS]")]
+        ok(f"v20 Node.js behavioral regression suite PASSED ({len(pass_lines)}/{len(pass_lines)} scenarios)")
+        for line in pass_lines:
+            print(f"       {line}")
 else:
     fail("Missing test_v19_behavior.js behavioral regression test suite")
 

@@ -2922,11 +2922,11 @@
             },
             {
               "type": "text",
-              "text": "周四了，这是本周最后一次确定性训练。今晚来拿回最后 500 元，顺便聊聊下一阶段更深层的放松方式。"
+              "text": "周四了，这是本周最后一次确定性训练。{{bbClinicInviteLine}}"
             },
             {
               "type": "text",
-              "text": "今晚是第四次常规打卡。结束前，需要你顺手签一份《私人情绪管理补充保密协议》，保护你我双方的隐私边界。"
+              "text": "{{bbClinicNdaLine}}"
             },
             {
               "type": "image",
@@ -2936,7 +2936,7 @@
           ],
           "options": [
             {
-              "text": "【预约周四晚诊所，拿回最后¥500】（压力-12，完成第一阶段锚定）",
+              "text": "{{bbClinicBookBtn}}",
               "condition": {
                 "flag": "bb_deposit_paid"
               },

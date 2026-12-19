@@ -1524,7 +1524,8 @@
             "flagEquals": {
               "ayi_route": "ally_dom"
             },
-            "notFlag": "ayi_betray_to_boss"
+            "notFlag": "ayi_betray_to_boss",
+            "minTimeline": 50
           },
           "likeEffect": {
             "affection": 3,
@@ -1541,7 +1542,8 @@
           ],
           "likes": [],
           "condition": {
-            "flag": "ayi_betray_to_boss"
+            "flag": "ayi_betray_to_boss",
+            "minTimeline": 50
           },
           "likeEffect": {
             "affection": -2,
@@ -1560,7 +1562,8 @@
           "condition": {
             "flagEquals": {
               "ayi_route": "fwb_ally"
-            }
+            },
+            "minTimeline": 30
           },
           "likeEffect": {
             "affection": 4,
@@ -1580,7 +1583,8 @@
             "flagEquals": {
               "ayi_route": "fwb_ally"
             },
-            "flag2": "boss_counter_ready"
+            "flag2": "boss_counter_ready",
+            "minTimeline": 93
           },
           "likeEffect": {
             "affection": 4,
@@ -1598,7 +1602,7 @@
             {
               "sender": "baibing",
               "type": "text",
-              "text": "前四次的预缴押金已经全部按约返还清零了。"
+              "text": "{{bbCh3DepositSummary}}"
             },
             {
               "sender": "baibing",
@@ -2193,7 +2197,8 @@
           "likes": [],
           "condition": {
             "flag": "boss_defeated",
-            "notFlag": "hx_trust_broken"
+            "notFlag": "hx_trust_broken",
+            "minTimeline": 110
           },
           "likeEffect": {
             "affection": 5,
@@ -2210,7 +2215,8 @@
           ],
           "likes": [],
           "condition": {
-            "flag": "hearing_mutual_loss"
+            "flag": "hearing_mutual_loss",
+            "minTimeline": 110
           },
           "likeEffect": {
             "affection": 0,

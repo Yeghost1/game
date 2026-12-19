@@ -9,7 +9,7 @@ Checks:
 5. Full 10-ending priority simulation against integrated ch3_5_engine.js + story_ch3_5.json
 6. {{xt}} slots 2-6 merge assertions
 7. Gemini Spec 5-Upgrade assertions
-8. Review & Final Audit v18/v19/v20/v21 regression assertions
+8. Review & Final Audit v18/v19/v20/v21/v22 regression assertions
 9. Node.js Behavioral Regression Suite (real registered total denominator)
 """
 import json, os, re, subprocess, sys
@@ -370,14 +370,14 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-chk("?v=21" in html_src and "?v=20" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=21 with Stage Layer DOM")
+chk("?v=22" in html_src and "?v=21" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=22 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
 esc_steps = s35["actions"]["act_c4_sat_bb_escape"].get("steps", [])
 chk(any(s.get("overrideChoices", {}).get("countdownSec") == 5 and s.get("overrideChoices", {}).get("resistClicksNeeded") == 3 for s in esc_steps), "Upgrade 5: act_c4_sat_bb_escape uses 5s countdown + 3-tap purple-light escape")
 
-# ====== 8. Review & v18–v21 Regression Assertions ======
+# ====== 8. Review & v18–v22 Regression Assertions ======
 style_css_src = open(f"{BASE}/style.css", encoding="utf-8").read()
 chk("a.volume > step" not in eng_src and "a.volume > step" not in app_src, "Review Fix P0: No iOS Safari infinite fade loop (a.volume > step removed)")
 chk("const AudioManager =" in app_src and "function resolveMediaSrc(" in app_src, "Review Fix P0/P2: Unified AudioManager & resolveMediaSrc present in app.js")
@@ -414,20 +414,32 @@ chk(
     "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "21";' in app_src and "SAVE_MIGRATION_VERSION = 21" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v21 Version & Load Guard: Unified v21 cache version, SAVE_MIGRATION_VERSION=21, gameReady save guard, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "22";' in app_src and "SAVE_MIGRATION_VERSION = 22" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v22 Version & Load Guard: Unified v22 cache version, SAVE_MIGRATION_VERSION=22, gameReady save guard, and persistent retry UI")
 chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
 chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
+
+
+# ====== v22 Independent Audit Static Assertions (P1-1..P1-4, P2-1..P2-5) ======
+chk(s1["characters"]["couple_therapy_group"].get("unlockCondition") == {"flag": "ch2_pure_start"}, "v22 P1-1: couple_therapy_group unlocks on ch2_pure_start without minAffection:70 gate")
+chk("{ allowOverdraft: canOverdraft }" in app_src and app_src.count("{ allowOverdraft: canOverdraft }") >= 3 and "(num >= 0 || allowOverdraft)" in app_src and "Math.max(Math.min(0, gameState.money), rawNext)" in app_src, "v22 P1-2: handleOptionClick forwards allowOverdraft & recordTransaction preserves negative balance on refunds/income")
+chk("gameState.chars[id].affection = Math.max(0, Math.min(100, (gameState.chars[id].affection || 0) + delta));" in app_src, "v22 P1-3: chapterEffects clamps Ch3-5 affection strictly to [0, 100]")
+chk(".transfer-card.voided" in style_css_src and "body.dark-mode .transfer-card.voided" in style_css_src, "v22 P1-4: .transfer-card.voided light & dark CSS styles defined")
+chk("ch2_boss_start" not in app_src and "ch2_lunch_start" not in app_src and "gameState.flags.hx_agree_meet" in app_src, "v22 P2-1: Dead flags ch2_boss_start & ch2_lunch_start removed; uses real hx_agree_meet")
+chk("z-index: 10050;" in style_css_src, "v22 P2-3: .toast z-index raised to 10050 above .vn-modal-mask")
+s1_str_check = json.dumps(s1, ensure_ascii=False)
+chk("老陈" not in s1_str_check and s1_str_check.count("老周") >= 4, "v22 P2-4: Side character 老陈 renamed to 老周 (4 occurrences, zero 老陈)")
+chk("const skipChapterTrans = ignoreChapterTransition && !gameState.chapterRun && isOnlyChapterTransitionOptions(st);" in app_src, "v22 P2-5: ignoreChapterTransition also skips unread block on transition-only chats")
 
 for good, msg in checks:
     (ok if good else fail)(msg)
 
 
-# ====== 9. v21 Node.js Behavioral Regression Suite (F10 real denominator) ======
+# ====== 9. v22 Node.js Behavioral Regression Suite (F10 real denominator) ======
 beh_path = os.path.join(BASE, "test_v19_behavior.js")
 if os.path.isfile(beh_path):
     beh = subprocess.run(["node", beh_path], capture_output=True, text=True)
     if beh.returncode != 0:
-        fail(f"v21 behavioral regression tests failed:\n{beh.stdout}\n{beh.stderr}")
+        fail(f"v22 behavioral regression tests failed:\n{beh.stdout}\n{beh.stderr}")
     else:
         pass_lines = [line for line in beh.stdout.strip().splitlines() if line.startswith("[PASS]")]
         m_reg = re.search(r"REGISTERED_TESTS=(\d+)", beh.stdout)
@@ -435,9 +447,9 @@ if os.path.isfile(beh_path):
         reg_total = int(m_reg.group(1)) if m_reg else 0
         pas_total = int(m_pas.group(1)) if m_pas else 0
         if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
-            fail(f"v21 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
+            fail(f"v22 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
         else:
-            ok(f"v21 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            ok(f"v22 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
             for line in pass_lines:
                 print(f"       {line}")
 else:

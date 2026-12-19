@@ -1113,7 +1113,7 @@
             {
               "type": "text",
               "sender": "linqing",
-              "text": "岗位的事我跟老陈打过招呼了，简历和作品集发群里，我这两天抽空帮你把把关。"
+              "text": "岗位的事我跟老周打过招呼了，简历和作品集发群里，我这两天抽空帮你把把关。"
             },
             {
               "type": "text",
@@ -1186,7 +1186,7 @@
             {
               "type": "text",
               "sender": "linqing",
-              "text": "好消息，老陈那边终面过了，今晚有个欢迎小聚，我带{{gfNick}}去认认人。你晚上华盛的结案报告记得九点前发我。"
+              "text": "好消息，老周那边终面过了，今晚有个欢迎小聚，我带{{gfNick}}去认认人。你晚上华盛的结案报告记得九点前发我。"
             },
             {
               "type": "text",
@@ -1208,7 +1208,7 @@
             },
             {
               "text": "【硬刚：说报告明天交，今晚我亲自陪她去】（{{boss}}好感-10，纯爱底线）",
-              "sendText": "报告我明早交，今晚{{gfNick}}拿到 offer 我怎么也得陪她一起去敬老陈一杯。",
+              "sendText": "报告我明早交，今晚{{gfNick}}拿到 offer 我怎么也得陪她一起去敬老周一杯。",
               "effects": {
                 "charId": "linqing",
                 "affection": -10,
@@ -1234,9 +1234,7 @@
       "role": "情侣支线群",
       "isGroup": true,
       "unlockCondition": {
-        "flag": "ch2_pure_start",
-        "charId": "hexuan",
-        "minAffection": 70
+        "flag": "ch2_pure_start"
       },
       "unlockNotice": "{{bb}}邀请你、{{gf}}加入了群聊",
       "autoPlayOnUnlock": true,
@@ -1972,7 +1970,7 @@
             },
             {
               "type": "text",
-              "text": "今晚咱俩在家点外卖吃吧！刚才{{bossTitle}}发消息夸我作品集改得不错，还说周五想约老陈一起吃顿饭。"
+              "text": "今晚咱俩在家点外卖吃吧！刚才{{bossTitle}}发消息夸我作品集改得不错，还说周五想约老周一起吃顿饭。"
             },
             {
               "type": "text",

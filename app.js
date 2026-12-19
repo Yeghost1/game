@@ -1,7 +1,7 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "21";
-const SAVE_MIGRATION_VERSION = 21;
+const APP_ASSET_VERSION = "22";
+const SAVE_MIGRATION_VERSION = 22;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
@@ -271,7 +271,10 @@ function recordTransaction(delta, title, note = "", isReal = true, opts = {}) {
   if (num === 0) return;
 
   const allowOverdraft = Boolean(opts && opts.allowOverdraft);
-  const nextMoney = allowOverdraft ? (gameState.money + num) : Math.max(0, gameState.money + num);
+  const rawNext = gameState.money + num;
+  const nextMoney = (num >= 0 || allowOverdraft)
+    ? rawNext
+    : Math.max(Math.min(0, gameState.money), rawNext);
   const triggeredOverdraft = allowOverdraft && num < 0 && nextMoney < 0;
   gameState.money = nextMoney;
 
@@ -538,9 +541,12 @@ function getBlockingChatForActionBar(excludeCharId = null, opts = {}) {
     const cfg = storyData.characters?.[id];
     const name = formatTextWithTime(cfg?.name || id);
     if (st.playing) return { id, name, reason: "正在输入消息" };
-    if ((st.unread || 0) > 0 && st.history && st.history.length > 0) return { id, name, reason: "有未读消息" };
+    const skipChapterTrans = ignoreChapterTransition && !gameState.chapterRun && isOnlyChapterTransitionOptions(st);
+    if ((st.unread || 0) > 0 && st.history && st.history.length > 0) {
+      if (!skipChapterTrans) return { id, name, reason: "有未读消息" };
+    }
     if (st.pendingOptions && st.pendingOptions.length > 0) {
-      if (ignoreChapterTransition && !gameState.chapterRun && isOnlyChapterTransitionOptions(st)) continue;
+      if (skipChapterTrans) continue;
       return { id, name, reason: "有未选分支" };
     }
   }
@@ -2418,6 +2424,7 @@ async function handleOptionClick(charId, opt) {
   if (opt.addAction === "act_baibing_clinic" && opt.effects?.flag === "bb_ch2_complete") {
     opt.effects = { ...opt.effects, flag: "bb_ch2_4th_booked" };
   }
+  const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || charId === "baibing");
   st.pendingOptions = [];
   renderOptions(charId);
 
@@ -2442,7 +2449,7 @@ async function handleOptionClick(charId, opt) {
       accepted: opt.transfer.accepted ?? true
     }, `[转账] ¥${amt}`);
 
-    recordTransaction(-amt, `转账给 ${cfg.name}`, opt.transfer.note || "微信转账", true);
+    recordTransaction(-amt, `转账给 ${cfg.name}`, opt.transfer.note || "微信转账", true, { allowOverdraft: canOverdraft });
   }
 
   const replyText = opt.sendText !== undefined ? opt.sendText : (opt.transfer ? "" : opt.text);
@@ -2468,18 +2475,20 @@ async function handleOptionClick(charId, opt) {
   }
 
   if (opt.cost && !opt.transfer) {
-    recordTransaction(-Number(opt.cost), opt.costTitle || `消费 · ${cfg.name}`, opt.costNote || "", true);
+    recordTransaction(-Number(opt.cost), opt.costTitle || `消费 · ${cfg.name}`, opt.costNote || "", true, { allowOverdraft: canOverdraft });
   }
 
   if (opt.effects) {
     applyEffectsObj(opt.effects, charId);
-  if (opt.incFlags) {
-    for (const [k, d] of Object.entries(opt.incFlags)) gameState.flags[k] = (gameState.flags[k] || 0) + d;
-  }
     if (opt.effects.money) {
       const m = Number(opt.effects.money);
-      recordTransaction(m, m > 0 ? `入账 · ${cfg.name}` : `支出 · ${cfg.name}`, opt.effects.moneyNote || "", true);
+      recordTransaction(m, m > 0 ? `入账 · ${cfg.name}` : `支出 · ${cfg.name}`, opt.effects.moneyNote || "", true, { allowOverdraft: canOverdraft });
     }
+    saveGame();
+  }
+
+  if (opt.incFlags) {
+    for (const [k, d] of Object.entries(opt.incFlags)) gameState.flags[k] = (gameState.flags[k] || 0) + d;
     saveGame();
   }
 
@@ -3460,7 +3469,7 @@ function healLegacyStuckSaves(interruptedNodes = []) {
     if (hx && !hasCh2Entry && (!hx.pendingOptions || hx.pendingOptions.length === 0)) {
       const lastRight = [...(hx.history || [])].reverse().find((h) => h.side === "right" && h.type === "text");
       if (lastRight) {
-        const bossRoute = Boolean(gameState.flags.ch2_boss_start || /饭局|引荐|周一/.test(lastRight.text || ""));
+        const bossRoute = Boolean(gameState.flags.hx_agree_meet || /饭局|引荐|周一/.test(lastRight.text || ""));
         const pureRoute = Boolean(gameState.flags.ch2_pure_start || /复盘|不欠人情|简历一页页|作品集/.test(lastRight.text || ""));
         const targetNode = pureRoute && !bossRoute ? "hx_03_pure" : (bossRoute ? "hx_03_meet" : null);
         if (targetNode && !hx.doneNodes.includes(targetNode) && !queued("hexuan", targetNode)) {
@@ -3501,7 +3510,7 @@ function chapterEffects(entry, owner) {
   gameState.stress = Math.max(0,Math.min(100,gameState.stress + (e.stress || 0)));
   for (const [key,id] of Object.entries(chapterContacts)) {
     const delta = e[key+"Affection"] || 0;
-    gameState.chars[id].affection += delta;
+    gameState.chars[id].affection = Math.max(0, Math.min(100, (gameState.chars[id].affection || 0) + delta));
     if (key === "xt") {
       gameState.chapterRun.xtAffection += delta;
       f.xt_affection = gameState.chapterRun.xtAffection;

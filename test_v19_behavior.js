@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Behavioral Regression Test Suite for Vision Game v21
+ * Behavioral Regression Test Suite for Vision Game v22
  * Executes real app.js + ch3_5_engine.js (preserving original sleep & timers)
  * in an isolated Node vm sandbox with a true virtual-clock timer scheduler
  * against story.json, story_ch3_5.json, and real Codex repro saves.
@@ -950,6 +950,189 @@ registerTest("v21 F9 (P2): Custom names (顾晨 / 秦楠) produce zero hardcoded
   assert(out.wgSent.includes("顾晨") && !out.wgSent.includes("姓林的"), `wg_01 sendText leaked surname: ${out.wgSent}`);
   assert(out.aySent0.includes("秦楠") && !out.aySent0.includes("艺姐"), `ay_01[0] sendText leaked title: ${out.aySent0}`);
   assert(out.aySent1.includes("秦楠") && !out.aySent1.includes("艺姐"), `ay_01[1] sendText leaked title: ${out.aySent1}`);
+});
+
+
+// ====== v22 Independent Audit Regression Scenarios (P1-1..P1-3, P2-1, P2-2, P2-5) ======
+
+registerTest("v22 P1-1: Low-affection Pure route (hxAff=55, ch2_pure_start) still unlocks couple_therapy_group", async () => {
+  const save = JSON.stringify({
+    msgSeq: 20,
+    money: 6000,
+    flags: { ch2_pure_start: true },
+    chars: {
+      hexuan: { unlocked: true, started: true, affection: 55, history: [], doneNodes: ["hx_01", "hx_02", "hx_03_pure"], pendingOptions: [], pendingTriggers: [] },
+      couple_therapy_group: { unlocked: false, started: false, unread: 0, history: [], doneNodes: [], pendingOptions: [], pendingTriggers: [] }
+    }
+  });
+  const env = await bootApp({ savedRaw: save });
+  const unlocked = vm.runInContext(`gameState.chars.couple_therapy_group.unlocked`, env.ctx);
+  assert.strictEqual(unlocked, true, "couple_therapy_group must unlock on ch2_pure_start even when hexuan.affection < 70");
+});
+
+registerTest("v22 P1-2: Baibing ¥2000 deposit overdraft (-1500) + 4x ¥500 clinic refunds (-1000->-500->0->500) & negative-balance transfer repayment", async () => {
+  const save = JSON.stringify({
+    msgSeq: 30,
+    money: 500,
+    stress: 20,
+    flags: { hx_agree_meet: true },
+    chars: {
+      baibing: {
+        unlocked: true, started: true, affection: 50, history: [], doneNodes: ["bb_01"],
+        pendingOptions: [], pendingTriggers: []
+      }
+    }
+  });
+  const env = await bootApp({ savedRaw: save });
+  const out = vm.runInContext(`(() => {
+    const depOpt = storyData.characters.baibing.nodes.bb_ch2_r1.options.find(o => o.transfer && o.transfer.amount === 2000);
+    const beforeStress = gameState.stress;
+    gameState.chars.baibing.pendingOptions = [depOpt];
+    handleOptionClick("baibing", depOpt);
+    const afterDeposit = gameState.money;
+    const afterStress = gameState.stress;
+    const tx = gameState.transactions[0];
+
+    // Run 4 real clinic visits (each refunds +¥500 via finishCutscene -> recordTransaction without allowOverdraft)
+    const refundSteps = [];
+    for (let i = 0; i < 4; i++) {
+      if (!gameState.pendingActions.includes("act_baibing_clinic")) gameState.pendingActions.push("act_baibing_clinic");
+      startCutscene("act_baibing_clinic");
+      finishCutscene();
+      refundSteps.push(gameState.money);
+    }
+
+    // Also verify ordinary incoming transfer (no allowOverdraft) when balance is negative (-1500 + 800 = -700, NOT 0)
+    gameState.money = -1500;
+    recordTransaction(800, "收款 · 测试", "普通微信转账", true);
+    const afterNormalIncoming = gameState.money;
+
+    // And verify non-overdraft expense when already negative does NOT wipe debt to 0
+    recordTransaction(-200, "测试普通支出", "非透支", true);
+    const afterNonOverdraftOut = gameState.money;
+
+    return {
+      afterDeposit,
+      beforeStress,
+      afterStress,
+      txOverdraft: tx && tx.overdraft,
+      txNote: tx && tx.note,
+      refundSteps,
+      afterNormalIncoming,
+      afterNonOverdraftOut
+    };
+  })()`, env.ctx);
+  assert.strictEqual(out.afterDeposit, -1500, `Expected money=-1500 after ¥2000 overdraft from ¥500, got ${out.afterDeposit}`);
+  assert.strictEqual(out.afterStress, out.beforeStress + 18, `Expected stress=${out.beforeStress + 18} (+10 overdraft + +8 large-spend shock), got ${out.afterStress}`);
+  assert.strictEqual(out.txOverdraft, true, "Transaction must record overdraft=true");
+  assert(String(out.txNote || "").includes("信用卡透支"), `Expected 信用卡透支 note, got ${out.txNote}`);
+  assert.deepStrictEqual(Array.from(out.refundSteps), [-1000, -500, 0, 500], `Expected exact refund sequence [-1000, -500, 0, 500], got ${JSON.stringify(out.refundSteps)}`);
+  assert.strictEqual(out.afterNormalIncoming, -700, `Expected normal incoming +800 on -1500 to yield -700 (not 0), got ${out.afterNormalIncoming}`);
+  assert.strictEqual(out.afterNonOverdraftOut, -700, `Expected non-overdraft expense on -700 to stay -700 (not wipe to 0), got ${out.afterNonOverdraftOut}`);
+});
+
+registerTest("v22 P1-3: chapterEffects clamps character affection strictly to [0, 100]", async () => {
+  const save = JSON.stringify({
+    msgSeq: 40,
+    money: 5000,
+    stress: 40,
+    flags: {},
+    chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 10, ending: null },
+    chars: {
+      xiaotao: { unlocked: true, started: true, affection: 98, history: [], doneNodes: [], pendingOptions: [], pendingTriggers: [] },
+      hexuan: { unlocked: true, started: true, affection: 3, history: [], doneNodes: [], pendingOptions: [], pendingTriggers: [] }
+    }
+  });
+  const env = await bootApp({ savedRaw: save });
+  const out = vm.runInContext(`(() => {
+    chapterEffects({ effects: { xtAffection: 12, gfAffection: -10 } }, "xiaotao");
+    return {
+      xtAff: gameState.chars.xiaotao.affection,
+      hxAff: gameState.chars.hexuan.affection,
+      runXt: gameState.chapterRun.xtAffection
+    };
+  })()`, env.ctx);
+  assert.strictEqual(out.xtAff, 100, `Expected xiaotao affection clamped to 100, got ${out.xtAff}`);
+  assert.strictEqual(out.hxAff, 0, `Expected hexuan affection clamped to 0, got ${out.hxAff}`);
+  assert.strictEqual(out.runXt, 22, `Expected chapterRun.xtAffection independent counter=22, got ${out.runXt}`);
+});
+
+registerTest("v22 P2-1: healLegacyStuckSaves uses hx_agree_meet flag (not dead ch2_boss_start) to recover hx_03_meet", async () => {
+  const save = JSON.stringify({
+    migrationVersion: 17,
+    msgSeq: 25,
+    money: 6000,
+    flags: { hx_agree_meet: true },
+    pendingActions: [],
+    doneActions: [],
+    chars: {
+      hexuan: {
+        unlocked: true, started: true, affection: 75,
+        history: [{ type: "text", side: "right", text: "好的收到" }],
+        doneNodes: ["hx_01", "hx_02"],
+        pendingOptions: [], pendingTriggers: []
+      }
+    }
+  });
+  const env = await bootApp({ savedRaw: save });
+  const out = vm.runInContext(`({
+    pendingActions: gameState.pendingActions,
+    hxDone: gameState.chars.hexuan.doneNodes
+  })`, env.ctx);
+  assert(out.pendingActions.includes("act_monday_lunch"), `Expected act_monday_lunch recovered via hx_agree_meet, got ${JSON.stringify(out.pendingActions)}`);
+});
+
+registerTest("v22 P2-2: handleOptionClick applies opt.incFlags even when opt.effects is absent", async () => {
+  const save = JSON.stringify({
+    msgSeq: 15,
+    money: 8000,
+    flags: {},
+    chars: {
+      ayi: { unlocked: true, started: true, affection: 50, history: [], doneNodes: ["ay_01"], pendingOptions: [], pendingTriggers: [] }
+    }
+  });
+  const env = await bootApp({ savedRaw: save });
+  const val = vm.runInContext(`(() => {
+    const opt = { text: "测试计数", sendText: "收到", incFlags: { custom_counter: 2 } };
+    gameState.chars.ayi.pendingOptions = [opt];
+    handleOptionClick("ayi", opt);
+    return gameState.flags.custom_counter;
+  })()`, env.ctx);
+  assert.strictEqual(val, 2, `Expected incFlags.custom_counter=2 without opt.effects, got ${val}`);
+});
+
+registerTest("v22 P2-5: ignoreChapterTransition unblocks Ch2 action bar even when xiaotao has unread Ch3-transition message", async () => {
+  const save = JSON.stringify({
+    msgSeq: 60,
+    money: 6000,
+    flags: { hx_agree_meet: true, bb_deposit_paid: true },
+    pendingActions: ["act_baibing_clinic"],
+    doneActions: ["act_monday_lunch", "act_tuesday_start", "act_wednesday_start", "act_thursday_start"],
+    chars: {
+      xiaotao: {
+        unlocked: true, started: true, unread: 2, affection: 60,
+        history: [{ type: "text", side: "left", text: "周五见" }],
+        doneNodes: ["xt_01"],
+        pendingOptions: [{ text: "进入第三章", next: "c3a_fri_xt_movein" }],
+        pendingTriggers: []
+      },
+      hexuan: {
+        unlocked: true, started: true, unread: 0, affection: 80,
+        history: [{ type: "text", side: "left", text: "晚安" }],
+        doneNodes: ["hx_01"], pendingOptions: [], pendingTriggers: []
+      }
+    }
+  });
+  const env = await bootApp({ savedRaw: save });
+  const out = vm.runInContext(`(() => {
+    const withIgnore = getBlockingChatForActionBar(null, { ignoreChapterTransition: true });
+    // Now add a normal unread on hexuan -> must still block!
+    gameState.chars.hexuan.unread = 1;
+    const normalUnread = getBlockingChatForActionBar(null, { ignoreChapterTransition: true });
+    return { withIgnore, normalUnreadId: normalUnread && normalUnread.id };
+  })()`, env.ctx);
+  assert.strictEqual(out.withIgnore, null, `Expected Ch3-transition-only xiaotao unread to be ignored, got ${JSON.stringify(out.withIgnore)}`);
+  assert.strictEqual(out.normalUnreadId, "hexuan", `Expected normal unread on hexuan to still block, got ${out.normalUnreadId}`);
 });
 
 async function runTests() {

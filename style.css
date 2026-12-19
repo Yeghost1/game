@@ -226,6 +226,11 @@ body {
 }
 .message.right .transfer-card { margin-right: 10px; }
 .transfer-card.accepted { background-color: #FBD3A5; }
+.transfer-card.voided, .transfer-card.accepted.voided {
+  background-color: #C8C8C8; color: rgba(255, 255, 255, 0.9); filter: grayscale(1); opacity: 0.78; cursor: default;
+}
+.transfer-card.voided .transfer-amount { text-decoration: line-through; opacity: 0.85; }
+.transfer-card.voided .transfer-footer { color: #999999; }
 .transfer-main { display: flex; align-items: center; gap: 10px; padding: 12px 12px 10px; }
 .transfer-icon {
   width: 36px; height: 36px; border-radius: 50%; border: 1.8px solid rgba(255, 255, 255, 0.9);
@@ -495,7 +500,7 @@ body {
   position: fixed; left: 50%; top: 60px; transform: translate(-50%, -12px);
   background-color: rgba(25, 25, 25, 0.88); color: #FFFFFF; font-size: 13px; line-height: 1.4;
   padding: 8px 14px; border-radius: 20px; max-width: 86vw; text-align: center;
-  pointer-events: none; opacity: 0; z-index: 300;
+  pointer-events: none; opacity: 0; z-index: 10050;
   transition: opacity 0.22s ease, transform 0.22s ease; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -526,6 +531,9 @@ body.dark-mode .message.left .bubble, body.dark-mode .voice-bubble, body.dark-mo
 body.dark-mode .message.right .bubble { background-color: #3EB575; color: #111111; }
 body.dark-mode .transfer-card { background-color: #D4802A; }
 body.dark-mode .transfer-card.accepted { background-color: #7A542E; }
+body.dark-mode .transfer-card.voided, body.dark-mode .transfer-card.accepted.voided {
+  background-color: #3A3A3A; color: rgba(229, 229, 229, 0.72); filter: grayscale(1); opacity: 0.78;
+}
 body.dark-mode .transfer-footer { background-color: #262626; color: #888888; }
 body.dark-mode .time-divider { color: #777777; background-color: rgba(255, 255, 255, 0.06); }
 body.dark-mode .system-notice { color: #666666; }

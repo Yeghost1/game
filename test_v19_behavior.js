@@ -1551,7 +1551,7 @@ registerTest("v25 V01 (P0): Multi-tab runId & saveRevision lock prevents stale e
   tabB.store.set("wechat_vn_save_v7", newRunSave);
 
   // Tab B clicks Moments tab (triggers switchTab -> saveGame)
-  vm.runInContext(`switchTab("moments")`, tabB.ctx);
+  vm.runInContext(`gameState.hasUnreadMoment = true; switchTab("moments")`, tabB.ctx);
   const diskAfter = JSON.parse(tabB.store.get("wechat_vn_save_v7"));
   const bState = vm.runInContext(`({ staleLocked: staleTabLocked, hasModal: !!document.getElementById("vn-stale-tab-modal") })`, tabB.ctx);
   assert.strictEqual(diskAfter.runId, "run_new_tabA_999", "Stale Tab B must NOT overwrite new runId");
@@ -2196,6 +2196,332 @@ registerTest("v25-r2 V10 & V15 (P2): Skipped Ch1-2 empty chat shows centered not
   assert.strictEqual(out.delays[0], 0, `First message delay should be 0, got ${out.delays[0]}`);
   assert.strictEqual(out.delays[5], 1300, `6th message delay should be 1300ms (5*260), got ${out.delays[5]}`);
   assert.strictEqual(out.delays[7], 1820, `8th message delay should cap at 1820ms, got ${out.delays[7]}`);
+});
+
+
+// =========================================================================
+// Behavior 61: v26 A01 (P0): Stale tab & corrupt-save modal cannot delete another tab's new run; inert + focus trap active
+// =========================================================================
+registerTest("v26 A01 (P0): Stale tab resetGame() & corrupt reset button refuse to delete another tab's new save + lock focus", async () => {
+  const baseEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const sharedRaw = baseEnv.store.get("wechat_vn_save_v7");
+  const tabB = await bootApp({ savedRaw: sharedRaw });
+
+  // Tab A starts a new run on same origin
+  const tabANewRun = JSON.stringify({
+    migrationVersion: 26, runId: "run_tabA_fresh_001", saveRevision: 1, money: 8000, stress: 30,
+    names: { me: "陈默", boss: "林清", gf: "唐雨", ayi: "阿艺", xt: "小桃", bb: "白冰", bossTitle: "林总", gfNick: "小雨", bbTitle: "白医生" },
+    flags: {}, chars: { hexuan: { unlocked: true, started: false, history: [], doneNodes: [], pendingOptions: [], pendingTriggers: [] } }
+  });
+  tabB.store.set("wechat_vn_save_v7", tabANewRun);
+
+  // Trigger stale lock on Tab B, then attempt resetGame() (simulating hidden restart button / Enter)
+  const resB = vm.runInContext(`(() => {
+    const blocked = resetGame();
+    const endingMask = document.getElementById("vn-ending-modal");
+    return {
+      blocked,
+      staleLocked: staleTabLocked,
+      endingInert: !!endingMask.inert,
+      staleHtml: document.getElementById("vn-stale-tab-modal").innerHTML || ""
+    };
+  })()`, tabB.ctx);
+  assert.strictEqual(resB.blocked, false, "Stale Tab B resetGame() must return false and refuse deletion");
+  assert.strictEqual(resB.staleLocked, true, "Tab B must enter staleTabLocked");
+  assert.strictEqual(resB.endingInert, true, "Ending modal behind stale mask must be marked inert");
+  assert(resB.staleHtml.includes("重新加载最新进度"), "Stale modal must render reload button");
+  assert.strictEqual(JSON.parse(tabB.store.get("wechat_vn_save_v7")).runId, "run_tabA_fresh_001", "Tab A's new run must survive Tab B's resetGame()");
+
+  // Corrupted-save tab: another tab replaces corrupt save with new run -> clicking #vnCorruptResetBtn must NOT delete new run
+  const corruptRaw = "{broken_json";
+  const tabCorrupt = await bootApp({ savedRaw: corruptRaw });
+  tabCorrupt.store.set("wechat_vn_save_v7", tabANewRun);
+  vm.runInContext(`(() => {
+    const btn = document.getElementById("vnCorruptResetBtn");
+    if (btn && typeof btn.onclick === "function") btn.onclick();
+  })()`, tabCorrupt.ctx);
+  assert.strictEqual(JSON.parse(tabCorrupt.store.get("wechat_vn_save_v7")).runId, "run_tabA_fresh_001", "Corrupt-save tab reset button must NOT delete another tab's new run");
+});
+
+// =========================================================================
+// Behavior 62: v26 B01 (P1): Unknown node, empty chapterRun, invalid ending & null in history all lock writes & preserve raw save
+// =========================================================================
+registerTest("v26 B01 (P1): Unknown node, empty chapterRun, invalid ending, null history & external {} all lock writes safely", async () => {
+  const badSaves = [
+    ["unknownNode", JSON.stringify({ chars: { hexuan: { unlocked: true, history: [] } }, chapterRun: { id: "c3_unknown", chapter: 3 } })],
+    ["emptyRun", JSON.stringify({ chars: { hexuan: { unlocked: true, history: [] } }, chapterRun: {} })],
+    ["badEnding", JSON.stringify({ chars: { hexuan: { unlocked: true, history: [] } }, chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-99" } })],
+    ["nullHistory", JSON.stringify({ chars: { hexuan: { unlocked: true, history: [null] } } })]
+  ];
+  for (const [label, raw] of badSaves) {
+    const env = await bootApp({ savedRaw: raw });
+    const locked = vm.runInContext(`saveCorruptedLocked`, env.ctx);
+    const ready = vm.runInContext(`gameReady`, env.ctx);
+    assert.strictEqual(locked, true, `${label} must set saveCorruptedLocked=true`);
+    assert.strictEqual(ready, false, `${label} must keep gameReady=false`);
+    assert.strictEqual(env.store.get("wechat_vn_save_v7"), raw, `${label} must preserve exact raw save without overwrite`);
+  }
+
+  // External {} written mid-session must block old tab from overwriting it
+  const live = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: {} }) });
+  live.store.set("wechat_vn_save_v7", "{}");
+  vm.runInContext(`(() => { gameState.money = 1234; saveGame(); })()`, live.ctx);
+  assert.strictEqual(live.store.get("wechat_vn_save_v7"), "{}", "Old tab must not overwrite externally replaced {}");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, live.ctx), true, "External {} must lock old tab");
+});
+
+// =========================================================================
+// Behavior 63: v26 B02 (P1): Repeated Baibing clinic & Xiaotao 398 bookings persist credits before reload + reconcile undercounts
+// =========================================================================
+registerTest("v26 B02 (P1): Consecutive daily clinic & 398 massage bookings persist all 4 credits across reloads", async () => {
+  let env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: { bb_deposit_paid: true }, chars: {} }) });
+  // Simulate 4 daily Baibing clinic bookings with immediate reload after each booking
+  for (let day = 1; day <= 4; day++) {
+    vm.runInContext(`(() => {
+      const opt = { text: "预约今晚诊所", sendText: "好，我今晚准时到。", addAction: "act_baibing_clinic" };
+      gameState.chars.baibing.pendingOptions = [opt];
+      handleOptionClick("baibing", opt);
+    })()`, env.ctx);
+    const persisted = env.store.get("wechat_vn_save_v7");
+    const parsed = JSON.parse(persisted);
+    assert.strictEqual(parsed.flags.bb_clinic_credits, day, `After clinic booking #${day}, disk bb_clinic_credits must be ${day}, got ${parsed.flags.bb_clinic_credits}`);
+    env = await bootApp({ savedRaw: persisted });
+  }
+  assert.strictEqual(vm.runInContext(`gameState.flags.bb_clinic_credits`, env.ctx), 4, "Reloaded save after 4 bookings must still have 4 clinic credits");
+
+  // Simulate 4 Xiaotao 398 massage payments with immediate reload after each
+  let mEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  for (let i = 1; i <= 4; i++) {
+    vm.runInContext(`(() => {
+      const opt = { text: "付¥398预约按摩", sendText: "转你了，晚上见。", cost: 398, addAction: "act_xiaotao_massage" };
+      gameState.chars.xiaotao.pendingOptions = [opt];
+      handleOptionClick("xiaotao", opt);
+    })()`, mEnv.ctx);
+    const persisted = mEnv.store.get("wechat_vn_save_v7");
+    assert.strictEqual(JSON.parse(persisted).flags.xt_massage_credits, i, `After massage payment #${i}, disk xt_massage_credits must be ${i}`);
+    mEnv = await bootApp({ savedRaw: persisted });
+  }
+  assert.strictEqual(vm.runInContext(`gameState.flags.xt_massage_credits`, mEnv.ctx), 4, "Reloaded save after 4 massage payments must have 4 credits");
+
+  // Under-counted pre-v26 save reconciles up to real paid count, unless explicitly forfeited
+  const underCountRaw = JSON.stringify({
+    msgSeq: 50, stage: 2, money: 6000,
+    flags: { xt_massage_credits: 2 },
+    pendingActions: ["act_xiaotao_massage"],
+    actionCounts: { act_xiaotao_massage: 0 },
+    transactions: [
+      { id: "t1", type: "out", amount: 398 },
+      { id: "t2", type: "out", amount: 398 },
+      { id: "t3", type: "out", amount: 398 },
+      { id: "t4", type: "out", amount: 398 }
+    ],
+    chars: {}
+  });
+  const recEnv = await bootApp({ savedRaw: underCountRaw });
+  assert.strictEqual(vm.runInContext(`gameState.flags.xt_massage_credits`, recEnv.ctx), 4, "Under-counted massage credits must reconcile to 4");
+});
+
+// =========================================================================
+// Behavior 64: v26 B03 (P1): Legacy lunch save hx_ch2_r1_lunch preserves distinct option 2 (+5) vs option 3 (-12, +6)
+// =========================================================================
+registerTest("v26 B03 (P1): Legacy hx_ch2_r1_lunch options do NOT collide option 3 onto option 2", async () => {
+  const legacyLunchSave = {
+    msgSeq: 40, stage: 2, money: 8000, stress: 30, flags: { hx_agree_meet: true },
+    chars: {
+      hexuan: {
+        unlocked: true, started: true, affection: 60, unread: 0, doneNodes: ["hx_01", "hx_02", "hx_03_meet"],
+        history: [{ type: "text", side: "left", text: "今天饭局谢谢你" }],
+        pendingOptions: [
+          { text: "【温柔安慰，陪她逛街】（好感+10，压力-5，推进时点2）", sendText: "别慌，晚上我陪你逛街挑裙子。", effects: { affection: 10, stress: -5 }, next: "hx_ch2_r1_end" },
+          { text: "【鼓励她主动向林总请教】（好感+5，推进时点2）", sendText: "正好是熟人反而好说话。", effects: { affection: 5 }, incFlags: { hx_yield_score: 1 }, next: "hx_ch2_r1_end" },
+          { text: "【心烦意乱，婉拒逛街】（好感-12，压力+6，推进时点2）", sendText: "我晚上还要改方案，你自己去逛吧。", effects: { affection: -12, stress: 6 }, next: "hx_ch2_r1_end" }
+        ],
+        pendingTriggers: []
+      }
+    }
+  };
+  const env = await bootApp({ savedRaw: JSON.stringify(legacyLunchSave) });
+  const opts = vm.runInContext(`gameState.chars.hexuan.pendingOptions.map(o => ({ text: o.text, sendText: o.sendText, aff: o.effects?.affection }))`, env.ctx);
+  assert.strictEqual(opts.length, 3, "Must preserve all 3 lunch options");
+  assert(opts[1].text.includes("好感+5"), `Option 2 must keep 好感+5, got ${opts[1].text}`);
+  assert(opts[2].text.includes("好感-12") && opts[2].text.includes("婉拒"), `Option 3 must NOT collide with Option 2, got ${opts[2].text}`);
+  assert.notStrictEqual(opts[1].text, opts[2].text, "Option 2 and Option 3 labels must be distinct");
+  assert(opts[2].sendText.includes("改方案"), `Option 3 sendText must remain declining reply, got ${opts[2].sendText}`);
+});
+
+// =========================================================================
+// Behavior 65: v26 C01 (P2): Re-visiting already-read Moments tab does NOT bump saveRevision or lock other tab
+// =========================================================================
+registerTest("v26 C01 (P2): Switching to already-read Moments tab does NOT call saveGame() or lock other tab", async () => {
+  const base = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, hasUnreadMoment: false, flags: {}, chars: {} }) });
+  const sharedRaw = base.store.get("wechat_vn_save_v7");
+  const revBefore = JSON.parse(sharedRaw).saveRevision;
+
+  const tabA = await bootApp({ savedRaw: sharedRaw });
+  const tabB = await bootApp({ savedRaw: sharedRaw });
+  vm.runInContext(`(() => { switchTab("wallet"); switchTab("moments"); })()`, tabA.ctx);
+  const revAfter = JSON.parse(tabA.store.get("wechat_vn_save_v7")).saveRevision;
+  assert.strictEqual(revAfter, revBefore, `Viewing already-read Moments must not bump saveRevision (${revBefore} -> ${revAfter})`);
+  tabB.store.set("wechat_vn_save_v7", tabA.store.get("wechat_vn_save_v7"));
+  assert.strictEqual(vm.runInContext(`checkExternalSaveConflict()`, tabB.ctx), false, "Tab B must remain unlocked");
+});
+
+// =========================================================================
+// Behavior 66: v26 C02 (P2): Mixed corrupt archive array is preserved; setItem write failure is reported honestly
+// =========================================================================
+registerTest("v26 C02 (P2): Mixed corrupt archive preserves raw value & write failure does not claim unlocked", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-05", xtAffection: 10 }, flags: {}, chars: { hexuan: { unlocked: true, started: true, history: [] } } }) });
+  const mixedRaw = JSON.stringify(["END-07", null, "END-99"]);
+  env.store.set("wechat_vn_endings_v1", mixedRaw);
+  const mixedHtml = vm.runInContext(`(() => {
+    showChapterEnding();
+    return document.getElementById("vn-ending-modal").innerHTML || "";
+  })()`, env.ctx);
+  assert.strictEqual(env.store.get("wechat_vn_endings_v1"), mixedRaw, "Mixed corrupt archive must NOT be overwritten");
+  assert(mixedHtml.includes("图鉴异常（已保留原数据）"), `Expected corrupt archive notice, got ${mixedHtml.slice(0, 200)}`);
+
+  // Simulate setItem throwing on ARCHIVE_KEY with valid existing ["END-07"]
+  const validRaw = JSON.stringify(["END-07"]);
+  env.store.set("wechat_vn_endings_v1", validRaw);
+  const failHtml = vm.runInContext(`(() => {
+    const origSet = localStorage.setItem;
+    localStorage.setItem = (k, v) => {
+      if (k === "wechat_vn_endings_v1") throw new Error("QuotaExceededError");
+      return origSet.call(localStorage, k, v);
+    };
+    try {
+      showChapterEnding();
+      return document.getElementById("vn-ending-modal").innerHTML || "";
+    } finally {
+      localStorage.setItem = origSet;
+    }
+  })()`, env.ctx);
+  assert(failHtml.includes("图鉴写入失败"), `Write failure must be shown honestly, got ${failHtml.slice(0, 250)}`);
+  assert(!failHtml.includes("已解锁 2 / 10"), "Write failure must NOT claim 已解锁 2 / 10");
+  assert.strictEqual(env.store.get("wechat_vn_endings_v1"), validRaw, "Disk archive must still contain only END-07");
+});
+
+// =========================================================================
+// Behavior 67: v26 C03 (P2): Action-description & price-tag options use natural spoken sendText; no 锁线 meta-term
+// =========================================================================
+registerTest("v26 C03 (P2): END-03, END-05 & Baibing options send spoken sendText and migrate legacy end05 bubble", async () => {
+  const legacyEnd05 = {
+    msgSeq: 200, stage: 2, money: 9000, chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-05", xtAffection: 10 },
+    flags: { boss_defeated: true }, chars: {
+      hexuan: {
+        unlocked: true, started: true, affection: 85, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [{ type: "text", side: "right", sender: "me", text: "将 林清 加入黑名单，下楼去见何璇" }]
+      }
+    }
+  };
+  const env = await bootApp({ savedRaw: JSON.stringify(legacyEnd05) });
+  const out = vm.runInContext(`(() => ({
+    hxBubble: gameState.chars.hexuan.history[0].text,
+    end03Send: storyData.characters.xiaotao.nodes.c5_end03_xt_queen.options[0].sendText || "",
+    bbSend: storyData.characters.baibing.nodes.c3a_sat_bb_deep.options[0].sendText || "",
+    soloText: storyData.characters.baibing.nodes.c4_sat_bb_solo.messages[1].text || ""
+  }))()`, env.ctx);
+  assert(!out.hxBubble.includes("加入黑名单"), `Legacy END-05 bubble must migrate to spoken text, got ${out.hxBubble}`);
+  assert(out.hxBubble.includes("拉黑"), `Expected spoken 拉黑 reply, got ${out.hxBubble}`);
+  assert(out.end03Send && !out.end03Send.includes("单膝跪"), `END-03 must have spoken sendText, got ${out.end03Send}`);
+  assert(out.bbSend && !out.bbSend.includes("-¥1,000"), `Baibing option must have spoken sendText without price tag, got ${out.bbSend}`);
+  assert(!out.soloText.includes("锁线"), `c4_sat_bb_solo must not contain meta-term 锁线, got ${out.soloText}`);
+});
+
+// =========================================================================
+// Behavior 68: v26 C04 (P2): Legacy unpicked Ch3 pendingOptions strip 【坦白】 & hostile Ayi rebuilds option + migrates reply
+// =========================================================================
+registerTest("v26 C04 (P2): Legacy Ch3 pendingOptions backfill sendText & hostile Ayi rebuilds Friday option and reply", async () => {
+  // 1. Legacy v24 c3b_wed_hx_choice with unpicked pendingOptions lacking sendText
+  const v24Hx = {
+    msgSeq: 120, stage: 2, money: 8000, chapterRun: { id: "c3b_wed_hx_choice", chapter: 3, xtAffection: 15 },
+    flags: {}, chars: {
+      hexuan: {
+        unlocked: true, started: true, affection: 65, doneNodes: [], pendingTriggers: [], history: [],
+        pendingOptions: [
+          { text: "【坦白】他就是冲着我来的！次卧确实临时借给朋友住了两天，是我没提前告诉你，明天我就让她搬走。", effects: { gfAffection: 6, stress: -5 }, incFlags: { hx_pure_bond: 2 }, setFlags: { hx_lied_about_xt: false }, next: "c3c_thu_ayi_intel" }
+        ]
+      }
+    }
+  };
+  const envHx = await bootApp({ savedRaw: JSON.stringify(v24Hx) });
+  const hxSend = vm.runInContext(`gameState.chars.hexuan.pendingOptions[0].sendText || ""`, envHx.ctx);
+  assert(hxSend && !hxSend.includes("【坦白】"), `Unpicked c3b_wed_hx_choice option must backfill spoken sendText, got ${hxSend}`);
+
+  // 2. Legacy v24 c3c_fri_night_climax with ayi_betray_to_boss=true & stale ally option + stale ally reply
+  const v24Ayi = {
+    msgSeq: 150, stage: 2, money: 8000, chapterRun: { id: "c3c_fri_night_climax", chapter: 3, xtAffection: 15 },
+    flags: { ayi_betray_to_boss: true }, chars: {
+      ayi: {
+        unlocked: true, started: true, affection: 10, doneNodes: [], pendingTriggers: [],
+        history: [{ type: "text", side: "right", sender: "me", text: "明天 11:30 见，把周一听证会要用的材料全部核对一遍。" }],
+        pendingOptions: [
+          { charId: "ayi", text: "先回【阿艺】：优先保住饭碗、筹备周一反杀", next: "c4_sat_morning_hub" }
+        ]
+      }
+    }
+  };
+  const envAyi = await bootApp({ savedRaw: JSON.stringify(v24Ayi) });
+  const ayiRes = vm.runInContext(`(() => ({
+    optText: gameState.chars.ayi.pendingOptions[0]?.text || "",
+    optSend: gameState.chars.ayi.pendingOptions[0]?.sendText || "",
+    histText: gameState.chars.ayi.history[0]?.text || ""
+  }))()`, envAyi.ctx);
+  assert(ayiRes.optText.includes("正面应对"), `Hostile Ayi pending option must rebuild to 正面应对, got ${ayiRes.optText}`);
+  assert(!ayiRes.optSend.includes("11:30"), `Hostile Ayi sendText must not say 11:30, got ${ayiRes.optSend}`);
+  assert(!ayiRes.histText.includes("11:30") && ayiRes.histText.includes("各"), `Hostile Ayi persisted player reply must migrate away from 11:30, got ${ayiRes.histText}`);
+});
+
+// =========================================================================
+// Behavior 69: v26 C05 (P2): First-read batch stagger locks options until last message appears (or tap-to-reveal)
+// =========================================================================
+registerTest("v26 C05 (P2): First-read batch stagger gates options until reveal completes or user taps chatBox", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const before = vm.runInContext(`(() => {
+    gameState.chapterRun = { id: "c3b_mon_xt_rules", chapter: 3, xtAffection: 15 };
+    activeCharId = "hexuan";
+    gameState.chars.xiaotao.history = [];
+    const batch = Array.from({ length: 6 }, (_, i) => ({ sender: "xiaotao", type: "text", text: "规矩" + i }));
+    updateChapter(() => deliverMessages("xiaotao", batch, "test_c05"));
+    gameState.chars.xiaotao.pendingOptions = [{ text: "好，我记住", next: "c3b_tue_bb_hijack" }];
+    openChat("xiaotao");
+    const btn = optionsBar.children[0];
+    return { disabledInitially: !!btn?.disabled, lockedFlag: btn?.dataset?.staggerLocked };
+  })()`, env.ctx);
+  assert.strictEqual(before.disabledInitially, true, "Option button must be disabled while batch messages are still staggering");
+  assert.strictEqual(before.lockedFlag, "1", "Option button must carry staggerLocked=1");
+
+  // Advancing past maxStaggerMs (5*260=1300) + 120ms unlocks the button
+  await env.clock.advance(1500);
+  const after = vm.runInContext(`(() => {
+    const btn = optionsBar.children[0];
+    return { disabledAfter: !!btn?.disabled, lockedFlag: btn?.dataset?.staggerLocked };
+  })()`, env.ctx);
+  assert.strictEqual(after.disabledAfter, false, "Option button must unlock after final batch message finishes staggering");
+  assert.strictEqual(after.lockedFlag, undefined, "staggerLocked flag must be cleared on unlock");
+});
+
+// =========================================================================
+// Behavior 70: v26 C06 & C07 (P2): Ch1 same-day moments follow story clock & ending CSS stacks <=324px
+// =========================================================================
+registerTest("v26 C06 & C07 (P2): Ch1 ay_m_ch1 (22:40) blocked at Fri 16:30, unlocks at 22:40; CSS stacks <=324px", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, gameTime: "周五 16:30", money: 8000, flags: {}, chars: {} }) });
+  const res = vm.runInContext(`(() => {
+    gameState.chars.ayi.doneNodes.push("ay_01");
+    const ayPost = storyData.characters.ayi.moments.find(m => m.id === "ay_m_ch1");
+    const oldPost = storyData.characters.linqing.moments.find(m => m.id === "lq_m1");
+    const at1630 = isMomentUnlocked(ayPost, "ayi");
+    const oldAt1630 = isMomentUnlocked(oldPost, "linqing");
+    gameState.gameTime = "周五 22:40";
+    const at2240 = isMomentUnlocked(ayPost, "ayi");
+    return { at1630, oldAt1630, at2240 };
+  })()`, env.ctx);
+  assert.strictEqual(res.at1630, false, "ay_m_ch1 (周五 22:40) must NOT unlock at 周五 16:30");
+  assert.strictEqual(res.oldAt1630, true, "Opening old post lq_m1 (周五 14:30) must remain unlocked at 周五 16:30");
+  assert.strictEqual(res.at2240, true, "ay_m_ch1 must unlock once gameTime reaches 周五 22:40");
+
+  const css = fs.readFileSync(path.join(BASE, "ch3_5_addon.css"), "utf8");
+  assert(css.includes("@media (max-width: 324px)"), "ch3_5_addon.css must stack ending buttons at <=324px to fix 311-312px overflow");
 });
 
 async function runTests() {

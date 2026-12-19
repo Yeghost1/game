@@ -356,12 +356,19 @@ window.VN_CH35 = (() => {
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return { list: [], corrupted: true };
       const cleaned = [];
+      let hasInvalidEntry = false;
       for (const item of parsed) {
-        if (typeof item !== "string") continue;
-        if (validIds && !validIds.includes(item)) continue;
+        if (typeof item !== "string" || !item.trim()) {
+          hasInvalidEntry = true;
+          continue;
+        }
+        if (validIds && !validIds.includes(item)) {
+          hasInvalidEntry = true;
+          continue;
+        }
         if (!cleaned.includes(item)) cleaned.push(item);
       }
-      return { list: cleaned, corrupted: false };
+      return { list: cleaned, corrupted: hasInvalidEntry };
     } catch {
       return { list: [], corrupted: true };
     }
@@ -374,17 +381,23 @@ window.VN_CH35 = (() => {
   function unlockEnding(endId, validIds = null) {
     const state = readArchiveSafe(validIds);
     const list = state.list.slice();
+    let writeFailed = false;
     if (typeof endId === "string" && (!validIds || validIds.includes(endId)) && !list.includes(endId)) {
-      list.push(endId);
-      if (!state.corrupted) {
+      if (state.corrupted) {
+        // Keep original corrupted archive untouched; include current ending for read-only display only
+        list.push(endId);
+      } else {
+        const nextList = list.concat(endId);
         try {
-          localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list));
+          localStorage.setItem(ARCHIVE_KEY, JSON.stringify(nextList));
+          list.push(endId);
         } catch (err) {
+          writeFailed = true;
           console.warn("结局图鉴写入失败:", err);
         }
       }
     }
-    return { list, corrupted: state.corrupted };
+    return { list, corrupted: state.corrupted, writeFailed };
   }
 
   function showEndingCard(storyData, endId, gameState, onRestart) {
@@ -424,12 +437,17 @@ window.VN_CH35 = (() => {
 
     const archiveStatusLabel = archiveRes.corrupted
       ? `图鉴异常（已保留原数据）`
-      : `已解锁 ${unlocked.length} / ${allIds.length}`;
+      : (archiveRes.writeFailed
+        ? `图鉴写入失败（仅本局达成 · 磁盘 ${unlocked.length} / ${allIds.length}）`
+        : `已解锁 ${unlocked.length} / ${allIds.length}`);
+    const watermarkTag = archiveRes.writeFailed
+      ? `SESSION // ${endId} NOT SAVED`
+      : (archiveRes.corrupted ? `SESSION // ${endId} READ-ONLY` : `ARCHIVE // ${endId} RECORDED`);
 
     mask.innerHTML = `
       <div class="ending-card">
         <div class="ending-watermark">
-          <span>ARCHIVE // ${endId} RECORDED</span>
+          <span>${watermarkTag}</span>
           <span>${archiveStatusLabel}</span>
         </div>
         <span class="ending-badge" style="background:${meta.color};color:#fff;">${renderTemplate(meta.tag, gameState)}</span>
@@ -457,8 +475,11 @@ window.VN_CH35 = (() => {
       };
     }
     document.getElementById("end-restart-btn").onclick = () => {
+      if (typeof onRestart === "function") {
+        const ok = onRestart();
+        if (ok === false) return;
+      }
       mask.classList.add("hidden");
-      if (typeof onRestart === "function") onRestart();
     };
   }
 

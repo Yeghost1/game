@@ -853,7 +853,8 @@
                   "transcript": "嗯……力道还行嘛。抬头看着我，说说看——在外面受气舒服，还是跪在这儿听我使唤舒服？"
                 }
               ],
-              "next": "c5_end03_rules"
+              "next": "c5_end03_rules",
+              "sendText": "站了一天累了吧，鞋我来帮你脱。"
             },
             {
               "text": "鞋我可以帮你脱……你能不能别老提{{boss}}了。",
@@ -1732,7 +1733,8 @@
                 "bb_trigger_planted": true
               },
               "next": "c3a_sat_bb_todo",
-              "allowOverdraft": true
+              "allowOverdraft": true,
+              "sendText": "门槛费刚转过去了，我现在从侧门过来。"
             },
             {
               "text": "我这两天快撑不住了，转你 ¥1,000……今晚能不能只听你的安排？",
@@ -1793,7 +1795,7 @@
             {
               "sender": "baibing",
               "type": "text",
-              "text": "今晚是终极单人锁线疗程，准入供金 ¥2,500。进门前把手机调成静音——从这一刻起，外面的工作群、听证会、谁的质问，都与你无关了。"
+              "text": "今晚是终极单人深度疗程，准入供金 ¥2,500。进门前把手机调成静音——从这一刻起，外面的工作群、听证会、谁的质问，都与你无关了。"
             }
           ],
           "addAction": "act_c4_sat_bb_solo"
@@ -2242,7 +2244,8 @@
               "effects": {
                 "stress": -30
               },
-              "next": "c5_end05_todo"
+              "next": "c5_end05_todo",
+              "sendText": "{{boss}}我已经拉黑了，马上就下楼见你。"
             }
           ],
           "effects": {

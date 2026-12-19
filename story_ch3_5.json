@@ -801,7 +801,8 @@
                   "type": "text"
                 }
               ],
-              "addAction": "act_c4_sat_xt_handover"
+              "addAction": "act_c4_sat_xt_handover",
+              "sendText": "求你把{{bossTitle}}的单子推了吧，工资卡我都交给你管，以后家里和工作我都听你的。"
             }
           ]
         },
@@ -1218,7 +1219,8 @@
               "incFlags": {
                 "bb_suspicion": 1
               },
-              "next": "c3b_wed_ayi_or_hx"
+              "next": "c3b_wed_ayi_or_hx",
+              "sendText": "{{bossTitle}}，去年口径是您口头批的，当时的邮件记录我都留着呢。"
             }
           ]
         },
@@ -1551,11 +1553,13 @@
               "setFlags": {
                 "self_audit_backup": true
               },
-              "addAction": "act_c3b_wed_backup"
+              "addAction": "act_c3b_wed_backup",
+              "sendText": "行，我知道了。今晚公司还有点事要加班处理，先不聊了。"
             },
             {
               "text": "算了，先回家休息，别自己吓自己。",
-              "next": "c3b_wed_hx_discord"
+              "next": "c3b_wed_hx_discord",
+              "sendText": "太晚了，我先回家休息了。"
             }
           ]
         }
@@ -2146,7 +2150,7 @@
             {
               "sender": "system",
               "type": "notice",
-              "text": "21:18–21:38，雨夜顺风车行车记录仪记录下了那十分钟的对话。"
+              "text": "21:18–21:38，雨夜顺风车行车记录仪记录下了那二十分钟的对话。"
             }
           ],
           "addAction": "act_c3b_wed_hx_car"
@@ -5678,7 +5682,7 @@
         },
         {
           "speaker": "旁白",
-          "text": "她把屏幕转过来给他看：**女王大人（{{xt}}）**。"
+          "text": "她把屏幕转过来给他看：「女王大人（{{xt}}）」。"
         },
         {
           "speaker": "旁白",
@@ -7513,7 +7517,7 @@
       "next": "c3a_sat_ayi_split"
     },
     "act_c3b_wed_hx_car": {
-      "title": "雨夜顺风车 · 十分钟毒丸",
+      "title": "雨夜顺风车 · 二十分钟毒丸",
       "btnText": "查看行车记录",
       "chapterNode": "c3b_wed_hx_discord",
       "mode": "cctv",

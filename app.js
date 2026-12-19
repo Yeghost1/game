@@ -1,7 +1,7 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "26";
-const SAVE_MIGRATION_VERSION = 26;
+const APP_ASSET_VERSION = "27";
+const SAVE_MIGRATION_VERSION = 27;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
@@ -112,6 +112,7 @@ let saveCorruptedLocked = false;
 let corruptedSaveRaw = null;
 let staleTabLocked = false;
 let hasPersistedSave = false;
+let lastKnownDiskRaw = null;
 
 function generateRunId() {
   return `run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -230,6 +231,11 @@ function checkExternalSaveConflict() {
       showStaleTabModal("另一个标签页保存了更新的游戏进度。当前页面已切换为只读保护，请刷新同步最新存档。");
       return true;
     }
+    if (lastKnownDiskRaw !== null && diskRaw !== lastKnownDiskRaw) {
+      staleTabLocked = true;
+      showStaleTabModal("检测到另一个标签页已修改本地存档。当前页面已切换为只读保护，请刷新同步最新存档。");
+      return true;
+    }
   } catch {
     // Disk save is non-JSON; do not overwrite it from another tab either
     staleTabLocked = true;
@@ -283,13 +289,21 @@ function buildSavePayload(revisionOverride) {
 function saveGame() {
   if (!gameReady || inChapterUpdate || saveCorruptedLocked || staleTabLocked) return;
   if (checkExternalSaveConflict()) return;
+  const prevRunId = gameState.runId;
+  const prevRev = Number(gameState.saveRevision || 0);
   try {
     if (!gameState.runId) gameState.runId = generateRunId();
-    gameState.saveRevision = Number(gameState.saveRevision || 0) + 1;
-    const payload = buildSavePayload(gameState.saveRevision);
-    localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    const nextRev = prevRev + 1;
+    const payload = buildSavePayload(nextRev);
+    const serialized = JSON.stringify(payload);
+    localStorage.setItem(SAVE_KEY, serialized);
+    // N01: Commit in-memory revision & baseline disk snapshot ONLY after setItem succeeds
+    gameState.saveRevision = nextRev;
+    lastKnownDiskRaw = serialized;
     hasPersistedSave = true;
   } catch (err) {
+    gameState.runId = prevRunId;
+    gameState.saveRevision = prevRev;
     console.warn("存档失败:", err);
     if (!saveGame._lastWarnAt || Date.now() - saveGame._lastWarnAt > 8000) {
       saveGame._lastWarnAt = Date.now();
@@ -343,6 +357,12 @@ function loadSavedDataDetailed() {
           return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid}.${objArrKey} 包含空值或非对象项`) };
         }
       }
+      if (chObj.history === undefined && (chObj.started || chObj.activeNode || (Array.isArray(chObj.doneNodes) && chObj.doneNodes.length > 0) || (Array.isArray(chObj.pendingOptions) && chObj.pendingOptions.length > 0) || parsed.chapterRun)) {
+        return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid} 缺失 history 数组`) };
+      }
+      if (Array.isArray(chObj.pendingOptions) && chObj.pendingOptions.some((o) => typeof o.text !== "string" || !o.text.trim())) {
+        return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid}.pendingOptions 包含缺少文案的无效选项`) };
+      }
     }
     if (parsed.chapterRun !== undefined && parsed.chapterRun !== null) {
       if (typeof parsed.chapterRun !== "object" || Array.isArray(parsed.chapterRun)) {
@@ -352,6 +372,12 @@ function loadSavedDataDetailed() {
       const hasLog = Array.isArray(parsed.chapterRun.log);
       if (Object.keys(parsed.chapterRun).length === 0 || (!hasValidId && !hasLog)) {
         return { status: "corrupted", data: null, raw, error: new Error("章节状态 chapterRun 缺少有效节点或记录") };
+      }
+      if (hasLog && parsed.chapterRun.log.some((entry) => !entry || typeof entry !== "object" || Array.isArray(entry))) {
+        return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 包含无效项") };
+      }
+      if (hasLog && !hasValidId && !parsed.chapterRun.ending) {
+        return { status: "corrupted", data: null, raw, error: new Error("旧版章节日志缺失有效节点 ID") };
       }
       if (parsed.chapterRun.id !== undefined && !hasValidId) {
         return { status: "corrupted", data: null, raw, error: new Error("章节节点 ID 无效") };
@@ -430,9 +456,37 @@ function validateSavedAgainstStory(saved) {
       return { ok: false, reason: `未知的结局编号 (${run.ending})` };
     }
   }
-  if (!Array.isArray(run.log)) {
-    if (run.id && !chapterIndex.has(run.id) && !run.ending) {
-      return { ok: false, reason: `未知的章节节点 (${run.id})` };
+  if (run.id && !chapterIndex.has(run.id) && !run.ending) {
+    return { ok: false, reason: `未知的章节节点 (${run.id})` };
+  }
+  if (!run.ending && !Array.isArray(run.log)) {
+    const savedFlags = saved.flags || {};
+    const savedDoneActions = Array.isArray(saved.doneActions) ? saved.doneActions : [];
+    const checkSavedCond = (cond) => {
+      if (!cond || typeof cond !== "object") return true;
+      if (cond.flag && !savedFlags[cond.flag]) return false;
+      if (cond.notFlag && savedFlags[cond.notFlag]) return false;
+      if (cond.notFlag2 && savedFlags[cond.notFlag2]) return false;
+      if (cond.flagEquals) {
+        for (const [k, v] of Object.entries(cond.flagEquals)) {
+          if (savedFlags[k] !== v) return false;
+        }
+      }
+      if (cond.doneAction && !savedDoneActions.includes(cond.doneAction)) return false;
+      if (cond.minFlag) {
+        for (const [k, v] of Object.entries(cond.minFlag)) {
+          if (Number(savedFlags[k] || 0) < v) return false;
+        }
+      }
+      return true;
+    };
+    const charsWithOpts = Object.entries(saved.chars || {}).filter(([, st]) => Array.isArray(st?.pendingOptions) && st.pendingOptions.length > 0);
+    if (charsWithOpts.length > 0) {
+      const anyRenderable = charsWithOpts.some(([, st]) => st.pendingOptions.some((o) => o && checkSavedCond(o.condition)));
+      const hasValidAction = (saved.pendingActions || []).some((aid) => storyData.actions?.[aid]?.chapterNode === run.id);
+      if (!anyRenderable && !hasValidAction) {
+        return { ok: false, reason: "章节待选条件全部失效，无可用推进入口" };
+      }
     }
   }
   return { ok: true };
@@ -446,6 +500,7 @@ function resetGame() {
   corruptedSaveRaw = null;
   staleTabLocked = false;
   hasPersistedSave = false;
+  lastKnownDiskRaw = null;
   localStorage.removeItem(SAVE_KEY);
   location.reload();
   return true;
@@ -2710,6 +2765,52 @@ function renderOptions(charId) {
   });
 }
 
+function applyStaggerOptionGate(charId, maxStaggerMs) {
+  if (!maxStaggerMs || maxStaggerMs <= 0 || optionsBar.classList.contains("hidden")) return;
+  if (openChat._staggerTimer) {
+    clearTimeout(openChat._staggerTimer);
+    openChat._staggerTimer = null;
+  }
+  if (openChat._revealHandler && typeof chatBox.removeEventListener === "function") {
+    chatBox.removeEventListener("click", openChat._revealHandler);
+    openChat._revealHandler = null;
+  }
+  const btns = Array.from(optionsBar.children || []);
+  const unlockStaggerOptions = () => {
+    if (openChat._staggerTimer) {
+      clearTimeout(openChat._staggerTimer);
+      openChat._staggerTimer = null;
+    }
+    if (openChat._revealHandler && typeof chatBox.removeEventListener === "function") {
+      chatBox.removeEventListener("click", openChat._revealHandler);
+      openChat._revealHandler = null;
+    }
+    Array.from(chatBox.children || []).forEach((node) => {
+      if (node?.style && node.style.animationDelay) node.style.animationDelay = "0ms";
+    });
+    btns.forEach((b) => {
+      if (b && b.dataset && b.dataset.staggerLocked === "1") {
+        delete b.dataset.staggerLocked;
+        b.disabled = false;
+      }
+    });
+  };
+  btns.forEach((b) => {
+    if (b && !b.disabled) {
+      if (!b.dataset) b.dataset = {};
+      b.dataset.staggerLocked = "1";
+      b.disabled = true;
+    }
+  });
+  openChat._revealHandler = () => unlockStaggerOptions();
+  if (typeof chatBox.addEventListener === "function") {
+    chatBox.addEventListener("click", openChat._revealHandler);
+  }
+  openChat._staggerTimer = setTimeout(() => {
+    if (activeCharId === charId) unlockStaggerOptions();
+  }, maxStaggerMs + 120);
+}
+
 function openChat(charId) {
   if (!gameReady) return;
   expirePendingRecallItems(charId);
@@ -2751,42 +2852,7 @@ function openChat(charId) {
   }
   scrollToBottom(false);
   renderOptions(charId);
-  if (maxStaggerMs > 0 && !optionsBar.classList.contains("hidden")) {
-    const btns = Array.from(optionsBar.children || []);
-    const unlockStaggerOptions = () => {
-      if (openChat._staggerTimer) {
-        clearTimeout(openChat._staggerTimer);
-        openChat._staggerTimer = null;
-      }
-      if (openChat._revealHandler && typeof chatBox.removeEventListener === "function") {
-        chatBox.removeEventListener("click", openChat._revealHandler);
-        openChat._revealHandler = null;
-      }
-      Array.from(chatBox.children || []).forEach((node) => {
-        if (node?.style && node.style.animationDelay) node.style.animationDelay = "0ms";
-      });
-      btns.forEach((b) => {
-        if (b && b.dataset && b.dataset.staggerLocked === "1") {
-          delete b.dataset.staggerLocked;
-          b.disabled = false;
-        }
-      });
-    };
-    btns.forEach((b) => {
-      if (b && !b.disabled) {
-        if (!b.dataset) b.dataset = {};
-        b.dataset.staggerLocked = "1";
-        b.disabled = true;
-      }
-    });
-    openChat._revealHandler = () => unlockStaggerOptions();
-    if (typeof chatBox.addEventListener === "function") {
-      chatBox.addEventListener("click", openChat._revealHandler);
-    }
-    openChat._staggerTimer = setTimeout(() => {
-      if (activeCharId === charId) unlockStaggerOptions();
-    }, maxStaggerMs + 120);
-  }
+  if (maxStaggerMs > 0) applyStaggerOptionGate(charId, maxStaggerMs);
   renderChatList();
 
   if (!viewChat.classList.contains("active")) {
@@ -3675,6 +3741,7 @@ async function init() {
       gameState.runId = saved.runId || generateRunId();
       gameState.saveRevision = Number(saved.saveRevision || 0);
       hasPersistedSave = true;
+      lastKnownDiskRaw = savedResult.raw;
       gameState.stage = saved.stage ?? 1;
       gameState.gameTime = saved.gameTime || storyData.initialGameTime || "周五 16:30";
       gameState.stress = saved.stress ?? 30;
@@ -3724,7 +3791,9 @@ async function init() {
         savedChar.unlocked = savedChar.unlocked ?? !cfg.unlockCondition;
         const rawAff = Number(savedChar.affection);
         savedChar.affection = Math.max(0, Math.min(100, Number.isFinite(rawAff) ? rawAff : (cfg.initialAffection ?? 50)));
+        savedChar.history = Array.isArray(savedChar.history) ? savedChar.history : [];
         savedChar.doneNodes = savedChar.doneNodes || [];
+        savedChar.pendingOptions = Array.isArray(savedChar.pendingOptions) ? savedChar.pendingOptions : [];
         savedChar.pendingTriggers = savedChar.pendingTriggers || [];
         if (!savedChar.history || savedChar.history.length === 0) {
           savedChar.started = false;
@@ -4122,20 +4191,46 @@ function refreshLegacyPendingOptionNames() {
       } else {
         const st = gameState.chars?.[entry.charId];
         if (st && Array.isArray(st.pendingOptions) && st.pendingOptions.length > 0) {
-          st.pendingOptions.forEach((opt) => {
+          const textCounts = new Map();
+          st.pendingOptions.forEach((o) => {
+            if (!o || typeof o.text !== "string") return;
+            const norm = formatTextWithTime(o.text);
+            textCounts.set(norm, (textCounts.get(norm) || 0) + 1);
+          });
+          st.pendingOptions.forEach((opt, optIdx) => {
             if (!opt) return;
-            const match = nodeOpts.find((co) => {
+            // N04: Match structural fingerprint (next/effects/flags/cost/replyMessages) before text so v26-mangled duplicate-text saves (queenAuto.json) heal cleanly
+            const candidates = nodeOpts.filter((co) => {
               if (!co) return false;
               if (opt.next && co.next !== opt.next) return false;
               const sameEffects = stableStringify(opt.effects || {}) === stableStringify(co.effects || {});
               const sameInc = stableStringify(opt.incFlags || {}) === stableStringify(co.incFlags || {});
               const sameSet = stableStringify(opt.setFlags || {}) === stableStringify(co.setFlags || {});
               const sameCost = Number(opt.cost || 0) === Number(co.cost || 0);
-              return sameEffects && sameInc && sameSet && sameCost;
-            }) || nodeOpts.find((co) => co && formatTextWithTime(co.text) === formatTextWithTime(opt.text));
+              const sameReply = stableStringify(opt.replyMessages || []) === stableStringify(co.replyMessages || []);
+              return sameEffects && sameInc && sameSet && sameCost && sameReply;
+            });
+            let match = null;
+            if (candidates.length === 1) {
+              match = candidates[0];
+            } else {
+              const normText = typeof opt.text === "string" ? formatTextWithTime(opt.text) : "";
+              const isUniqueText = !!(normText && textCounts.get(normText) === 1);
+              if (isUniqueText) {
+                const pool = candidates.length > 1 ? candidates : nodeOpts;
+                match = pool.find((co) => co && formatTextWithTime(co.text) === normText) || null;
+              }
+              if (!match && st.pendingOptions.length === nodeOpts.length && nodeOpts[optIdx] && (!opt.next || opt.next === nodeOpts[optIdx].next)) {
+                match = nodeOpts[optIdx];
+              }
+            }
             if (match) {
-              if (match.sendText !== undefined) opt.sendText = match.sendText;
               if (match.text !== undefined) opt.text = match.text;
+              if (match.sendText !== undefined) {
+                opt.sendText = match.sendText;
+              } else {
+                delete opt.sendText;
+              }
             }
           });
         }
@@ -4147,6 +4242,22 @@ function refreshLegacyPendingOptionNames() {
     if (!st || !Array.isArray(st.pendingOptions) || !st.pendingOptions.length) return;
     const cfg = storyData.characters?.[cid];
     if (!cfg?.nodes) return;
+    // N03: Always re-align hx_ch2_r1_lunch options by full effects/incFlags/cost (heals v25-mangled via25.json saves)
+    if (cid === "hexuan" && cfg.nodes.hx_ch2_r1_lunch?.options && st.pendingOptions.some((o) => o && o.next === "hx_ch2_r1_end")) {
+      const lunchOpts = cfg.nodes.hx_ch2_r1_lunch.options;
+      st.pendingOptions.forEach((opt) => {
+        if (!opt || opt.next !== "hx_ch2_r1_end") return;
+        const exact = lunchOpts.find((co) =>
+          Number(opt.cost || 0) === Number(co.cost || 0) &&
+          stableStringify(opt.effects || {}) === stableStringify(co.effects || {}) &&
+          stableStringify(opt.incFlags || {}) === stableStringify(co.incFlags || {})
+        );
+        if (exact) {
+          opt.text = exact.text;
+          if (exact.sendText !== undefined) opt.sendText = exact.sendText;
+        }
+      });
+    }
     const allNodes = Object.values(cfg.nodes);
     st.pendingOptions.forEach((opt) => {
       if (!opt) return;
@@ -4282,6 +4393,13 @@ function migrateLegacyHistoryEntries() {
         }
       }
 
+      // N08: Unify persisted rain-ride dashcam notice (21:18–21:38 -> 那二十分钟)
+      if (item.type === "notice" && typeof item.text === "string" && item.text.includes("21:18–21:38") && item.text.includes("那十分钟")) {
+        const prev = item.text;
+        item.text = item.text.replace("那十分钟", "那二十分钟");
+        if (st.lastMsg === prev) st.lastMsg = item.text;
+      }
+
       // V20 (Hexuan END-07): If hearing_mutual_loss is false, replace stale mutual-loss line with winning/fallback line
       if (cid === "hexuan" && item.side === "left" && item.type === "text" && end07MutualText && end07TargetText && end07TargetText !== end07MutualText) {
         if (item.text === end07MutualText || formatSavedText(item.text) === end07MutualText) {
@@ -4291,6 +4409,9 @@ function migrateLegacyHistoryEntries() {
         }
       }
     });
+    if (typeof st.lastMsg === "string" && st.lastMsg.includes("那十分钟")) {
+      st.lastMsg = st.lastMsg.replace("那十分钟", "那二十分钟");
+    }
   });
 }
 
@@ -4585,6 +4706,7 @@ function deliverMessages(owner,messages=[],nodeId="") {
     if (type !== "notice") {
       item._fadeDelayMs = Math.min(ch35BatchIdx * 260, 1820);
       if (activeCharId !== dest) item._unseenBatchDelayMs = item._fadeDelayMs;
+      else if (item._fadeDelayMs > activeChatBatchMaxDelayMs) activeChatBatchMaxDelayMs = item._fadeDelayMs;
       ch35BatchIdx += 1;
     }
     pushHistory(dest,item,label || text);
@@ -4651,8 +4773,10 @@ function stageChapter(id,resume=false) {
   }
 }
 
+let activeChatBatchMaxDelayMs = 0;
 function updateChapter(change) {
   inChapterUpdate = true;
+  activeChatBatchMaxDelayMs = 0;
   try {
     for (const st of Object.values(gameState.chars)) {
       st.pendingOptions = [];
@@ -4670,6 +4794,9 @@ function updateChapter(change) {
       chatTitleEl.textContent = storyData.characters[activeCharId].name;
       renderOptions(activeCharId);
       scrollToBottom(false);
+      if (activeChatBatchMaxDelayMs > 0) {
+        applyStaggerOptionGate(activeCharId, activeChatBatchMaxDelayMs);
+      }
     }
   } finally {
     inChapterUpdate = false;

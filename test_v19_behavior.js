@@ -2524,6 +2524,253 @@ registerTest("v26 C06 & C07 (P2): Ch1 ay_m_ch1 (22:40) blocked at Fri 16:30, unl
   assert(css.includes("@media (max-width: 324px)"), "ch3_5_addon.css must stack ending buttons at <=324px to fix 311-312px overflow");
 });
 
+
+// =========================================================================
+// Behavior 71: v27 N01 (P0): Failed saveGame() rolls back saveRevision; stale tab cannot overwrite or delete Tab A's advance
+// =========================================================================
+registerTest("v27 N01 (P0): Failed setItem rolls back saveRevision & blocks stale tab overwrite/reset after Tab A advances", async () => {
+  const base = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 10, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const sharedRaw = base.store.get("wechat_vn_save_v7");
+  const baseRev = JSON.parse(sharedRaw).saveRevision;
+
+  const tabA = await bootApp({ savedRaw: sharedRaw });
+  const tabB = await bootApp({ savedRaw: sharedRaw });
+
+  // Inject 1 QuotaExceededError on Tab B's saveGame() -> in-memory saveRevision MUST stay at baseRev
+  const revAfterFail = vm.runInContext(`(() => {
+    const orig = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    try {
+      gameState.hasUnreadMoment = true;
+      switchTab("moments");
+      return gameState.saveRevision;
+    } finally {
+      localStorage.setItem = orig;
+    }
+  })()`, tabB.ctx);
+  assert.strictEqual(revAfterFail, baseRev, `Failed setItem must NOT increment saveRevision (${baseRev} -> ${revAfterFail})`);
+
+  // Tab A advances progress -> disk rev becomes baseRev + 1
+  vm.runInContext(`(() => { gameState.money = 6500; saveGame(); })()`, tabA.ctx);
+  const tabADisk = tabA.store.get("wechat_vn_save_v7");
+  assert.strictEqual(JSON.parse(tabADisk).saveRevision, baseRev + 1);
+
+  // Sync disk to Tab B; Tab B attempts normal save (e.g. like) AND resetGame() -> BOTH must be blocked!
+  tabB.store.set("wechat_vn_save_v7", tabADisk);
+  const resB = vm.runInContext(`(() => {
+    gameState.money = 9999;
+    saveGame();
+    const resetRes = resetGame();
+    return { locked: staleTabLocked, resetRes };
+  })()`, tabB.ctx);
+  assert.strictEqual(resB.locked, true, "Tab B must lock after Tab A advanced");
+  assert.strictEqual(resB.resetRes, false, "Tab B resetGame() must return false and refuse deletion");
+  assert.strictEqual(JSON.parse(tabB.store.get("wechat_vn_save_v7")).money, 6500, "Tab A's progress must remain intact on disk");
+});
+
+// =========================================================================
+// Behavior 72: v27 N02 (P1): Missing history, empty pendingOption, unsatisfiable options, bad v13 log & same-rev external corruption
+// =========================================================================
+registerTest("v27 N02 (P1): Missing history, badOption, unsatisfiable options, bad v13 log & same-rev external corruption all lock safely", async () => {
+  const cases = [
+    ["missingHistory", JSON.stringify({ chars: { xiaotao: { unlocked: true, started: true, doneNodes: ["xt_01"] } } })],
+    ["badOption", JSON.stringify({ chars: { xiaotao: { unlocked: true, started: true, history: [], pendingOptions: [{}] } } })],
+    ["unsatisfiableOpts", JSON.stringify({
+      chapterRun: { id: "c3a_sat_hx_split", chapter: 3, xtAffection: 10 },
+      flags: { impossible_flag: false },
+      pendingActions: [],
+      chars: { hexuan: { unlocked: true, started: true, history: [], pendingOptions: [{ text: "隐藏选项", condition: { flag: "impossible_flag" }, next: "c3b_mon_xt_after" }] } }
+    })],
+    ["logOnly", JSON.stringify({ chars: { hexuan: { unlocked: true, history: [] } }, chapterRun: { log: [{ sender: "hexuan", text: "hi" }] } })],
+    ["unknownLog", JSON.stringify({ chars: { hexuan: { unlocked: true, history: [] } }, chapterRun: { id: "c3_unknown", log: [{ sender: "hexuan", text: "hi" }] } })]
+  ];
+  for (const [name, raw] of cases) {
+    const env = await bootApp({ savedRaw: raw });
+    assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, `${name} must lock writes`);
+    assert.strictEqual(vm.runInContext(`gameReady`, env.ctx), false, `${name} must not become gameReady`);
+    assert.strictEqual(env.store.get("wechat_vn_save_v7"), raw, `${name} must preserve exact raw save`);
+    const modalHtml = vm.runInContext(`document.getElementById("vn-corrupt-save-modal").innerHTML || ""`, env.ctx);
+    assert(modalHtml.includes("本地存档解析异常"), `${name} must show recovery modal (not 503 error page)`);
+  }
+
+  // Same runId & same saveRevision external nested corruption must lock on next write via lastKnownDiskRaw diff
+  const live = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: {} }) });
+  const diskObj = JSON.parse(live.store.get("wechat_vn_save_v7"));
+  diskObj.chars.hexuan.history = [null];
+  const sameRevCorrupt = JSON.stringify(diskObj);
+  live.store.set("wechat_vn_save_v7", sameRevCorrupt);
+  vm.runInContext(`(() => { gameState.money = 1234; saveGame(); })()`, live.ctx);
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, live.ctx), true, "Same-rev external nested corruption must lock old tab");
+  assert.strictEqual(live.store.get("wechat_vn_save_v7"), sameRevCorrupt, "Old tab must not overwrite externally mutated save");
+});
+
+// =========================================================================
+// Behavior 73: v27 N03 (P1): v25-mangled hx_ch2_r1_lunch save (via25) restores distinct option 3 (-12, +6)
+// =========================================================================
+registerTest("v27 N03 (P1): v25-mangled hx_ch2_r1_lunch save restores option 3 label & declining sendText", async () => {
+  const via25Save = {
+    msgSeq: 45, stage: 2, money: 8000, stress: 63, migrationVersion: 25,
+    flags: { hx_agree_meet: true },
+    chars: {
+      hexuan: {
+        unlocked: true, started: true, affection: 76, unread: 0, doneNodes: ["hx_01", "hx_02", "hx_03_meet"],
+        history: [{ type: "text", side: "left", text: "今天饭局谢谢你" }],
+        pendingOptions: [
+          { text: "【温柔安慰，陪她逛街】（好感+10，压力-5）", sendText: "别慌，晚上我陪你逛街挑裙子，过去的事我不介意。", cost: 300, effects: { affection: 10, stress: -5 }, next: "hx_ch2_r1_end" },
+          { text: "【鼓励她主动向林总请教】（好感+5）", sendText: "正好是熟人反而好说话，晚上陪你逛街，顺便挑条显气质的，面试见林总也加分。", effects: { affection: 5 }, incFlags: { hx_yield_score: 1 }, next: "hx_ch2_r1_end" },
+          // Mangled by v25: has option 2's text/sendText (no old label!) but option 3's -12/+6 effects
+          { text: "【鼓励她主动向林总请教】（好感+5）", sendText: "正好是熟人反而好说话，晚上陪你逛街，顺便挑条显气质的，面试见林总也加分。", effects: { affection: -12, stress: 6 }, next: "hx_ch2_r1_end" }
+        ],
+        pendingTriggers: []
+      }
+    }
+  };
+  const env = await bootApp({ savedRaw: JSON.stringify(via25Save) });
+  const opts = vm.runInContext(`gameState.chars.hexuan.pendingOptions.map(o => ({ text: o.text, sendText: o.sendText }))`, env.ctx);
+  assert(opts[1].text.includes("好感+5"), `Option 2 should stay +5, got ${opts[1].text}`);
+  assert(opts[2].text.includes("好感-12") && opts[2].text.includes("婉拒"), `v25-mangled option 3 must be healed to 婉拒(-12), got ${opts[2].text}`);
+  assert(opts[2].sendText.includes("改方案"), `v25-mangled option 3 sendText must be healed to declining reply, got ${opts[2].sendText}`);
+});
+
+// =========================================================================
+// Behavior 74: v27 N04 (P2): Reloading at c5_end03_xt_queen keeps both options completely distinct
+// =========================================================================
+registerTest("v27 N04 (P2): Reloading at c5_end03_xt_queen preserves distinct options and heals v26-mangled queenAuto duplicate text", async () => {
+  const queenSave = {
+    msgSeq: 280, stage: 2, money: 10420, stress: 20, migrationVersion: 26,
+    chapterRun: { id: "c5_end03_xt_queen", chapter: 5, xtAffection: 90, ending: null },
+    flags: { xt_end_locked: true },
+    chars: {
+      xiaotao: {
+        unlocked: true, started: true, affection: 90, doneNodes: [], pendingTriggers: [],
+        history: [{ type: "text", side: "left", sender: "xiaotao", text: "蹲下来，帮我把鞋脱了。" }],
+        pendingOptions: [
+          { text: "单膝跪在地毯上，小心托住脚踝褪下高跟鞋并替她揉捏脚背", sendText: "站了一天累了吧，鞋我来帮你脱。", next: "c5_end03_rules" },
+          { text: "鞋我可以帮你脱……你能不能别老提林清了。", next: "c5_end03_rules" }
+        ]
+      }
+    }
+  };
+  const env = await bootApp({ savedRaw: JSON.stringify(queenSave) });
+  const opts = vm.runInContext(`gameState.chars.xiaotao.pendingOptions.map(o => ({ text: o.text, sendText: o.sendText || "" }))`, env.ctx);
+  assert.strictEqual(opts.length, 2);
+  assert(opts[0].text.includes("单膝跪") && opts[0].sendText.includes("站了一天"), `Option 0 must keep its own text/sendText, got ${JSON.stringify(opts[0])}`);
+  assert(opts[1].text.includes("别老提") && !opts[1].sendText.includes("站了一天"), `Option 1 must NOT collide with Option 0, got ${JSON.stringify(opts[1])}`);
+
+  // queenAuto.json scenario: v26 already overwrote Option 1's text & sendText with Option 0's strings
+  const queenAutoSave = {
+    msgSeq: 281, stage: 2, money: 10420, stress: 20, migrationVersion: 26,
+    chapterRun: { id: "c5_end03_xt_queen", chapter: 5, xtAffection: 90, ending: null },
+    flags: { xt_end_locked: true },
+    chars: {
+      xiaotao: {
+        unlocked: true, started: true, affection: 90, doneNodes: [], pendingTriggers: [],
+        history: [{ type: "text", side: "left", sender: "xiaotao", text: "蹲下来，帮我把鞋脱了。" }],
+        pendingOptions: [
+          {
+            text: "单膝跪在地毯上，小心托住脚踝褪下高跟鞋并替她揉捏脚背",
+            sendText: "站了一天累了吧，鞋我来帮你脱。",
+            replyMessages: [{ sender: "xiaotao", type: "voice", src: "media/xt_end_v1.mp3", duration: 9, transcript: "嗯……力道还行嘛。抬头看着我，说说看——在外面受气舒服，还是跪在这儿听我使唤舒服？" }],
+            next: "c5_end03_rules"
+          },
+          {
+            text: "单膝跪在地毯上，小心托住脚踝褪下高跟鞋并替她揉捏脚背",
+            sendText: "站了一天累了吧，鞋我来帮你脱。",
+            replyMessages: [{ sender: "xiaotao", text: "我偏要提！他花三千块连我衣角都没摸着，他手底下最老实的员工现在却乖乖跪在我脚边捏脚，你敢说你心里一点都不爽？", type: "text" }],
+            next: "c5_end03_rules"
+          }
+        ]
+      }
+    }
+  };
+  const envAuto = await bootApp({ savedRaw: JSON.stringify(queenAutoSave) });
+  const healed = vm.runInContext(`gameState.chars.xiaotao.pendingOptions.map(o => ({ text: o.text, hasSendText: Object.prototype.hasOwnProperty.call(o, "sendText"), sendText: o.sendText || "" }))`, envAuto.ctx);
+  assert.strictEqual(healed.length, 2);
+  assert(healed[0].text.includes("单膝跪") && healed[0].sendText.includes("站了一天"), `queenAuto Option 0 must remain kneeling option, got ${JSON.stringify(healed[0])}`);
+  assert(healed[1].text.includes("别老提") && !healed[1].hasSendText, `queenAuto Option 1 must heal text and drop bogus sendText, got ${JSON.stringify(healed[1])}`);
+});
+
+// =========================================================================
+// Behavior 75: v27 N05 (P2): Work group hijack, Ayi backup & resort kneel options have natural spoken sendText
+// =========================================================================
+registerTest("v27 N05 (P2): Work group, Ayi self-audit & resort options send spoken sendText without stage directions", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const out = vm.runInContext(`(() => ({
+    wgSend: storyData.characters.work_group.nodes.c3b_tue_bb_hijack.options[1].sendText || "",
+    ayiSend0: storyData.characters.ayi.nodes.c3b_wed_self_audit.options[0].sendText || "",
+    ayiSend1: storyData.characters.ayi.nodes.c3b_wed_self_audit.options[1].sendText || "",
+    xtKneelSend: storyData.characters.xiaotao.nodes.c4_sat_resort_clash.options.find(o => o.text.includes("跪下"))?.sendText || ""
+  }))()`, env.ctx);
+  assert(out.wgSend && !out.wgSend.includes("压下心里的节拍暗示"), `Work group option 2 needs spoken sendText, got ${out.wgSend}`);
+  assert(out.ayiSend0 && !out.ayiSend0.includes("移动硬盘") && !out.ayiSend0.includes("咬牙"), `Ayi backup option must not leak backup plan, got ${out.ayiSend0}`);
+  assert(out.ayiSend1 && !out.ayiSend1.includes("自己吓自己"), `Ayi skip option needs natural sendText, got ${out.ayiSend1}`);
+  assert(out.xtKneelSend && !out.xtKneelSend.includes("跪下递上"), `Resort kneel option needs spoken sendText, got ${out.xtKneelSend}`);
+});
+
+// =========================================================================
+// Behavior 76: v27 N06 (P2): Staying inside open chat during Ch3 transition still gates options until stagger completes
+// =========================================================================
+registerTest("v27 N06 (P2): Keeping chat open during Ch3 transition gates options until batch fade completes", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const before = vm.runInContext(`(() => {
+    openChat("xiaotao");
+    gameState.chapterRun = { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 10 };
+    const batch = Array.from({ length: 4 }, (_, i) => ({ sender: "xiaotao", type: "text", text: "切章消息" + i }));
+    updateChapter(() => {
+      deliverMessages("xiaotao", batch, "c3a_fri_xt_movein");
+      offerChapterOptions("xiaotao", [{ text: "我打车去接你", cost: 45, next: "c3a_sat_hx_split" }]);
+    });
+    const btn = optionsBar.children[0];
+    return { activeCharId, disabled: !!btn?.disabled, locked: btn?.dataset?.staggerLocked };
+  })()`, env.ctx);
+  assert.strictEqual(before.activeCharId, "xiaotao");
+  assert.strictEqual(before.disabled, true, "Options must be gated even when chat was already open during Ch3 transition");
+  assert.strictEqual(before.locked, "1");
+
+  await env.clock.advance(1100);
+  const after = vm.runInContext(`({ disabled: !!optionsBar.children[0]?.disabled, locked: optionsBar.children[0]?.dataset?.staggerLocked })`, env.ctx);
+  assert.strictEqual(after.disabled, false, "Options must unlock after batch stagger completes");
+  assert.strictEqual(after.locked, undefined);
+});
+
+// =========================================================================
+// Behavior 77: v27 N07 (P2): Zero raw Markdown ** in story.json & story_ch3_5.json (END-03 cutscene clean)
+// =========================================================================
+registerTest("v27 N07 (P2): Zero raw Markdown ** across story JSONs including END-03 cutscene", async () => {
+  const s1 = fs.readFileSync(path.join(BASE, "story.json"), "utf8");
+  const s35 = fs.readFileSync(path.join(BASE, "story_ch3_5.json"), "utf8");
+  assert(!s1.includes("**"), "story.json must not contain raw Markdown **");
+  assert(!s35.includes("**"), "story_ch3_5.json must not contain raw Markdown **");
+  assert(s35.includes("「女王大人（{{xt}}）」"), "END-03 cutscene should use clean Chinese quotes");
+});
+
+// =========================================================================
+// Behavior 78: v27 N08 (P2): Rain-ride dashcam 21:18–21:38 consistently says 二十分钟 (including legacy history migration)
+// =========================================================================
+registerTest("v27 N08 (P2): Rain-ride dashcam 21:18-21:38 uses 二十分钟 in story_ch3_5.json and migrates legacy history & lastMsg", async () => {
+  const legacyRain = {
+    msgSeq: 120, stage: 2, money: 8000, chapterRun: { id: "c3b_wed_hx_discord", chapter: 3, xtAffection: 15 },
+    flags: {}, chars: {
+      hexuan: {
+        unlocked: true, started: true, affection: 60, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        lastMsg: "21:18–21:38，雨夜顺风车行车记录仪记录下了那十分钟的对话。",
+        history: [{ type: "notice", side: "left", sender: "system", text: "21:18–21:38，雨夜顺风车行车记录仪记录下了那十分钟的对话。" }]
+      }
+    }
+  };
+  const env = await bootApp({ savedRaw: JSON.stringify(legacyRain) });
+  const out = vm.runInContext(`(() => ({
+    histNotice: gameState.chars.hexuan.history[0].text,
+    lastMsg: gameState.chars.hexuan.lastMsg,
+    storyNotice: storyData.characters.hexuan.nodes.c3b_wed_hx_discord.messages[1].text,
+    actTitle: storyData.actions.act_c3b_wed_hx_car.title
+  }))()`, env.ctx);
+  assert(out.histNotice.includes("那二十分钟"), `Legacy rain notice must migrate to 那二十分钟, got ${out.histNotice}`);
+  assert(out.lastMsg.includes("那二十分钟") && !out.lastMsg.includes("那十分钟"), `Legacy hexuan.lastMsg must migrate to 那二十分钟, got ${out.lastMsg}`);
+  assert(out.storyNotice.includes("那二十分钟"), `story_ch3_5 rain notice must say 那二十分钟, got ${out.storyNotice}`);
+  assert(out.actTitle.includes("二十分钟毒丸"), `act_c3b_wed_hx_car title must say 二十分钟毒丸, got ${out.actTitle}`);
+});
+
 async function runTests() {
   const total = registeredTests.length;
   assert(total > 0, "No behavioral tests registered!");

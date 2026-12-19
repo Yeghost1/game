@@ -670,6 +670,10 @@
         "xiaowang": {
           "name": "策划-小王",
           "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%237F8C8D'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E王%3C/text%3E%3C/svg%3E"
+        },
+        "colleague_a": {
+          "name": "设计-小赵",
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%235B7FA6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E赵%3C/text%3E%3C/svg%3E"
         }
       },
       "nodes": {
@@ -1310,7 +1314,7 @@
         {
           "id": "lq_m1",
           "order": 50,
-          "time": "2小时前",
+          "time": "周五 14:30",
           "text": "下午在高尔夫球场跟几个老朋友聊新项目。年轻人还是要多拼，机会永远留给扛得住压力的人。",
           "likes": [
             "{{ayi}}"
@@ -1333,7 +1337,7 @@
         {
           "id": "lq_m_ch2",
           "order": 44,
-          "time": "周四 22:05",
+          "time": "周三 22:05",
           "text": "局都是人攒出来的，资源只会流向懂规矩的人。",
           "images": [
             "media/moments_lq_ch2.jpg"
@@ -1374,7 +1378,7 @@
           ],
           "options": [
             {
-              "text": "【顺水推舟答应引荐】（好感+8，推进时点2）",
+              "text": "【顺水推舟答应引荐】（好感+8，进入第二章）",
               "sendText": "那太麻烦{{bossTitle}}了！她最近正为简历发愁呢，我晚点问问她。",
               "effects": {
                 "affection": 8,
@@ -1394,7 +1398,7 @@
               "next": "lq_03_yes"
             },
             {
-              "text": "【客气谢绝引荐】（好感-3，推进时点2）",
+              "text": "【客气谢绝引荐】（好感-3，进入第二章）",
               "sendText": "谢谢{{bossTitle}}好意，不过她性格比较要强，想自己先试试，就不麻烦您费心了。",
               "effects": {
                 "affection": -3,
@@ -1431,7 +1435,7 @@
           ],
           "options": [
             {
-              "text": "【顺水推舟答应引荐】（好感+8，推进时点2）",
+              "text": "【顺水推舟答应引荐】（好感+8，进入第二章）",
               "sendText": "谢谢{{bossTitle}}关照！她这周正好在海投简历，我晚点跟她说一声。",
               "effects": {
                 "affection": 8,
@@ -1451,7 +1455,7 @@
               "next": "lq_03_yes"
             },
             {
-              "text": "【客气谢绝引荐】（好感-3，推进时点2）",
+              "text": "【客气谢绝引荐】（好感-3，进入第二章）",
               "sendText": "多谢{{bossTitle}}，她自己投了几家还在等消息，暂时不麻烦您了。",
               "effects": {
                 "affection": -3,
@@ -1484,7 +1488,7 @@
           ],
           "options": [
             {
-              "text": "【理亏不敢拒绝，答应周一饭局】（压力+10，推进时点2）",
+              "text": "【理亏不敢拒绝，答应周一饭局】（压力+10，进入第二章）",
               "sendText": "好的{{bossTitle}}，真是对不起，周一中午我一定带她准时到。",
               "effects": {
                 "stress": 10,
@@ -1636,7 +1640,7 @@
         {
           "id": "hx_m1",
           "order": 30,
-          "time": "昨天 18:20",
+          "time": "周四 18:20",
           "text": "拿到毕业证啦！喝杯草莓啵啵庆祝一下 🎓🍓",
           "likes": [],
           "likeEffects": [
@@ -1669,7 +1673,7 @@
         {
           "id": "hx_m_ch2",
           "order": 42,
-          "time": "周三 21:10",
+          "time": "周二 21:10",
           "text": "作品集又改了三版，荧光笔都快画干了。希望这一轮能顺利上岸吧。",
           "images": [
             "media/moments_hx_ch2.jpg"
@@ -2112,7 +2116,7 @@
         {
           "id": "ay_m1",
           "order": 40,
-          "time": "昨天 22:10",
+          "time": "周四 22:10",
           "text": "冰美式续命的一天，下班去练普拉提。",
           "likes": [
             "{{boss}}"
@@ -2134,7 +2138,7 @@
         {
           "id": "ay_m_ch2",
           "order": 41,
-          "time": "周二 23:40",
+          "time": "周一 23:40",
           "text": "冰美式续命。有些账表，白天没人敢翻，晚上才看得清。",
           "images": [
             "media/moments_ay_ch2.jpg"
@@ -2521,7 +2525,7 @@
         {
           "id": "xt_m1",
           "order": 20,
-          "time": "昨天 16:40",
+          "time": "周四 16:40",
           "text": "今天按了五个程序员，手腕快断了，下班撸串去！",
           "likes": [],
           "likeEffect": {
@@ -2535,7 +2539,7 @@
         {
           "id": "xt_m_ch2",
           "order": 43,
-          "time": "周三 23:15",
+          "time": "周二 23:15",
           "text": "下班撸串配冰啤，比听老板画饼实在多了 🍢🍺",
           "images": [
             "media/moments_xt_ch2.jpg"
@@ -2816,7 +2820,7 @@
         {
           "id": "bb_m1",
           "order": 10,
-          "time": "2天前",
+          "time": "周三 21:00",
           "text": "睡前放下手机半小时，允许大脑短暂关机。",
           "likes": [],
           "likeEffect": {

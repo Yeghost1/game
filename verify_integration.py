@@ -370,7 +370,7 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-chk("?v=24" in html_src and "?v=23" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=24 with Stage Layer DOM")
+chk("?v=25" in html_src and "?v=23" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=25 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -414,7 +414,7 @@ chk(
     "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "24";' in app_src and "SAVE_MIGRATION_VERSION = 24" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v24 Version & Load Guard: Unified v24 cache version, SAVE_MIGRATION_VERSION=24, gameReady save guard, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "25";' in app_src and "SAVE_MIGRATION_VERSION = 25" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v25 Version & Load Guard: Unified v25 cache version, SAVE_MIGRATION_VERSION=25, gameReady save guard, and persistent retry UI")
 chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
 chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
 
@@ -457,6 +457,29 @@ xt_bomb_m = next((m for m in s35["characters"]["xiaotao"].get("moments", []) if 
 chk("media/xt_moments_movein.jpg" in (xt_bomb_m.get("images") or []) and "[朋友圈配图" not in (xt_bomb_m.get("text") or ""), "v24 P6: c3a_sun_moments_bomb carries xt_moments_movein.jpg without placeholder text")
 chk("flag" not in hx_moms["hx_m_end07"].get("condition", {}), "v24 P6: hx_m_end07 unlocked on all END-07 paths")
 
+# ====== v25 Codex Final Audit Static Assertions (V01-V21) ======
+chk("staleTabLocked" in app_src and "checkExternalSaveConflict" in app_src and "saveRevision" in app_src, "v25 V01 (P0): Multi-tab runId/saveRevision conflict guard & storage listener present")
+chk("存档内容为空字符串" in app_src and "章节存档缺失全部会话记录" in app_src, "v25 V02 (P1): Structural corruption guard catches empty string, partial chapterRun & broken history")
+chk("function readArchiveSafe(" in eng_src and "图鉴异常" in eng_src, "v25 V03 (P1): Safe ending archive parser isolates corrupted archive JSON")
+chk("bb_clinic_credits" in app_src, "v25 V04 (P1): Baibing cross-day clinic booking credits tracked independently")
+chk(".vn-modal-card" in addon_css_src and "vn-name-card" in app_src, "v25 V05 (P1): High-contrast opaque modal card styling for light & dark themes")
+chk("captureEndingSnapshot" in app_src and "endingSnapshot" in eng_src, "v25 V06 (P1): Settled ending stats frozen via endingSnapshot & post-ending mutations blocked")
+chk('m.stickerPool ? "sticker" : (m.type || (m.sender === "system" ? "notice" : "text"))' in app_src, "v25 V07 (P1): System image messages preserve type='image' instead of empty notices")
+xt_mon_m = next((m for m in s35["characters"]["xiaotao"].get("moments", []) if m.get("id") == "xt_m_ch3b_mon"), {})
+bb_end01_m = next((m for m in s35["characters"]["baibing"].get("moments", []) if m.get("id") == "bb_m_end01"), {})
+ay_end06_m = next((m for m in s35["characters"]["ayi"].get("moments", []) if m.get("id") == "ay_m_end06"), {})
+chk(xt_mon_m.get("condition", {}).get("flag") == "xt_cohabit" and bb_end01_m.get("condition", {}).get("endingIn") == ["END-01A", "END-01B"] and ay_end06_m.get("condition", {}).get("endingIn") == ["END-06A", "END-06B"], "v25 V08 (P1): xt_m_ch3b_mon, bb_m_end01 & ay_m_end06 gated on exact flags & A/B endings")
+chk("archiveSkippedCh12Chats" in app_src and "isPastRecallSafeWindow" in app_src, "v25 V10/V11: Skipped Ch1-2 chat archiver & unified 5000ms recall boundary present")
+chk("colleague_a" in s1["characters"]["work_group"].get("members", {}), "v25 V12: colleague_a registered in work_group.members")
+chk("COMPOUND_SURNAMES" in eng_src and "Array.from(" in eng_src, "v25 V13: Unicode code-point slicing & compound surname title extraction present")
+chk("推进时点2" not in s1_str_check and "双椅伏笔" not in s35_str_check, "v25 V14: Zero leaked 推进时点2 or 双椅伏笔 editor labels")
+chk("isPlayerLikeEntry" in app_src, "v25 V19: Player like entry deduplication handles {{me}} and 我")
+chk("@media (max-width: 310px)" in addon_css_src, "v25 V21: Ultra-narrow <=310px ending button stacking media query present")
+chk("migrateLegacyHistoryEntries" in app_src, "v25-r2 V07/V14/V20: Legacy persisted history migration present before chapterRun early return")
+chk("stableStringify" in app_src and "needsInitSave" in app_src, "v25-r2 V01: Conditional init save prevents dual-tab false lock")
+chk("前两章未展开这段对话" in app_src, "v25-r2 V10: Centered empty-chat notice for skipped Ch1-2 chats in Ch3+")
+chk("ch35BatchIdx * 260, 1820" in app_src, "v25-r2 V15: Batch stagger delay scales by 260ms up to 1820ms")
+
 for good, msg in checks:
     (ok if good else fail)(msg)
 
@@ -476,7 +499,7 @@ if os.path.isfile(beh_path):
         if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
             fail(f"v23 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
         else:
-            ok(f"v23 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            ok(f"v25 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
             for line in pass_lines:
                 print(f"       {line}")
 else:

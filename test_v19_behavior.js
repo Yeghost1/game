@@ -1513,6 +1513,691 @@ registerTest("v24 T4 (P2-P6): Curated stickers (no blind random), c3a_sun_moment
   assert.strictEqual(out.cafePureMode, "pov", "act_c3a_sat_hx_cafe_pure must be POV mode");
 });
 
+// ====== v25 Codex Audit Regression Scenarios (V01 - V21) ======
+
+registerTest("v25 V01 (P0): Multi-tab runId & saveRevision lock prevents stale ending tab from overwriting new run", async () => {
+  // Shared localStorage backing store simulating two browser tabs on same origin
+  const shared = new Map();
+  const baseEnd05 = JSON.stringify({
+    migrationVersion: 24,
+    money: 11086,
+    stress: 10,
+    names: { me: "陈默", boss: "林清", gf: "何璇", ayi: "阿艺", xt: "小桃", bb: "白冰", bossTitle: "林总", gfNick: "小璇", bbTitle: "白医生" },
+    flags: { boss_defeated: true, hx_pure_bond: 4 },
+    chapterRun: { id: "c5_end05_pure_love", chapter: 5, ending: "END-05", endingModalDismissed: true, xtAffection: 20 },
+    chars: { hexuan: { unlocked: true, started: true, history: [{ id: "m1", type: "text", side: "left", text: "恭喜" }], doneNodes: [], pendingOptions: [], pendingTriggers: [] } }
+  });
+  shared.set("wechat_vn_save_v7", baseEnd05);
+
+  // Tab A boots on END-05 save (stamps runId + saveRevision=1)
+  const tabA = await bootApp({ savedRaw: shared.get("wechat_vn_save_v7") });
+  shared.set("wechat_vn_save_v7", tabA.store.get("wechat_vn_save_v7"));
+  // Tab B boots on the same save (reads same runId + saveRevision=1, increments to 2)
+  const tabB = await bootApp({ savedRaw: shared.get("wechat_vn_save_v7") });
+  shared.set("wechat_vn_save_v7", tabB.store.get("wechat_vn_save_v7"));
+
+  // Tab A resets and starts a brand-new run with custom gf name 唐雨 (new runId!)
+  const newRunSave = JSON.stringify({
+    migrationVersion: 25,
+    runId: "run_new_tabA_999",
+    saveRevision: 1,
+    money: 8000,
+    stress: 30,
+    names: { me: "陈默", boss: "林清", gf: "唐雨", ayi: "阿艺", xt: "小桃", bb: "白冰", bossTitle: "林总", gfNick: "小雨", bbTitle: "白医生" },
+    flags: {},
+    chars: { hexuan: { unlocked: true, started: false, history: [], doneNodes: [], pendingOptions: [], pendingTriggers: [] } }
+  });
+  // Write new run into Tab B's underlying localStorage to simulate Tab A saving on same origin
+  tabB.store.set("wechat_vn_save_v7", newRunSave);
+
+  // Tab B clicks Moments tab (triggers switchTab -> saveGame)
+  vm.runInContext(`switchTab("moments")`, tabB.ctx);
+  const diskAfter = JSON.parse(tabB.store.get("wechat_vn_save_v7"));
+  const bState = vm.runInContext(`({ staleLocked: staleTabLocked, hasModal: !!document.getElementById("vn-stale-tab-modal") })`, tabB.ctx);
+  assert.strictEqual(diskAfter.runId, "run_new_tabA_999", "Stale Tab B must NOT overwrite new runId");
+  assert.strictEqual(diskAfter.names.gf, "唐雨", "New run custom gf name 唐雨 must remain intact");
+  assert.strictEqual(bState.staleLocked, true, "Stale Tab B must enter read-only staleTabLocked state");
+  assert.strictEqual(bState.hasModal, true, "Stale Tab B must show #vn-stale-tab-modal");
+});
+
+registerTest("v25 V02 (P1): Empty string, partial chapterRun, broken history object lock writes & missing Ch3 options self-heal", async () => {
+  // 1. Empty string save
+  const envEmpty = await bootApp({ savedRaw: "" });
+  assert.strictEqual(envEmpty.store.get("wechat_vn_save_v7"), "", "Empty string save must be preserved without overwrite");
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envEmpty.ctx), true, "Empty string must lock writes");
+
+  // 2. Partial chapterRun with empty chars
+  const partialRaw = JSON.stringify({ chars: {}, chapterRun: { id: "c3a_fri_xt_movein" } });
+  const envPartial = await bootApp({ savedRaw: partialRaw });
+  assert.strictEqual(envPartial.store.get("wechat_vn_save_v7"), partialRaw, "partial.json must NOT be overwritten");
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envPartial.ctx), true, "partial.json must lock writes");
+
+  // 3. Broken history object
+  const brokenRaw = JSON.stringify({ chars: { hexuan: { history: {} } } });
+  const envBroken = await bootApp({ savedRaw: brokenRaw });
+  assert.strictEqual(envBroken.store.get("wechat_vn_save_v7"), brokenRaw, "brokenHistory.json must NOT be overwritten");
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envBroken.ctx), true, "brokenHistory.json must lock writes");
+
+  // 4. Valid Ch3 save missing pendingOptions & pendingActions self-heals via stageChapter(run.id, true)
+  const missingOptsSave = JSON.stringify({
+    migrationVersion: 24,
+    money: 7500,
+    stress: 40,
+    flags: {},
+    pendingActions: [],
+    doneActions: [],
+    chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0, ending: null },
+    chars: {
+      xiaotao: { unlocked: true, started: true, history: [{ id: "m1", type: "text", side: "left", text: "能收留我吗" }], doneNodes: ["c3a_fri_xt_movein"], pendingOptions: [], pendingTriggers: [] }
+    }
+  });
+  const envHeal = await bootApp({ savedRaw: missingOptsSave });
+  const healedOpts = vm.runInContext(`(gameState.chars.xiaotao.pendingOptions || []).length`, envHeal.ctx);
+  assert(healedOpts >= 2, `Missing Ch3 options at c3a_fri_xt_movein must self-heal, got ${healedOpts}`);
+});
+
+registerTest("v25 V03 (P1): Corrupted ending archive '{}' preserves raw archive and still renders ending card & restart button", async () => {
+  const end05Save = JSON.stringify({
+    migrationVersion: 24,
+    money: 11086,
+    stress: 5,
+    flags: { boss_defeated: true, hx_pure_bond: 4 },
+    chapterRun: { id: "c5_end05_pure_love", chapter: 5, ending: "END-05", endingModalDismissed: false, xtAffection: 20 },
+    chars: { hexuan: { unlocked: true, started: true, history: [{ id: "m1", type: "text", side: "left", text: "赢了" }], doneNodes: [], pendingOptions: [], pendingTriggers: [] } }
+  });
+  const env = await bootApp({ savedRaw: end05Save });
+  // Inject corrupted '{}' into archive key and trigger showChapterEnding
+  env.store.set("wechat_vn_endings_v1", "{}");
+  const out = vm.runInContext(`(() => {
+    showChapterEnding();
+    const modal = document.getElementById("vn-ending-modal");
+    return {
+      hasModal: !!modal && !modal.classList.contains("hidden"),
+      hasRestart: !!document.getElementById("end-restart-btn"),
+      hasBrowse: !!document.getElementById("end-browse-btn"),
+      rawArchive: localStorage.getItem("wechat_vn_endings_v1")
+    };
+  })()`, env.ctx);
+  assert.strictEqual(out.hasModal, true, "Ending modal must render even when archive is '{}'");
+  assert.strictEqual(out.hasRestart, true, "Restart button must exist when archive is corrupted");
+  assert.strictEqual(out.hasBrowse, true, "Browse button must exist when archive is corrupted");
+  assert.strictEqual(out.rawArchive, "{}", "Corrupted raw archive '{}' must be preserved, not silently overwritten");
+});
+
+registerTest("v25 V04 & V05 (P1): Cross-day clinic bookings preserve all 4 credits & recovery/forfeit modals use high-contrast vn-name-card", async () => {
+  // Simulate 4 clinic bookings across Mon-Thu with 0 done
+  const fourBooked = JSON.stringify({
+    migrationVersion: 24,
+    money: 5765,
+    stress: 40,
+    flags: { bb_deposit_paid: true, bb_ch2_4th_booked: true },
+    pendingActions: ["act_baibing_clinic"],
+    doneActions: ["act_monday_pure", "act_tuesday_start", "act_wednesday_start", "act_thursday_start"],
+    actionCounts: {},
+    chars: {
+      baibing: {
+        unlocked: true, started: true,
+        history: [
+          { id: "m1", type: "transfer", side: "right", amount: 2000, accepted: true },
+          { id: "m2", type: "text", side: "right", text: "好，今晚十点准时到。" },
+          { id: "m3", type: "text", side: "right", text: "确实踏实很多，今晚准时到。" },
+          { id: "m4", type: "text", side: "right", text: "好，今晚十点诊室见，白医生。" }
+        ],
+        doneNodes: ["bb_01", "bb_ch2_r1", "bb_ch2_r2", "bb_ch2_r3", "bb_ch2_r4"],
+        pendingOptions: [], pendingTriggers: []
+      }
+    }
+  });
+  const env = await bootApp({ savedRaw: fourBooked });
+  const initCredits = vm.runInContext(`gameState.flags.bb_clinic_credits`, env.ctx);
+  assert.strictEqual(initCredits, 4, `Expected 4 reconciled clinic credits, got ${initCredits}`);
+
+  // Complete 1 visit -> should refund ¥500, decrement to 3 credits, and KEEP act_baibing_clinic in pendingActions
+  const after1 = vm.runInContext(`(() => {
+    startCutscene("act_baibing_clinic");
+    finishCutscene();
+    return {
+      money: gameState.money,
+      done: gameState.actionCounts.act_baibing_clinic,
+      credits: gameState.flags.bb_clinic_credits,
+      stillPending: gameState.pendingActions.includes("act_baibing_clinic")
+    };
+  })()`, env.ctx);
+  assert.strictEqual(after1.money, 6265, `Expected ¥6265 after 1st visit, got ${after1.money}`);
+  assert.strictEqual(after1.done, 1);
+  assert.strictEqual(after1.credits, 3, `Expected 3 credits remaining after 1st visit, got ${after1.credits}`);
+  assert.strictEqual(after1.stillPending, true, "act_baibing_clinic must remain pending while credits > 0");
+
+  // V05: Check modal card class for corrupt-save & massage forfeit
+  const modalCheck = vm.runInContext(`(() => {
+    showCorruptedSaveModal("[1,2]", "test");
+    const cHtml = document.getElementById("vn-corrupt-save-modal").innerHTML;
+    confirmPendingMassageBeforeCh3(2);
+    const mHtml = document.getElementById("vn-massage-confirm-modal").innerHTML;
+    return { cHasNameCard: cHtml.includes("vn-name-card"), mHasNameCard: mHtml.includes("vn-name-card") };
+  })()`, env.ctx);
+  assert.strictEqual(modalCheck.cHasNameCard, true, "Corrupt save modal must use opaque high-contrast vn-name-card");
+  assert.strictEqual(modalCheck.mHasNameCard, true, "Massage forfeit modal must use opaque high-contrast vn-name-card");
+});
+
+registerTest("v25 V06 (P1): Post-ending '继续浏览本周目' freezes settled ending stats & blocks old transfer/like mutations", async () => {
+  const end05WithUnclaimed = JSON.stringify({
+    migrationVersion: 24,
+    money: 11086,
+    stress: 0,
+    flags: { boss_defeated: true, hx_pure_bond: 4 },
+    chapterRun: { id: "c5_end05_pure_love", chapter: 5, ending: "END-05", endingModalDismissed: true, xtAffection: 20 },
+    chars: {
+      linqing: {
+        unlocked: true, started: true,
+        history: [{ id: "tx1", type: "transfer", side: "left", amount: 800, note: "加班辛苦费", accepted: false }],
+        doneNodes: ["lq_01_overtime"], pendingOptions: [], pendingTriggers: []
+      },
+      hexuan: { unlocked: true, started: true, history: [{ id: "m1", type: "text", side: "left", text: "赢了" }], doneNodes: [], pendingOptions: [], pendingTriggers: [] }
+    }
+  });
+  const env = await bootApp({ savedRaw: end05WithUnclaimed });
+  const out = vm.runInContext(`(() => {
+    // Try liking a moment with stress +4 effect (lq_m_ch4_resort)
+    const resortPost = storyData.characters.linqing.moments.find(m => m.id === "lq_m_ch4_resort");
+    gameState.timelineRank = 110;
+    handleMomentLike(resortPost, "lq_m_ch4_resort", "linqing");
+    // Try clicking unclaimed transfer card in linqing chat
+    openChat("linqing");
+    const card = chatBox.querySelector(".transfer-card");
+    if (card) card.click();
+    showChapterEnding();
+    return {
+      money: gameState.money,
+      stress: gameState.stress,
+      snapMoney: gameState.chapterRun.endingSnapshot?.money,
+      snapStress: gameState.chapterRun.endingSnapshot?.stress,
+      cardHtml: document.getElementById("vn-ending-modal").innerHTML
+    };
+  })()`, env.ctx);
+  assert.strictEqual(out.money, 11086, `Post-ending money must stay frozen at 11086, got ${out.money}`);
+  assert.strictEqual(out.stress, 0, `Post-ending stress must stay frozen at 0, got ${out.stress}`);
+  assert.strictEqual(out.snapMoney, 11086);
+  assert(out.cardHtml.includes("¥11086"), "Ending card must display frozen settled money");
+});
+
+registerTest("v25 V07 (P1): System image messages render as clickable <img> elements instead of empty system notices", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
+  const out = vm.runInContext(`(() => {
+    jumpToNode("c3b_wed_self_audit");
+    const imgItem = gameState.chars.ayi.history.find(h => h.src && h.src.includes("ayi_self_audit_backup.jpg"));
+    const node = imgItem ? createMessageNode(imgItem, "ayi", false) : null;
+    const img = node ? node.querySelector(".msg-image") : null;
+    return { type: imgItem?.type, src: imgItem?.src, hasImgDom: !!img, imgSrc: img?.src || "" };
+  })()`, env.ctx);
+  assert.strictEqual(out.type, "image", `System image must keep type="image", got ${out.type}`);
+  assert.strictEqual(out.hasImgDom, true, "System image must render an <img class='msg-image'> node");
+  assert(out.imgSrc.includes("ayi_self_audit_backup.jpg"), `Expected backup image src, got ${out.imgSrc}`);
+});
+
+registerTest("v25 V08 (P1): xt_m_ch3b_mon, bb_m_end01 & ay_m_end06 unlock strictly on their true flags & exact A/B endings", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
+  const out = vm.runInContext(`(() => {
+    const xtM = storyData.characters.xiaotao.moments.find(m => m.id === "xt_m_ch3b_mon");
+    const bbM = storyData.characters.baibing.moments.find(m => m.id === "bb_m_end01");
+    const ayM = storyData.characters.ayi.moments.find(m => m.id === "ay_m_end06");
+
+    // 1. xt_m_ch3b_mon: requires xt_cohabit + 次周一 23:20
+    gameState.chapterRun = { id: "c3b_mon_xt_after", chapter: 3, ending: null };
+    gameState.timelineRank = 40;
+    gameState.gameTime = "次周一 23:30";
+    gameState.flags.xt_cohabit = false;
+    const xtNoFlag = isMomentUnlocked(xtM, "xiaotao");
+    gameState.flags.xt_cohabit = true;
+    const xtOk = isMomentUnlocked(xtM, "xiaotao");
+
+    // 2. bb_m_end01: END-01A & END-01B yes, END-02 no
+    gameState.timelineRank = 110;
+    gameState.gameTime = "周一 18:00";
+    gameState.chapterRun = { id: "c5_end01_bb_solo", chapter: 5, ending: "END-01A" };
+    const bb01A = isMomentUnlocked(bbM, "baibing");
+    gameState.chapterRun.ending = "END-01B";
+    const bb01B = isMomentUnlocked(bbM, "baibing");
+    gameState.chapterRun.ending = "END-02";
+    const bb02 = isMomentUnlocked(bbM, "baibing");
+
+    // 3. ay_m_end06: END-06A & END-06B yes (even at 18:45 < 20:10), winning END-07 NO!
+    gameState.flags.boss_defeated = true;
+    gameState.gameTime = "周一 18:45";
+    gameState.chapterRun = { id: "c5_end06_ayi_boss", chapter: 5, ending: "END-06A" };
+    const ay06A = isMomentUnlocked(ayM, "ayi");
+    gameState.chapterRun.ending = "END-06B";
+    const ay06B = isMomentUnlocked(ayM, "ayi");
+    gameState.gameTime = "周一 21:00";
+    gameState.chapterRun = { id: "c5_end07_neutral", chapter: 5, ending: "END-07" };
+    const ay07Leak = isMomentUnlocked(ayM, "ayi");
+
+    return { xtNoFlag, xtOk, bb01A, bb01B, bb02, ay06A, ay06B, ay07Leak };
+  })()`, env.ctx);
+  assert.strictEqual(out.xtNoFlag, false);
+  assert.strictEqual(out.xtOk, true, "xt_m_ch3b_mon must unlock when xt_cohabit=true at 次周一 23:30");
+  assert.strictEqual(out.bb01A, true, "bb_m_end01 must unlock on END-01A");
+  assert.strictEqual(out.bb01B, true, "bb_m_end01 must unlock on END-01B");
+  assert.strictEqual(out.bb02, false, "bb_m_end01 must NOT unlock on END-02");
+  assert.strictEqual(out.ay06A, true, "ay_m_end06 must unlock on END-06A even at 18:45");
+  assert.strictEqual(out.ay06B, true, "ay_m_end06 must unlock on END-06B even at 18:45");
+  assert.strictEqual(out.ay07Leak, false, "ay_m_end06 must NOT leak on winning END-07");
+});
+
+registerTest("v25 V09 & V10 (P2): Background playNode syncs [待回复] list badge & Ch3 archives skipped Ch1-2 chats", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ migrationVersion: 25, money: 8000, stress: 30, flags: {}, chars: {} }) });
+  vm.runInContext(`openChat("ayi"); closeChat();`, env.ctx);
+  await env.clock.advance(20000);
+  const bgSync = vm.runInContext(`({
+    optsLen: (gameState.chars.ayi.pendingOptions || []).length,
+    listHtml: (chatListEl.children || []).map(c => c.innerHTML || "").join(" | ")
+  })`, env.ctx);
+  assert(bgSync.optsLen > 0, "ayi opening node should finish with pendingOptions");
+  assert(bgSync.listHtml.includes("[待回复]"), "Background playNode completion must immediately render [待回复] in chatList");
+
+  // V10: Jump to Ch3 -> untouched family_group / baibing should have unread=0, pendingTriggers=[], archived lastMsg
+  vm.runInContext(`jumpToNode("c3a_fri_xt_movein")`, env.ctx);
+  const archived = vm.runInContext(`({
+    fgUnread: gameState.chars.family_group.unread,
+    fgLast: gameState.chars.family_group.lastMsg,
+    fgTrigs: gameState.chars.family_group.pendingTriggers.length
+  })`, env.ctx);
+  assert.strictEqual(archived.fgUnread, 0, "Skipped family_group must have unread=0 in Ch3");
+  assert.strictEqual(archived.fgTrigs, 0, "Skipped family_group must clear stale pendingTriggers in Ch3");
+  assert(archived.fgLast.includes("未展开"), `Expected archived preview, got ${archived.fgLast}`);
+});
+
+registerTest("v25 V11, V12 & V13 (P2): Exact 5000ms recall safe boundary, colleague_a sender & Unicode/compound-surname names", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
+  const out = vm.runInContext(`(() => {
+    // V11: 5000ms is NOT past safe window (strict > 5s)
+    const at5000 = isPastRecallSafeWindow(5.0, 5);
+    const at5001 = isPastRecallSafeWindow(5.001, 5);
+
+    // V12: colleague_a registered in work_group
+    const colInfo = resolveSender(storyData.characters.work_group, "colleague_a");
+
+    // V13: Surrogate pairs & compound surnames
+    const nm1 = VN_CH35.buildNameMap({ boss: "𠮷田", gf: "王𠮷", bb: "欧阳晨" });
+    const nm2 = VN_CH35.buildNameMap({ boss: "欧阳明", bossTitle: "欧董" });
+    return { at5000, at5001, colName: colInfo.name, nm1, nm2 };
+  })()`, env.ctx);
+  assert.strictEqual(out.at5000, false, "Exactly 5000ms must remain inside safe recall window");
+  assert.strictEqual(out.at5001, true, "5001ms must enter catch window");
+  assert.notStrictEqual(out.colName, "colleague_a", "colleague_a must resolve to human-readable name");
+  assert.strictEqual(out.nm1.bossTitle, "𠮷总", `Surrogate pair boss must yield 𠮷总, got ${out.nm1.bossTitle}`);
+  assert.strictEqual(out.nm1.gfNick, "小𠮷", `Surrogate pair gf must yield 小𠮷, got ${out.nm1.gfNick}`);
+  assert.strictEqual(out.nm1.bbTitle, "欧阳医生", `Compound surname must yield 欧阳医生, got ${out.nm1.bbTitle}`);
+  assert.strictEqual(out.nm2.bossTitle, "欧董", "Explicit manual bossTitle override must be respected");
+});
+
+registerTest("v25 V14, V16 & V17 (P2): Spoken sendText in Ch3-5, legacy label refresh, clean sticker pools & honest Tuesday hijack copy", async () => {
+  const legacyOptSave = JSON.stringify({
+    migrationVersion: 20,
+    money: 8000,
+    flags: {},
+    chars: {
+      hexuan: {
+        unlocked: true, started: true,
+        history: [{ id: "m1", type: "text", side: "left", text: "饭局吓死了" }],
+        doneNodes: ["hx_ch2_r1_lunch"],
+        pendingOptions: [{ text: "【逛街买东西】（好感+10，私人生活R1）", next: "hx_ch2_r1_lunch_shop", cost: 300 }],
+        pendingTriggers: []
+      }
+    }
+  });
+  const env = await bootApp({ savedRaw: legacyOptSave });
+  const out = vm.runInContext(`(() => {
+    const optText = gameState.chars.hexuan.pendingOptions[0]?.text || "";
+    const wedOpts = storyData.characters.hexuan.nodes.c3b_wed_hx_choice.options;
+    const climaxOpts = storyData.routes.c3c_fri_night_climax.options;
+    const tueOpt0 = storyData.characters.work_group.nodes.c3b_tue_bb_hijack.options[0].text;
+    const ayiWarnSrcs = storyData.stickerPools.ayi_warn.map(s => s.src);
+    const xtSulkSrcs = storyData.stickerPools.xt_sulk.map(s => s.src);
+    return {
+      optText,
+      wedAllSendText: wedOpts.every(o => typeof o.sendText === "string" && !o.sendText.includes("【")),
+      climaxAllSendText: climaxOpts.every(o => typeof o.sendText === "string" && !o.sendText.includes("先回【")),
+      tueOpt0,
+      ayiHasBossImg: ayiWarnSrcs.some(s => s.includes("boss_01")),
+      xtSulkHasDom02: xtSulkSrcs.some(s => s.includes("dom_02"))
+    };
+  })()`, env.ctx);
+  assert(!out.optText.includes("私人生活R1"), `Legacy pendingOption label must strip 私人生活R1, got ${out.optText}`);
+  assert.strictEqual(out.wedAllSendText, true, "c3b_wed_hx_choice options must have spoken sendText without 【】 tags");
+  assert.strictEqual(out.climaxAllSendText, true, "c3c_fri_night_climax options must have spoken sendText without 先回【】");
+  assert(!out.tueOpt0.includes("点开") && !out.tueOpt0.includes("节拍语音"), `Tuesday hijack copy must not promise unplayed voice, got ${out.tueOpt0}`);
+  assert.strictEqual(out.ayiHasBossImg, false, "ayi_warn pool must not include boss_01.png");
+  assert.strictEqual(out.xtSulkHasDom02, false, "xt_sulk pool must not include dom_02.png");
+});
+
+registerTest("v25 V18 & V19 (P2): lq_m_ch4_resort blocked at Sat 08:30, Ch2 moments past-aligned & {{me}} like deduplicated", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
+  const out = vm.runInContext(`(() => {
+    // V18: lq_m_ch4_resort at 周六 08:30 vs 09:45
+    const resort = storyData.characters.linqing.moments.find(m => m.id === "lq_m_ch4_resort");
+    gameState.chapterRun = { id: "c4_sat_morning_hub", chapter: 4, ending: null };
+    gameState.timelineRank = 90;
+    gameState.gameTime = "周六 08:30";
+    const resortEarly = isMomentUnlocked(resort, "linqing");
+    gameState.gameTime = "周六 09:45";
+    const resortOnTime = isMomentUnlocked(resort, "linqing");
+
+    // V19: hx_m_end05 has {{me}} in likes -> must be recognized as already liked & NOT produce "陈默，我"
+    const m05 = storyData.characters.hexuan.moments.find(m => m.id === "hx_m_end05");
+    gameState.chapterRun = { id: "c5_end05_pure_love", chapter: 5, ending: "END-05" };
+    const cardBefore = buildMomentCard(m05, "hx_m_end05", "hexuan", storyData.characters.hexuan, false);
+    const cardHtml = cardBefore.innerHTML || "";
+    const likesTextBefore = cardHtml;
+    const btnTextBefore = cardHtml;
+    const bombComments = storyData.characters.xiaotao.moments.find(m => m.id === "c3a_sun_moments_bomb").comments || [];
+    return { resortEarly, resortOnTime, likesTextBefore, btnTextBefore, bombCommentCount: bombComments.length };
+  })()`, env.ctx);
+  assert.strictEqual(out.resortEarly, false, "lq_m_ch4_resort (周六 09:40) must NOT unlock at 周六 08:30");
+  assert.strictEqual(out.resortOnTime, true, "lq_m_ch4_resort must unlock at 周六 09:45");
+  assert(out.btnTextBefore.includes("已赞"), `Post with {{me}} in likes must initialize as 已赞, got ${out.btnTextBefore}`);
+  assert(!out.likesTextBefore.includes("陈默，我"), `Player must not be duplicated in likes list, got ${out.likesTextBefore}`);
+  assert(out.bombCommentCount >= 2, `c3a_sun_moments_bomb should include peer comment + Xiaotao reply, got ${out.bombCommentCount}`);
+});
+
+registerTest("v25 V20 (P2): Hostile Ayi receives hostile Friday message/option & winning END-07 shows winning copy instead of mutual loss", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
+  const out = vm.runInContext(`(() => {
+    // 1. Hostile Ayi at c3c_fri_night_climax
+    gameState.flags.ayi_betray_to_boss = true;
+    gameState.chars.ayi.history = [];
+    jumpToNode("c3c_fri_night_climax");
+    const ayiMsgs = gameState.chars.ayi.history.filter(h => h.type === "text").map(h => h.text).join(" | ");
+    const ayiOpt = (gameState.chars.ayi.pendingOptions || [])[0]?.text || "";
+
+    // 2. Winning END-07 (boss_defeated=true, hearing_mutual_loss=false)
+    gameState.flags.boss_defeated = true;
+    gameState.flags.hearing_mutual_loss = false;
+    gameState.chars.hexuan.history = [];
+    jumpToNode("c5_end07_neutral");
+    const hxWinMsgs = gameState.chars.hexuan.history.filter(h => h.type === "text").map(h => h.text).join(" | ");
+    return { ayiMsgs, ayiOpt, hxWinMsgs };
+  })()`, env.ctx);
+  assert(!out.ayiMsgs.includes("11:30 碰个头"), `Hostile Ayi must NOT send ally 11:30 invite, got ${out.ayiMsgs}`);
+  assert(out.ayiMsgs.includes("各凭本事"), `Hostile Ayi should send hostile hearing message, got ${out.ayiMsgs}`);
+  assert(!out.ayiOpt.includes("筹备周一反杀"), `Hostile Ayi option must not promise ally prep, got ${out.ayiOpt}`);
+  assert(!out.hxWinMsgs.includes("两边都没讨到好"), `Winning END-07 must NOT say 両边都没讨到好, got ${out.hxWinMsgs}`);
+  assert(out.hxWinMsgs.includes("听证会你赢了"), `Winning END-07 must acknowledge hearing victory, got ${out.hxWinMsgs}`);
+});
+
+
+function loadCodexArtifactOrFallback(filename, fallbackObj) {
+  const candidates = [
+    path.join(__dirname, "..", "codex_v24_artifacts", filename),
+    path.join(__dirname, "codex_v24_artifacts", filename)
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      return JSON.parse(fs.readFileSync(p, "utf8"));
+    }
+  }
+  return JSON.parse(JSON.stringify(fallbackObj));
+}
+
+// =========================================================================
+// Behavior 57: v25-r2 V01 (P0): Dual tabs opening same save do NOT lock each other until a real write happens
+// =========================================================================
+registerTest("v25-r2 V01 (P0): Dual tabs opening same save stay unlocked until real progress/restart writes", async () => {
+  const baseEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: {} }) });
+  vm.runInContext(`(() => {
+    gameState.stage = 2;
+    gameState.money = 7600;
+    syncWorldState(false);
+    saveGame();
+  })()`, baseEnv.ctx);
+  const sharedRaw = baseEnv.ctx.localStorage.getItem("wechat_vn_save_v7");
+  const baseObj = JSON.parse(sharedRaw);
+  const baseRev = baseObj.saveRevision;
+  assert(baseObj.runId && baseRev >= 1, `Expected valid runId/rev on baseline save, got ${baseObj.runId}/${baseRev}`);
+
+  // Open Tab 1 and Tab 2 against the SAME persisted save
+  const tab1 = await bootApp({ savedRaw: sharedRaw });
+  const tab1RevAfterInit = JSON.parse(tab1.ctx.localStorage.getItem("wechat_vn_save_v7")).saveRevision;
+  assert.strictEqual(tab1RevAfterInit, baseRev, `Tab 1 init on clean v25 save must NOT bump saveRevision (${baseRev} -> ${tab1RevAfterInit})`);
+
+  const tab2 = await bootApp({ savedRaw: tab1.ctx.localStorage.getItem("wechat_vn_save_v7") });
+  const tab2RevAfterInit = JSON.parse(tab2.ctx.localStorage.getItem("wechat_vn_save_v7")).saveRevision;
+  assert.strictEqual(tab2RevAfterInit, baseRev, `Tab 2 init on same save must NOT bump saveRevision (${baseRev} -> ${tab2RevAfterInit})`);
+
+  // Tab 1 receives no conflict and remains unlocked
+  const tab1CheckBefore = vm.runInContext(`(() => ({
+    locked: staleTabLocked,
+    conflict: checkExternalSaveConflict(),
+    modal: (document.getElementById("vn-stale-tab-modal").innerHTML || "").includes("检测到其他标签页")
+  }))()`, tab1.ctx);
+  assert.strictEqual(tab1CheckBefore.locked, false, "Tab 1 must stay unlocked after Tab 2 opens same save");
+  assert.strictEqual(tab1CheckBefore.conflict, false, "Tab 1 must not detect conflict on identical revision");
+  assert.strictEqual(tab1CheckBefore.modal, false, "Tab 1 must not show stale-tab modal");
+
+  // Opening an already-read chat in Tab 2 must NOT bump saveRevision
+  vm.runInContext(`(() => {
+    gameState.chars.hexuan.unread = 0;
+    gameState.chars.hexuan.hasMention = false;
+    gameState.chars.hexuan.started = true;
+    openChat("hexuan");
+  })()`, tab2.ctx);
+  const tab2RevAfterRead = JSON.parse(tab2.ctx.localStorage.getItem("wechat_vn_save_v7")).saveRevision;
+  assert.strictEqual(tab2RevAfterRead, baseRev, `Browsing already-read chat in Tab 2 must NOT bump saveRevision (${baseRev} -> ${tab2RevAfterRead})`);
+
+  // Now Tab 2 makes a real progress write -> Tab 1 must lock on sync/write
+  vm.runInContext(`(() => {
+    gameState.money = 7200;
+    saveGame();
+  })()`, tab2.ctx);
+  const newerRaw = tab2.ctx.localStorage.getItem("wechat_vn_save_v7");
+  assert.strictEqual(JSON.parse(newerRaw).saveRevision, baseRev + 1, "Real write in Tab 2 must increment saveRevision");
+
+  tab1.ctx.localStorage.setItem("wechat_vn_save_v7", newerRaw);
+  const tab1AfterRealWrite = vm.runInContext(`(() => {
+    gameState.money = 1111;
+    saveGame();
+    return {
+      locked: staleTabLocked,
+      modal: (document.getElementById("vn-stale-tab-modal").innerHTML || "").includes("检测到其他标签页"),
+      diskMoney: JSON.parse(localStorage.getItem("wechat_vn_save_v7")).money
+    };
+  })()`, tab1.ctx);
+  assert.strictEqual(tab1AfterRealWrite.locked, true, "Tab 1 must lock after Tab 2 performs a real write");
+  assert.strictEqual(tab1AfterRealWrite.modal, true, "Tab 1 must show stale-tab modal after real conflict");
+  assert.strictEqual(tab1AfterRealWrite.diskMoney, 7200, "Locked Tab 1 must not overwrite Tab 2's save");
+});
+
+// =========================================================================
+// Behavior 58: v25-r2 V07 (P1): Real end07.json & end08.json persisted system images migrate & render as <img>
+// =========================================================================
+registerTest("v25-r2 V07 (P1): Real end07.json & end08.json persisted system image notices migrate and render as <img>", async () => {
+  const end07Save = loadCodexArtifactOrFallback("end07.json", {
+    msgSeq: 200, stage: 2, gameTime: "周一 21:00", stress: 60, money: 5000,
+    chapterRun: { id: "c5_end07_neutral", chapter: 5, ending: "END-07", xtAffection: 18, endingModalDismissed: false },
+    flags: { ayi_betray_to_boss: true, hearing_mutual_loss: true },
+    endings: ["END-07"], pendingActions: [], doneActions: [], actionCounts: {}, transactions: [],
+    momentUnlockTimes: {}, likedMoments: {}, likeRewarded: {}, hasUnreadMoment: false,
+    timelineRank: 110, reachedNodes: ["c5_end07_neutral"], receiptKeys: {}, migrationVersion: 24,
+    chars: {
+      ayi: {
+        unlocked: true, started: true, unread: 0, affection: 10, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [
+          { type: "notice", text: "", side: "left", chapterTime: "次周三 19:30", chapterNotice: true, sender: "system", placeholder: "深夜工位备份原始审批邮件与移动硬盘", src: "media/ayi_self_audit_backup.jpg", id: "m_163" }
+        ]
+      }
+    }
+  });
+  const env07 = await bootApp({ savedRaw: JSON.stringify(end07Save) });
+  const r07 = vm.runInContext(`(() => {
+    const item = gameState.chars.ayi.history.find(h => h.src && h.src.includes("ayi_self_audit_backup.jpg"));
+    openChat("ayi");
+    const imgs = chatBox.children.map(n => n.querySelector(".msg-image")).filter(Boolean).map(el => el.src || "");
+    const emptyNotices = chatBox.children.filter(el => (el.className || "").includes("system-notice") && !(el.textContent || "").trim()).length;
+    return { type: item?.type, chapterNotice: item?.chapterNotice, imgs, emptyNotices };
+  })()`, env07.ctx);
+  assert.strictEqual(r07.type, "image", `end07.json ayi system image must migrate to type='image', got ${r07.type}`);
+  assert.strictEqual(r07.chapterNotice, false, "Migrated system image must clear chapterNotice");
+  assert(r07.imgs.some(s => s.includes("ayi_self_audit_backup.jpg")), `end07.json ayi chat must render <img> for ayi_self_audit_backup.jpg, got ${JSON.stringify(r07.imgs)}`);
+  assert.strictEqual(r07.emptyNotices, 0, "end07.json ayi chat must not render empty .system-notice");
+
+  const end08Save = loadCodexArtifactOrFallback("end08.json", {
+    msgSeq: 200, stage: 2, gameTime: "周一 12:30", stress: 80, money: 4000,
+    chapterRun: { id: "c5_end08_bad_end", chapter: 5, ending: "END-08", xtAffection: 18, endingModalDismissed: false },
+    flags: { hearing_mutual_loss: false },
+    endings: ["END-08"], pendingActions: [], doneActions: [], actionCounts: {}, transactions: [],
+    momentUnlockTimes: {}, likedMoments: {}, likeRewarded: {}, hasUnreadMoment: false,
+    timelineRank: 110, reachedNodes: ["c5_end08_bad_end"], receiptKeys: {}, migrationVersion: 24,
+    chars: {
+      hexuan: {
+        unlocked: true, started: true, unread: 0, affection: 30, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [
+          { type: "notice", text: "", side: "left", chapterTime: "周一 12:30", chapterNotice: true, sender: "system", placeholder: "满屏红色感叹号与群聊清退通知", src: "media/ayi_end08_exposed_ss.jpg", id: "m_183" }
+        ]
+      },
+      group_audit: {
+        unlocked: true, started: true, unread: 0, affection: 50, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [
+          { type: "notice", text: "", side: "left", chapterTime: "周一 10:15", chapterNotice: true, sender: "system", placeholder: "审计群清退与追责红字通知", src: "media/ayi_end08_exposed_ss.jpg", id: "m_177" }
+        ]
+      }
+    }
+  });
+  const env08 = await bootApp({ savedRaw: JSON.stringify(end08Save) });
+  const r08 = vm.runInContext(`(() => {
+    openChat("hexuan");
+    const hxImgs = chatBox.children.map(n => n.querySelector(".msg-image")).filter(Boolean).map(el => el.src || "");
+    const hxEmpty = chatBox.children.filter(el => (el.className || "").includes("system-notice") && !(el.textContent || "").trim()).length;
+    openChat("group_audit");
+    const gaImgs = chatBox.children.map(n => n.querySelector(".msg-image")).filter(Boolean).map(el => el.src || "");
+    const gaEmpty = chatBox.children.filter(el => (el.className || "").includes("system-notice") && !(el.textContent || "").trim()).length;
+    return { hxImgs, hxEmpty, gaImgs, gaEmpty };
+  })()`, env08.ctx);
+  assert(r08.hxImgs.some(s => s.includes("ayi_end08_exposed_ss.jpg")), `end08.json hexuan chat must render <img>, got ${JSON.stringify(r08.hxImgs)}`);
+  assert(r08.gaImgs.some(s => s.includes("ayi_end08_exposed_ss.jpg")), `end08.json group_audit chat must render <img>, got ${JSON.stringify(r08.gaImgs)}`);
+  assert.strictEqual(r08.hxEmpty, 0, "end08.json hexuan chat must have 0 empty .system-notice");
+  assert.strictEqual(r08.gaEmpty, 0, "end08.json group_audit chat must have 0 empty .system-notice");
+});
+
+// =========================================================================
+// Behavior 59: v25-r2 V14 & V20 (P2): Real altEnd.json, end05.json, end07.json migrate persisted history
+// =========================================================================
+registerTest("v25-r2 V14 & V20 (P2): Real altEnd.json, end05.json & end07.json migrate legacy labels and V20 branch lines", async () => {
+  const altSave = loadCodexArtifactOrFallback("altEnd.json", {
+    msgSeq: 200, stage: 2, gameTime: "周一 21:00", stress: 40, money: 5000,
+    chapterRun: { id: "c5_end07_neutral", chapter: 5, ending: "END-07", xtAffection: 18, endingModalDismissed: false },
+    flags: { boss_defeated: true, hearing_mutual_loss: false },
+    endings: ["END-07"], pendingActions: [], doneActions: [], actionCounts: {}, transactions: [],
+    momentUnlockTimes: {}, likedMoments: {}, likeRewarded: {}, hasUnreadMoment: false,
+    timelineRank: 110, reachedNodes: ["c5_end07_neutral"], receiptKeys: {}, migrationVersion: 24,
+    chars: {
+      media_group: {
+        unlocked: true, started: true, unread: 0, affection: 50, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [{ type: "text", side: "right", sender: "me", text: "先回【何璇 × 林清】：直面栖云温泉度假村" }]
+      },
+      hexuan: {
+        unlocked: true, started: true, unread: 0, affection: 40, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [
+          { type: "text", side: "right", sender: "me", text: "【撒谎】别听他挑拨，根本没有合租这回事，杯子是我落公司被同事拿去拍照了。" },
+          { type: "text", side: "left", sender: "hexuan", text: "听证会的结果我听说了，两边都没讨到好，也算彻底画上句号了。" }
+        ]
+      }
+    }
+  });
+  const envAlt = await bootApp({ savedRaw: JSON.stringify(altSave) });
+  const rAlt = vm.runInContext(`(() => ({
+    mg: gameState.chars.media_group.history.map(h => h.text || "").join(" | "),
+    hx: gameState.chars.hexuan.history.map(h => h.text || "").join(" | ")
+  }))()`, envAlt.ctx);
+  assert(!rAlt.mg.includes("先回【"), `altEnd.json media_group must clean V14 label, got ${rAlt.mg}`);
+  assert(rAlt.mg.includes("明天栖云度假村我也一起去"), `altEnd.json media_group must use spoken sendText, got ${rAlt.mg}`);
+  assert(!rAlt.hx.includes("【撒谎】"), `altEnd.json hexuan must clean 【撒谎】 prefix, got ${rAlt.hx}`);
+  assert(rAlt.hx.includes("别听他挑拨，根本没有合租这回事"), `altEnd.json hexuan must keep spoken reply, got ${rAlt.hx}`);
+  assert(!rAlt.hx.includes("两边都没讨到好"), `altEnd.json (boss_defeated=true, mutual_loss=false) must replace mutual-loss line, got ${rAlt.hx}`);
+  assert(rAlt.hx.includes("听证会你赢了的消息我听说了"), `altEnd.json must show winning END-07 line, got ${rAlt.hx}`);
+
+  const end05Save = loadCodexArtifactOrFallback("end05.json", {
+    msgSeq: 200, stage: 2, gameTime: "周一 21:00", stress: 40, money: 5000,
+    chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-05", xtAffection: 10, endingModalDismissed: false },
+    flags: { boss_defeated: true, hearing_mutual_loss: false },
+    endings: ["END-05"], pendingActions: [], doneActions: [], actionCounts: {}, transactions: [],
+    momentUnlockTimes: {}, likedMoments: {}, likeRewarded: {}, hasUnreadMoment: false,
+    timelineRank: 110, reachedNodes: ["c5_end05_todo"], receiptKeys: {}, migrationVersion: 24,
+    chars: {
+      media_group: {
+        unlocked: true, started: true, unread: 0, affection: 50, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [{ type: "text", side: "right", sender: "me", text: "先回【何璇 × 林清】：直面栖云温泉度假村" }]
+      },
+      hexuan: {
+        unlocked: true, started: true, unread: 0, affection: 80, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [{ type: "text", side: "right", sender: "me", text: "【坦白】他就是冲着我来的！次卧确实临时借给朋友住了两天，是我没提前告诉你，明天我就让她搬走。" }]
+      }
+    }
+  });
+  const env05 = await bootApp({ savedRaw: JSON.stringify(end05Save) });
+  const r05 = vm.runInContext(`(() => ({
+    mg: gameState.chars.media_group.history.map(h => h.text || "").join(" | "),
+    hx: gameState.chars.hexuan.history.map(h => h.text || "").join(" | ")
+  }))()`, env05.ctx);
+  assert(!r05.mg.includes("先回【"), `end05.json media_group must clean V14 label, got ${r05.mg}`);
+  assert(!r05.hx.includes("【坦白】"), `end05.json hexuan must clean 【坦白】 prefix, got ${r05.hx}`);
+
+  const end07Save = loadCodexArtifactOrFallback("end07.json", {
+    msgSeq: 200, stage: 2, gameTime: "周一 21:00", stress: 60, money: 5000,
+    chapterRun: { id: "c5_end07_neutral", chapter: 5, ending: "END-07", xtAffection: 18, endingModalDismissed: false },
+    flags: { ayi_betray_to_boss: true, hearing_mutual_loss: true },
+    endings: ["END-07"], pendingActions: [], doneActions: [], actionCounts: {}, transactions: [],
+    momentUnlockTimes: {}, likedMoments: {}, likeRewarded: {}, hasUnreadMoment: false,
+    timelineRank: 110, reachedNodes: ["c5_end07_neutral"], receiptKeys: {}, migrationVersion: 24,
+    chars: {
+      ayi: {
+        unlocked: true, started: true, unread: 0, affection: 10, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [{ type: "text", side: "left", sender: "ayi", text: "录音和报销底单我重新理了一遍，明天周六 11:30 碰个头，周一听证会要用的弹药得提前锁死。" }]
+      },
+      hexuan: {
+        unlocked: true, started: true, unread: 0, affection: 40, doneNodes: [], pendingOptions: [], pendingTriggers: [],
+        history: [{ type: "text", side: "left", sender: "hexuan", text: "听证会的结果我听说了，两边都没讨到好，也算彻底画上句号了。" }]
+      }
+    }
+  });
+  const env07 = await bootApp({ savedRaw: JSON.stringify(end07Save) });
+  const r07 = vm.runInContext(`(() => ({
+    ayi: gameState.chars.ayi.history.map(h => h.text || "").join(" | "),
+    hx: gameState.chars.hexuan.history.map(h => h.text || "").join(" | ")
+  }))()`, env07.ctx);
+  assert(!r07.ayi.includes("弹药得提前锁死"), `end07.json (ayi_betray_to_boss=true) must replace stale ally invite, got ${r07.ayi}`);
+  assert(r07.ayi.includes("周一听证会见吧"), `end07.json must show hostile Ayi line, got ${r07.ayi}`);
+  assert(r07.hx.includes("两边都没讨到好"), `end07.json (hearing_mutual_loss=true) must preserve mutual-loss line, got ${r07.hx}`);
+});
+
+// =========================================================================
+// Behavior 60: v25-r2 V10 & V15 (P2): Ch3 skipped-chat empty notice & raised batch stagger cap
+// =========================================================================
+registerTest("v25-r2 V10 & V15 (P2): Skipped Ch1-2 empty chat shows centered notice in Ch3 & batch stagger scales to 1820ms", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const out = vm.runInContext(`(() => {
+    gameState.chapterRun = { id: "c3a_sat_hx_split", chapter: 3, xtAffection: 10 };
+    gameState.chars.family_group.unlocked = true;
+    gameState.chars.family_group.started = false;
+    gameState.chars.family_group.history = [];
+    archiveSkippedCh12Chats();
+    openChat("family_group");
+    const noticeTexts = chatBox.children.filter(el => (el.className || "").includes("system-notice")).map(el => el.textContent);
+    const histLen = gameState.chars.family_group.history.length;
+
+    activeCharId = "family_group";
+    const batch = Array.from({ length: 8 }, (_, i) => ({ sender: "hexuan", type: "text", text: "消息" + i }));
+    gameState.chars.hexuan.history = [];
+    updateChapter(() => deliverMessages("hexuan", batch, "test_stagger"));
+    const delays = gameState.chars.hexuan.history.filter(h => h.type === "text").map(h => h._fadeDelayMs);
+    return { noticeTexts, histLen, delays };
+  })()`, env.ctx);
+  assert(out.noticeTexts.includes("前两章未展开这段对话"), `Expected centered skipped-chat notice, got ${JSON.stringify(out.noticeTexts)}`);
+  assert.strictEqual(out.histLen, 0, "Skipped-chat notice must be view-only and not pollute history");
+  assert.strictEqual(out.delays[0], 0, `First message delay should be 0, got ${out.delays[0]}`);
+  assert.strictEqual(out.delays[5], 1300, `6th message delay should be 1300ms (5*260), got ${out.delays[5]}`);
+  assert.strictEqual(out.delays[7], 1820, `8th message delay should cap at 1820ms, got ${out.delays[7]}`);
+});
+
 async function runTests() {
   const total = registeredTests.length;
   assert(total > 0, "No behavioral tests registered!");

@@ -363,3 +363,31 @@
     letter-spacing: -0.2px;
   }
 }
+
+/* v25 V05: high-contrast opaque modal card for recovery & forfeit dialogs in both light/dark themes */
+.vn-modal-card {
+  width: 100%; max-width: 420px; max-height: 92dvh; overflow: auto;
+  background: #181a20; color: #e8eaed;
+  border: 1px solid #2e3340; border-radius: 12px;
+  padding: 20px; box-shadow: 0 18px 48px rgba(0,0,0,0.65);
+  box-sizing: border-box;
+}
+.vn-modal-title { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: #ffffff; line-height: 1.4; }
+.vn-modal-sub { margin: 0 0 14px; font-size: 13px; color: #c8ced8; line-height: 1.6; }
+
+/* v25 V21: stack ending buttons vertically on ultra-narrow viewports (<=310px) to prevent horizontal overflow */
+@media (max-width: 310px) {
+  #vn-ending-modal .ending-card { padding: 14px 12px; }
+  #vn-ending-modal .vn-name-actions {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  #vn-ending-modal .vn-name-actions .vn-btn {
+    width: 100%;
+    flex: none;
+    white-space: nowrap;
+    font-size: 12px;
+    padding: 9px 10px;
+  }
+}

@@ -248,10 +248,6 @@
       {
         "src": "media/stickers/ayi_side_eye.png",
         "placeholder": "[表情: 斜眼冷瞥]"
-      },
-      {
-        "src": "media/stickers/boss_01.png",
-        "placeholder": "[表情: 微笑警告]"
       }
     ],
     "ayi_toast": [
@@ -298,10 +294,6 @@
       {
         "src": "media/stickers/xt_pout.png",
         "placeholder": "[表情: 晃按摩槌假装生气]"
-      },
-      {
-        "src": "media/stickers/dom_02.png",
-        "placeholder": "[表情: 轻蔑笑]"
       }
     ],
     "bb_calm": [
@@ -1048,6 +1040,10 @@
           },
           "comments": [
             {
+              "user": "美甲店-小梨",
+              "text": "这采光绝了！茶几上那只杯子好眼熟，新室友的？"
+            },
+            {
               "user": "{{xt}}",
               "text": "客厅沙发超软，欢迎熟客随时来蹭空调～"
             }
@@ -1066,8 +1062,8 @@
             }
           ],
           "condition": {
-            "flag": "xt_moved_in",
-            "minTimeline": 55
+            "flag": "xt_cohabit",
+            "minTimeline": 40
           },
           "likeEffect": {
             "affection": 4,
@@ -1184,7 +1180,7 @@
           "chapter": 3,
           "options": [
             {
-              "text": "点开{{bbTitle}}的节拍语音，按约定上交情绪失控押金（-¥500）",
+              "text": "默念{{bbTitle}}的节拍暗号，按约定上交情绪失控押金（-¥500）",
               "hijackText": "收到{{bossTitle}}，我立刻重新核对口径，明天一早交您。",
               "effects": {
                 "money": -500,
@@ -1214,7 +1210,7 @@
               "allowOverdraft": true
             },
             {
-              "text": "关掉语音提醒，在群里硬刚：去年口径是您口头批的，邮件记录都在。",
+              "text": "压下心里的节拍暗示，在群里硬刚：去年口径是您口头批的，邮件记录都在。",
               "effects": {
                 "stress": 12
               },
@@ -1674,7 +1670,10 @@
             }
           ],
           "condition": {
-            "flag": "boss_defeated",
+            "endingIn": [
+              "END-06A",
+              "END-06B"
+            ],
             "minTimeline": 110
           },
           "likeEffect": {
@@ -1991,7 +1990,10 @@
             }
           ],
           "condition": {
-            "flag": "bb_route_locked",
+            "endingIn": [
+              "END-01A",
+              "END-01B"
+            ],
             "minTimeline": 110
           },
           "likeEffect": {
@@ -2118,7 +2120,7 @@
             }
           ],
           "condition": {
-            "minTimeline": 85
+            "minTimeline": 90
           },
           "likeEffect": {
             "affection": 2,
@@ -2261,7 +2263,28 @@
             {
               "sender": "hexuan",
               "type": "text",
+              "condition": {
+                "flag": "boss_defeated",
+                "notFlag": "hearing_mutual_loss"
+              },
+              "text": "听证会你赢了的消息我听说了，{{bossTitle}}终于为自己的越界付出了代价。只是我们之间这段时间攒下的裂痕，光靠赢一场听证会也补不回来了。"
+            },
+            {
+              "sender": "hexuan",
+              "type": "text",
+              "condition": {
+                "flag": "hearing_mutual_loss"
+              },
               "text": "听证会的结果我听说了，两边都没讨到好，也算彻底画上句号了。"
+            },
+            {
+              "sender": "hexuan",
+              "type": "text",
+              "condition": {
+                "notFlag": "boss_defeated",
+                "notFlag2": "hearing_mutual_loss"
+              },
+              "text": "听证会告一段落的消息我听说了，这一轮风波总算画上句号了。"
             },
             {
               "sender": "hexuan",
@@ -2344,7 +2367,8 @@
               "setFlags": {
                 "hx_lied_about_xt": false
               },
-              "next": "c3c_thu_ayi_intel"
+              "next": "c3c_thu_ayi_intel",
+              "sendText": "他就是冲着我来的！次卧确实临时借给朋友住了两天，是我没提前告诉你，明天我就让她搬走。"
             },
             {
               "text": "【撒谎】别听他挑拨，根本没有合租这回事，杯子是我落公司被同事拿去拍照了。",
@@ -2354,7 +2378,8 @@
               "setFlags": {
                 "hx_lied_about_xt": true
               },
-              "next": "c3c_thu_ayi_intel"
+              "next": "c3c_thu_ayi_intel",
+              "sendText": "别听他挑拨，根本没有合租这回事，杯子是我落公司被同事拿去拍照了。"
             },
             {
               "text": "【敷衍 / 放权】最近房租压力大确实找人分摊了，纯合租而已。倒是你，以后少单独坐{{bossTitle}}的车。",
@@ -2364,7 +2389,8 @@
               "incFlags": {
                 "hx_yield_score": 2
               },
-              "next": "c3c_thu_ayi_intel"
+              "next": "c3c_thu_ayi_intel",
+              "sendText": "最近房租压力大确实找人分摊了，纯合租而已。倒是你，以后少单独坐{{bossTitle}}的车，免得被人拿来做文章。"
             }
           ]
         },
@@ -3838,7 +3864,7 @@
       "defaultEffect": "vignette_pulse"
     },
     "act_c3c_fri_bb_offer": {
-      "title": "高阶私诊 · 双椅伏笔（-¥1,500）",
+      "title": "高阶私诊 · 深度面谈（-¥1,500）",
       "btnText": "赴约诊疗",
       "chapterNode": "c3c_fri_bb_offer",
       "mode": "cctv",
@@ -9454,7 +9480,19 @@
           "sender": "ayi",
           "charId": "ayi",
           "type": "text",
+          "condition": {
+            "notFlag": "ayi_betray_to_boss"
+          },
           "text": "录音和报销底单我重新理了一遍，明天周六 11:30 碰个头，周一听证会要用的弹药得提前锁死。"
+        },
+        {
+          "sender": "ayi",
+          "charId": "ayi",
+          "type": "text",
+          "condition": {
+            "flag": "ayi_betray_to_boss"
+          },
+          "text": "周一听证会见吧。既然你之前没把话挑明，那到时候各凭本事，别怪我提前把材料递上去。"
         },
         {
           "sender": "baibing",
@@ -9472,6 +9510,7 @@
       "options": [
         {
           "text": "先回【{{gf}} × {{boss}}】：直面栖云温泉度假村",
+          "sendText": "明天栖云度假村我也一起去，有些事当面说清楚。",
           "setFlags": {
             "c4_first_response": "hx"
           },
@@ -9480,6 +9519,7 @@
         },
         {
           "text": "先回【{{xt}}】：决定是否放她去温泉度假村搞事",
+          "sendText": "明天你先按兵不动，等我消息再决定去不去。",
           "setFlags": {
             "c4_first_response": "xt"
           },
@@ -9488,6 +9528,22 @@
         },
         {
           "text": "先回【{{ayi}}】：优先保住饭碗、筹备周一反杀",
+          "sendText": "明天 11:30 见，把周一听证会要用的材料全部核对一遍。",
+          "condition": {
+            "notFlag": "ayi_betray_to_boss"
+          },
+          "setFlags": {
+            "c4_first_response": "ayi"
+          },
+          "next": "c4_sat_xt_loyalty_gate",
+          "charId": "ayi"
+        },
+        {
+          "text": "先回【{{ayi}}】：各自准备周一听证会，正面应对",
+          "sendText": "既然已经走到这一步，周一听证会各自拿证据说话吧。",
+          "condition": {
+            "flag": "ayi_betray_to_boss"
+          },
           "setFlags": {
             "c4_first_response": "ayi"
           },
@@ -9496,6 +9552,7 @@
         },
         {
           "text": "先回【{{bb}}】：彻底倒向诊所的平静方案",
+          "sendText": "明晚 18:00，我准时到诊室 B。",
           "setFlags": {
             "c4_first_response": "bb"
           },

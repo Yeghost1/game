@@ -5,12 +5,41 @@
 window.VN_CH35 = (() => {
   const ARCHIVE_KEY = "wechat_vn_endings_v1";
   const lastStickerIdx = {};
+  let lastStickerSrc = null;
   let camTimer = null;
   let camAudio = null;
 
   /* ==================== 1. 动态命名与模板引擎 ==================== */
+  const COMPOUND_SURNAMES = new Set([
+    "欧阳", "上官", "司马", "诸葛", "东方", "皇甫", "尉迟", "公孙",
+    "慕容", "长孙", "宇文", "司徒", "司空", "南宫", "夏侯", "端木",
+    "百里", "呼延", "令狐", "独孤", "鲜于", "轩辕", "闾丘", "公羊",
+    "赫连", "澹台", "太史", "申屠", "宗政", "濮阳", "淳于", "单于",
+    "公冶", "乐正", "仲孙", "微生", "羊舌", "第五"
+  ]);
+
+  function extractSurname(nameStr) {
+    const chars = Array.from(String(nameStr || ""));
+    if (chars.length === 0) return "";
+    if (chars.length >= 3) {
+      const two = chars.slice(0, 2).join("");
+      if (COMPOUND_SURNAMES.has(two)) return two;
+    }
+    return chars[0];
+  }
+
+  function lastCodePoint(nameStr) {
+    const chars = Array.from(String(nameStr || ""));
+    return chars.length ? chars[chars.length - 1] : "";
+  }
+
   function buildNameMap(raw = {}) {
-    const clean = (v, fallback) => (v && v.trim()) ? v.trim().replace(/[<>&"']/g, "").slice(0, 12) || fallback : fallback;
+    const clean = (v, fallback) => {
+      if (typeof v !== "string" || !v.trim()) return fallback;
+      const sanitized = v.trim().replace(/[<>&"']/g, "");
+      const sliced = Array.from(sanitized).slice(0, 12).join("");
+      return sliced || fallback;
+    };
     const names = {
       me:   clean(raw.me, "陈默"),
       boss: clean(raw.boss, "林清"),
@@ -19,9 +48,9 @@ window.VN_CH35 = (() => {
       xt:   clean(raw.xt, "小桃"),
       bb:   clean(raw.bb, "白冰")
     };
-    names.bossTitle = clean(raw.bossTitle, `${names.boss[0]}总`);
-    names.gfNick    = clean(raw.gfNick, `小${names.gf.slice(-1)}`);
-    names.bbTitle   = clean(raw.bbTitle, `${names.bb[0]}医生`);
+    names.bossTitle = clean(raw.bossTitle, `${extractSurname(names.boss)}总`);
+    names.gfNick    = clean(raw.gfNick, `小${lastCodePoint(names.gf)}`);
+    names.bbTitle   = clean(raw.bbTitle, `${extractSurname(names.bb)}医生`);
     return names;
   }
 
@@ -52,6 +81,9 @@ window.VN_CH35 = (() => {
             <div class="vn-name-field"><label>同事</label><input id="nm-ayi" placeholder="阿艺"></div>
             <div class="vn-name-field"><label>技师 / 室友</label><input id="nm-xt" placeholder="小桃"></div>
             <div class="vn-name-field"><label>心理医生</label><input id="nm-bb" placeholder="白冰"></div>
+            <div class="vn-name-field"><label>老板敬称（可选）</label><input id="nm-boss-title" placeholder="自动生成，如欧阳总"></div>
+            <div class="vn-name-field"><label>女友昵称（可选）</label><input id="nm-gf-nick" placeholder="自动生成，如小璇"></div>
+            <div class="vn-name-field"><label>医生敬称（可选）</label><input id="nm-bb-title" placeholder="自动生成，如白医生"></div>
           </div>
           <div class="vn-name-actions">
             <button class="vn-btn vn-btn-ghost" id="nm-default-btn">用默认名开始</button>
@@ -69,7 +101,10 @@ window.VN_CH35 = (() => {
         gf:   document.getElementById("nm-gf").value,
         ayi:  document.getElementById("nm-ayi").value,
         xt:   document.getElementById("nm-xt").value,
-        bb:   document.getElementById("nm-bb").value
+        bb:   document.getElementById("nm-bb").value,
+        bossTitle: document.getElementById("nm-boss-title")?.value || "",
+        gfNick:    document.getElementById("nm-gf-nick")?.value || "",
+        bbTitle:   document.getElementById("nm-bb-title")?.value || ""
       };
       gameState.names = buildNameMap(raw);
       mask.classList.add("hidden");
@@ -97,13 +132,20 @@ window.VN_CH35 = (() => {
   function pickRandomSticker(storyData, poolName) {
     const pool = storyData?.stickerPools?.[poolName];
     if (!pool || pool.length === 0) return null;
-    if (pool.length === 1) return pool[0];
-    let idx;
-    do {
-      idx = Math.floor(Math.random() * pool.length);
-    } while (idx === lastStickerIdx[poolName]);
-    lastStickerIdx[poolName] = idx;
-    return pool[idx];
+    if (pool.length === 1) {
+      lastStickerSrc = pool[0]?.src || lastStickerSrc;
+      return pool[0];
+    }
+    const candidates = pool
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item, idx }) => idx !== lastStickerIdx[poolName] && (!lastStickerSrc || item?.src !== lastStickerSrc));
+    const pickFrom = candidates.length
+      ? candidates
+      : pool.map((item, idx) => ({ item, idx })).filter(({ idx }) => idx !== lastStickerIdx[poolName]);
+    const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)] || { item: pool[0], idx: 0 };
+    lastStickerIdx[poolName] = chosen.idx;
+    lastStickerSrc = chosen.item?.src || lastStickerSrc;
+    return chosen.item;
   }
 
   function resolveAutoStickerPool(destId, senderId, gameState) {
@@ -302,26 +344,66 @@ window.VN_CH35 = (() => {
   }
 
   /* ==================== 6. 多结局结算卡片与跨周目图鉴 (后日谈暂定) ==================== */
-  function getUnlockedEndings() {
+  function readArchiveSafe(validIds = null) {
+    let raw = null;
     try {
-      return JSON.parse(localStorage.getItem(ARCHIVE_KEY) || "[]");
-    } catch { return []; }
+      raw = localStorage.getItem(ARCHIVE_KEY);
+    } catch {
+      return { list: [], corrupted: true };
+    }
+    if (raw === null) return { list: [], corrupted: false };
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return { list: [], corrupted: true };
+      const cleaned = [];
+      for (const item of parsed) {
+        if (typeof item !== "string") continue;
+        if (validIds && !validIds.includes(item)) continue;
+        if (!cleaned.includes(item)) cleaned.push(item);
+      }
+      return { list: cleaned, corrupted: false };
+    } catch {
+      return { list: [], corrupted: true };
+    }
   }
 
-  function unlockEnding(endId) {
-    const list = getUnlockedEndings();
-    if (!list.includes(endId)) {
+  function getUnlockedEndings(validIds = null) {
+    return readArchiveSafe(validIds).list;
+  }
+
+  function unlockEnding(endId, validIds = null) {
+    const state = readArchiveSafe(validIds);
+    const list = state.list.slice();
+    if (typeof endId === "string" && (!validIds || validIds.includes(endId)) && !list.includes(endId)) {
       list.push(endId);
-      localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list));
+      if (!state.corrupted) {
+        try {
+          localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list));
+        } catch (err) {
+          console.warn("结局图鉴写入失败:", err);
+        }
+      }
     }
-    return list;
+    return { list, corrupted: state.corrupted };
   }
 
   function showEndingCard(storyData, endId, gameState, onRestart) {
     const meta = storyData?.endings?.[endId];
     if (!meta) return;
-    const unlocked = unlockEnding(endId);
     const allIds = Object.keys(storyData.endings);
+    let archiveRes = { list: [endId], corrupted: false };
+    try {
+      archiveRes = unlockEnding(endId, allIds);
+    } catch (err) {
+      console.warn("结局图鉴记录异常:", err);
+      archiveRes = { list: [endId], corrupted: true };
+    }
+    const unlocked = archiveRes.list;
+    const snap = gameState.chapterRun?.endingSnapshot || null;
+    const settledMoney = snap ? snap.money : (gameState.money ?? 0);
+    const settledStress = snap ? snap.stress : (gameState.stress ?? 0);
+    const settledDefeated = snap ? snap.boss_defeated : Boolean(gameState.flags?.boss_defeated);
+    const settledCompromised = snap ? snap.boss_compromised : Boolean(gameState.flags?.boss_compromised);
 
     let mask = document.getElementById("vn-ending-modal");
     if (!mask) {
@@ -340,19 +422,23 @@ window.VN_CH35 = (() => {
       </div>`;
     }).join("");
 
+    const archiveStatusLabel = archiveRes.corrupted
+      ? `图鉴异常（已保留原数据）`
+      : `已解锁 ${unlocked.length} / ${allIds.length}`;
+
     mask.innerHTML = `
       <div class="ending-card">
         <div class="ending-watermark">
           <span>ARCHIVE // ${endId} RECORDED</span>
-          <span>已解锁 ${unlocked.length} / ${allIds.length}</span>
+          <span>${archiveStatusLabel}</span>
         </div>
         <span class="ending-badge" style="background:${meta.color};color:#fff;">${renderTemplate(meta.tag, gameState)}</span>
         <h2 class="ending-title">${renderTemplate(meta.title, gameState)}</h2>
         <p class="ending-desc">${renderTemplate(meta.summary, gameState)}</p>
         <div class="ending-stats">
-          <div><span>最终余额</span><b>¥${gameState.money ?? 0}</b></div>
-          <div><span>当前压力</span><b>${gameState.stress ?? 0}%</b></div>
-          <div><span>审计清算结果</span><b>${gameState.flags?.boss_defeated ? "反杀老板" : (gameState.flags?.boss_compromised ? "默契妥协" : "脱离/出局")}</b></div>
+          <div><span>最终余额</span><b>¥${settledMoney}</b></div>
+          <div><span>通关压力</span><b>${settledStress}%</b></div>
+          <div><span>审计清算结果</span><b>${settledDefeated ? "反杀老板" : (settledCompromised ? "默契妥协" : "脱离/出局")}</b></div>
           <div><span>后日谈状态</span><b style="color:#f0b429;">暂定（待后续更新）</b></div>
         </div>
         <div class="vn-name-actions">

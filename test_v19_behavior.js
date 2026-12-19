@@ -1425,6 +1425,94 @@ registerTest("v23 R19 (P2): Corrupted/truncated JSON save locks writes, shows re
   assert.strictEqual(afterRaw, truncated, "Corrupted save raw string must NOT be overwritten");
 });
 
+
+registerTest("v24 T1 (P1): JSON array [1,2] & missing-chars object trigger corrupt-save lock without overwriting raw save", async () => {
+  for (const badRaw of ["[1,2]", JSON.stringify({ money: 100 })]) {
+    const env = await bootApp({ savedRaw: badRaw });
+    const afterRaw = env.store.get("wechat_vn_save_v7");
+    const locked = vm.runInContext(`saveCorruptedLocked`, env.ctx);
+    const modalEl = vm.runInContext(`Boolean((document.getElementById("vn-corrupt-save-modal").innerHTML || "").includes("vnCorruptRawBox"))`, env.ctx);
+    assert.strictEqual(locked, true, `Save ${badRaw} must lock writes`);
+    assert.strictEqual(modalEl, true, `Save ${badRaw} must show recovery modal`);
+    assert.strictEqual(afterRaw, badRaw, `Save ${badRaw} must NOT be overwritten`);
+  }
+});
+
+registerTest("v24 T2 (P2): Ending modal '继续浏览本周目' persists dismissal across reload while reopen button still works", async () => {
+  const env1 = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
+  vm.runInContext(`(() => {
+    gameState.pendingActions = [];
+    gameState.chapterRun = { id: "c5_end05_pure_love", chapter: 5, ending: "END-05", endingModalDismissed: false };
+    saveGame();
+    showChapterEnding();
+    window.onEndingModalDismissed();
+  })()`, env1.ctx);
+  const savedAfterDismiss = env1.store.get("wechat_vn_save_v7");
+  assert(JSON.parse(savedAfterDismiss).chapterRun.endingModalDismissed === true, "endingModalDismissed must persist to save");
+
+  // Reload with dismissed save: ending modal must NOT auto-open
+  const env2 = await bootApp({ savedRaw: savedAfterDismiss });
+  const modalOnReload = vm.runInContext(`Boolean((document.getElementById("vn-ending-modal").innerHTML || "").includes("ending-card"))`, env2.ctx);
+  const hasReopen = vm.runInContext(`Boolean((document.getElementById("actionBar").innerHTML || "").includes("reopenEndingBtn"))`, env2.ctx);
+  assert.strictEqual(modalOnReload, false, "Ending modal must remain dismissed after reload");
+  assert.strictEqual(hasReopen, true, "Reopen ending button must be available in action bar");
+
+  // Clicking reopen button opens ending modal again
+  vm.runInContext(`showChapterEnding()`, env2.ctx);
+  const modalAfterReopen = vm.runInContext(`Boolean((document.getElementById("vn-ending-modal").innerHTML || "").includes("ending-card"))`, env2.ctx);
+  assert.strictEqual(modalAfterReopen, true, "Reopening ending must render #vn-ending-modal");
+});
+
+registerTest("v24 T3 (P1): Blocking-chat UX distinguishes 待读 vs 待回复 & renders [待回复] in Ch1-2 chat list", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
+  const out = vm.runInContext(`(() => {
+    for (const st of Object.values(gameState.chars)) {
+      st.unread = 0; st.pendingOptions = []; st.playing = false;
+    }
+    gameState.chars.ayi.unlocked = true;
+    gameState.chars.ayi.history.push({ id: "t_m1", type: "text", side: "left", text: "hi" });
+    gameState.chars.ayi.unread = 2;
+    const bUnread = getBlockingChatForActionBar();
+
+    gameState.chars.ayi.unread = 0;
+    gameState.chars.ayi.pendingOptions = [{ text: "回复她", next: "ay_01" }];
+    const bPending = getBlockingChatForActionBar();
+    renderChatList();
+    const listEl = document.getElementById("chatList");
+    const hasPendingTag = (listEl.children || []).some(c => (c.innerHTML || "").includes("[待回复]")) || (listEl.innerHTML || "").includes("[待回复]");
+    return { bUnread, bPending, hasPendingTag };
+  })()`, env.ctx);
+  assert.strictEqual(out.bUnread.shortTag, "待读", "Unread chat must report shortTag=待读");
+  assert.strictEqual(out.bPending.shortTag, "待回复", "Pending-option chat must report shortTag=待回复");
+  assert.strictEqual(out.hasPendingTag, true, "Ch1-2 chat list must display [待回复] for pending options");
+});
+
+registerTest("v24 T4 (P2-P6): Curated stickers (no blind random), c3a_sun_moments_bomb photo, hx_m_end07 unlock & clean text", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
+  const out = vm.runInContext(`(() => {
+    const auto = VN_CH35.maybeAttachRandomSticker("xiaotao", "xiaotao", "c3a_fri_xt_movein", { type: "text", sender: "xiaotao", text: "hi" }, storyData, gameState, chapterMedia, 0);
+    const bomb = storyData.characters.xiaotao.moments.find(m => m.id === "c3a_sun_moments_bomb");
+    const m07 = storyData.characters.hexuan.moments.find(m => m.id === "hx_m_end07");
+    gameState.chapterRun = { id: "c5_end07_neutral", chapter: 5, ending: "END-07" };
+    gameState.timelineRank = 115;
+    gameState.flags.hearing_mutual_loss = false;
+    const m07Visible = checkCondition(m07.condition, "hexuan");
+    const cafePure = storyData.actions.act_c3a_sat_hx_cafe_pure;
+    return {
+      auto,
+      bombImgs: bomb.images || [],
+      bombHasRawTag: (bomb.text || "").includes("[朋友圈配图"),
+      m07Visible,
+      cafePureMode: cafePure.mode
+    };
+  })()`, env.ctx);
+  assert.strictEqual(out.auto, null, "Blind random auto-sticker must be disabled in v24");
+  assert(out.bombImgs.includes("media/xt_moments_movein.jpg"), "c3a_sun_moments_bomb must include xt_moments_movein.jpg");
+  assert.strictEqual(out.bombHasRawTag, false, "c3a_sun_moments_bomb must not leak [朋友圈配图 placeholder");
+  assert.strictEqual(out.m07Visible, true, "hx_m_end07 must unlock for END-07 even without hearing_mutual_loss");
+  assert.strictEqual(out.cafePureMode, "pov", "act_c3a_sat_hx_cafe_pure must be POV mode");
+});
+
 async function runTests() {
   const total = registeredTests.length;
   assert(total > 0, "No behavioral tests registered!");

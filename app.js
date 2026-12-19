@@ -1,7 +1,7 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "23";
-const SAVE_MIGRATION_VERSION = 23;
+const APP_ASSET_VERSION = "24";
+const SAVE_MIGRATION_VERSION = 24;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
@@ -156,8 +156,11 @@ function loadSavedDataDetailed() {
   if (!raw) return { status: "empty", data: null, raw: null, error: null };
   try {
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return { status: "corrupted", data: null, raw, error: new Error("存档根结构无效") };
+    }
+    if (!parsed.chars || typeof parsed.chars !== "object" || Array.isArray(parsed.chars)) {
+      return { status: "corrupted", data: null, raw, error: new Error("存档缺少有效的会话数据(chars)") };
     }
     return { status: "ok", data: parsed, raw, error: null };
   } catch (err) {
@@ -635,17 +638,30 @@ function getBlockingChatForActionBar(excludeCharId = null, opts = {}) {
     if (!st || !st.unlocked || id === excludeCharId) continue;
     const cfg = storyData.characters?.[id];
     const name = formatTextWithTime(cfg?.name || id);
-    if (st.playing) return { id, name, reason: "正在输入消息" };
+    if (st.playing) return { id, name, kind: "playing", shortTag: "输入中", reason: "正在输入消息" };
     const skipChapterTrans = ignoreChapterTransition && !gameState.chapterRun && isOnlyChapterTransitionOptions(st);
     if ((st.unread || 0) > 0 && st.history && st.history.length > 0) {
-      if (!skipChapterTrans) return { id, name, reason: "有未读消息" };
+      if (!skipChapterTrans) return { id, name, kind: "unread", shortTag: "待读", reason: "有未读消息" };
     }
     if (st.pendingOptions && st.pendingOptions.length > 0) {
       if (skipChapterTrans) continue;
-      return { id, name, reason: "有未选分支" };
+      return { id, name, kind: "pending", shortTag: "待回复", reason: "有未选分支" };
     }
   }
   return null;
+}
+
+function highlightBlockingChat(charId) {
+  if (!charId || typeof chatListEl === "undefined" || !chatListEl) return;
+  const el = chatListEl.querySelector(`.chat-item[data-char-id="${charId}"]`);
+  if (!el) return;
+  if (typeof el.scrollIntoView === "function") {
+    try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
+  }
+  el.classList.remove("blocker-highlight");
+  void el.offsetWidth;
+  el.classList.add("blocker-highlight");
+  setTimeout(() => el.classList.remove("blocker-highlight"), 3200);
 }
 
 function renderActionBar() {
@@ -688,7 +704,7 @@ function renderActionBar() {
       <div class="action-card">
         <div class="action-info">
           <div class="action-title">${formatTextWithTime(act.title)}</div>
-          <div class="action-meta">${act.timeLabel || ""}${act.location ? ` · ${act.location}` : ""}${id === "act_xiaotao_massage" && (gameState.flags.xt_massage_credits || 0) > 1 ? ` · 剩余 ${gameState.flags.xt_massage_credits} 次已付预约` : ""}${blocker ? ` · 待读「${blocker.name}」` : ""}</div>
+          <div class="action-meta">${act.timeLabel || ""}${act.location ? ` · ${act.location}` : ""}${id === "act_xiaotao_massage" && (gameState.flags.xt_massage_credits || 0) > 1 ? ` · 剩余 ${gameState.flags.xt_massage_credits} 次已付预约` : ""}${blocker ? ` · ${blocker.shortTag || "待处理"}「${blocker.name}」` : ""}</div>
         </div>
         <button class="action-go-btn${lockedCls}" data-action-id="${id}">${btnText}</button>
       </div>
@@ -702,7 +718,8 @@ function renderActionBar() {
         btn.classList.remove("shake");
         void btn.offsetWidth;
         btn.classList.add("shake");
-        showToast(`请先前往「${curBlocker.name}」处理（${curBlocker.reason}）`);
+        showToast(`请先前往「${curBlocker.name}」${curBlocker.shortTag || "处理"}（${curBlocker.reason}）`);
+        highlightBlockingChat(curBlocker.id);
         return;
       }
       startCutscene(btn.dataset.actionId);
@@ -1690,7 +1707,7 @@ function renderChatList() {
     const item = document.createElement("div");
     item.className = "chat-item";
     item.dataset.charId = charId;
-    const pending = gameState.chapterRun && st.pendingOptions.length
+    const pending = st.pendingOptions && st.pendingOptions.length
       ? '<span class="at-mention">[待回复]</span>' : "";
     item.innerHTML = `
       <div class="list-avatar-wrap">
@@ -2007,7 +2024,10 @@ function createMessageNode(item, charId, animate = false) {
 
   const side = item.side || "left";
   const msgEl = document.createElement("div");
-  msgEl.className = `message ${side} ${animate ? "animate-in" : ""}`;
+  msgEl.className = `message ${side} ${animate ? "animate-in" : ""}${animate && item._fadeDelayMs ? " ch35-fade-in" : ""}`;
+  if (animate && item._fadeDelayMs && msgEl.style) {
+    msgEl.style.animationDelay = `${item._fadeDelayMs}ms`;
+  }
   msgEl.dataset.msgId = item.id;
 
   const senderInfo = side === "left" ? resolveSender(cfg, item.sender) : null;
@@ -2496,10 +2516,10 @@ function flushAllTriggers() {
 
 // ====== 剧情播放引擎 ======
 function calcTypingTime(rawText, customTime) {
-  if (customTime) return customTime;
+  if (customTime) return Math.min(customTime, 1800);
   const len = formatTextWithTime(rawText).length;
-  const jitter = 0.85 + Math.random() * 0.3;
-  return Math.min(Math.max((400 + len * 130) * jitter, 600), 4200);
+  const jitter = 0.88 + Math.random() * 0.24;
+  return Math.min(Math.max((320 + len * 36) * jitter, 450), 1800);
 }
 
 function setTypingTitle(charId, text) {
@@ -2555,7 +2575,7 @@ async function handleOptionClick(charId, opt) {
   if (isChapterTransition) {
     const blocker = getBlockingChatForActionBar(charId);
     if (blocker) {
-      showToast(`「${blocker.name}」${blocker.reason}，请先处理其他会话再进入第三章`);
+      showToast(`请先前往「${blocker.name}」${blocker.shortTag || "处理"}（${blocker.reason}），处理后再进入第三章`);
       return;
     }
     const pendingCh2Acts = (gameState.pendingActions || []).filter((id) => {
@@ -3381,7 +3401,7 @@ async function init() {
         });
       });
     }
-    if (gameState.chapterRun?.ending && storyData.routes && !document.getElementById("vn-ending-modal")) showChapterEnding();
+    if (gameState.chapterRun?.ending && !gameState.chapterRun.endingModalDismissed && storyData.routes && !document.getElementById("vn-ending-modal")) showChapterEnding();
   } catch (err) {
     chatListEl.innerHTML = `
       <div class="moments-empty">
@@ -3941,6 +3961,7 @@ function activateContact(id) {
 
 function deliverMessages(owner,messages=[],nodeId="") {
   let nodeAutoStickers = 0;
+  let ch35BatchIdx = 0;
   for (const m of messages) {
     const dest = chapterRecipient(owner,m);
     if (!dest) continue;
@@ -3965,6 +3986,10 @@ function deliverMessages(owner,messages=[],nodeId="") {
     if (type==="transfer") Object.assign(item,{amount:m.amount,note:text,accepted:true});
     if (type==="voice") item.audio = item.src || "";
     const label = {image:"[图片]",voice:"[语音]",transfer:"[转账]",sticker:"[动画表情]"}[type];
+    if (type !== "notice") {
+      item._fadeDelayMs = Math.min(ch35BatchIdx * 220, 660);
+      ch35BatchIdx += 1;
+    }
     pushHistory(dest,item,label || text);
     if (m.blockedAfter) pushHistory(dest,{type:"notice",text:"对方已拒收消息"});
     const autoSticker = VN_CH35.maybeAttachRandomSticker(dest, item.sender, nodeId, m, storyData, gameState, chapterMedia, nodeAutoStickers);
@@ -4052,7 +4077,7 @@ function updateChapter(change) {
     inChapterUpdate = false;
   }
   saveGame();
-  if (gameState.chapterRun.ending) return showChapterEnding();
+  if (gameState.chapterRun.ending) { if (!gameState.chapterRun.endingModalDismissed) showChapterEnding(); return; }
   const waiting = Object.keys(gameState.chars).filter(id=>gameState.chars[id].pendingOptions.length);
   const current = chapterIndex.get(gameState.chapterRun.id);
   const notice = !current.charId && current.node.messages?.find(m=>m.type==="notice");
@@ -4073,7 +4098,7 @@ function jumpToNode(id) {
 function finishChapterStep(owner,entry) {
   chapterEffects(entry, owner);
   deliverMessages(owner,entry.replyMessages);
-  if (entry.triggerEnding) gameState.chapterRun.ending = entry.triggerEnding;
+  if (entry.triggerEnding) { gameState.chapterRun.ending = entry.triggerEnding; gameState.chapterRun.endingModalDismissed = false; }
   else if (entry.addAction) addPendingAction(entry.addAction);
   else stageChapter(entry.next);
 }
@@ -4114,8 +4139,10 @@ function completeChapterAction(key,act) {
   });
 }
 window.onEndingModalDismissed = () => {
+  if (gameState.chapterRun) gameState.chapterRun.endingModalDismissed = true;
   syncWorldState(false);
   renderGlobalMoments();
+  saveGame();
 };
 function showChapterEnding() {
   VN_CH35.showEndingCard(storyData,gameState.chapterRun.ending,gameState,resetGame);

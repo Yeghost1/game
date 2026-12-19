@@ -743,3 +743,22 @@ body.dark-mode .sticker-placeholder { background-color: rgba(255, 255, 255, 0.05
 .image-preview-overlay .recorder-shot-time {
   font-size: 34px;
 }
+
+/* ====== v24 阻塞会话高亮 & 消息轻柔入场 ====== */
+@keyframes blockerPulse {
+  0% { background-color: rgba(255, 193, 7, 0.28); }
+  50% { background-color: rgba(255, 193, 7, 0.08); }
+  100% { background-color: transparent; }
+}
+.chat-item.blocker-highlight {
+  animation: blockerPulse 1.6s ease-out 2;
+  outline: 2px solid #f59e0b;
+  outline-offset: -2px;
+}
+@keyframes ch35MsgIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.message.ch35-fade-in {
+  animation: ch35MsgIn 0.28s ease-out both;
+}

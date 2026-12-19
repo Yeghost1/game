@@ -137,25 +137,9 @@ window.VN_CH35 = (() => {
     return null;
   }
 
-  function maybeAttachRandomSticker(destId, senderId, nodeId, msg, storyData, gameState, chapterMediaSet, nodeCount) {
-    if (!msg || msg.stickerPool || msg.blockedAfter) return null;
-    if (msg.sender === "me" || msg.sender === "system") return null;
-    if (msg.type && msg.type !== "text") return null;
-    if (nodeCount >= 1) return null;
-    if (FORBIDDEN_STICKER_CHATS.has(destId)) return null;
-    if (nodeId && /^(c5_end|c4_mon_audit|c4_hearing|c4_route_resolver)/.test(nodeId)) return null;
-    if (autoStickerCooldown[destId]) {
-      autoStickerCooldown[destId] = false;
-      return null;
-    }
-    const prob = AUTO_STICKER_PROB[destId] ?? AUTO_STICKER_PROB[senderId] ?? 0;
-    if (!prob || Math.random() >= prob) return null;
-    const poolName = resolveAutoStickerPool(destId, senderId, gameState);
-    if (!poolName) return null;
-    const picked = pickRandomSticker(storyData, poolName);
-    if (!picked || (chapterMediaSet && !chapterMediaSet.has(picked.src))) return null;
-    autoStickerCooldown[destId] = true;
-    return picked;
+  function maybeAttachRandomSticker(_destId, _senderId, _nodeId, _msg, _storyData, _gameState, _chapterMediaSet, _nodeCount) {
+    // v24: blind sender-only random stickers disabled; curated mood-appropriate stickers live in story JSONs.
+    return null;
   }
 
   /* ==================== 3. 双模监控播放器 (MP4 / 抽帧WebP + 音轨) ==================== */

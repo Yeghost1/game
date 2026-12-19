@@ -336,3 +336,30 @@
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.45);
   }
 }
+
+/* v24 ending modal mobile button fit */
+.vn-btn-secondary {
+  background: #262a34;
+  color: #e2e8f0;
+  border: 1px solid #383e4e;
+}
+#vn-ending-modal .vn-name-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+#vn-ending-modal .vn-name-actions .vn-btn {
+  white-space: nowrap;
+  font-size: 12.5px;
+  padding: 9px 8px;
+  min-width: 0;
+}
+@media (max-width: 400px) {
+  #vn-ending-modal .ending-card { padding: 16px 14px; }
+  #vn-ending-modal .vn-name-actions { gap: 6px; }
+  #vn-ending-modal .vn-name-actions .vn-btn {
+    font-size: 12px;
+    padding: 9px 6px;
+    letter-spacing: -0.2px;
+  }
+}

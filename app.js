@@ -359,9 +359,9 @@ function addPendingAction(actionId) {
   if (!inChapterUpdate) showToast(`新增待办：${formatTextWithTime(act.title)}`);
 }
 
-function getBlockingChatForActionBar() {
+function getBlockingChatForActionBar(excludeCharId = null) {
   for (const [id, st] of Object.entries(gameState.chars || {})) {
-    if (!st || !st.unlocked) continue;
+    if (!st || !st.unlocked || id === excludeCharId) continue;
     const cfg = storyData.characters?.[id];
     const name = formatTextWithTime(cfg?.name || id);
     if (st.playing) return { id, name, reason: "正在输入消息" };
@@ -460,19 +460,151 @@ function clearStageTimers() {
   if (stageTimers.notif) { clearTimeout(stageTimers.notif); stageTimers.notif = null; }
 }
 
-function stopStageVoice(fadeMs = 0) {
-  if (!stageTimers.voice) return;
-  const a = stageTimers.voice;
-  stageTimers.voice = null;
-  if (fadeMs > 0 && !a.paused && a.volume > 0.05) {
-    const step = a.volume / Math.max(1, Math.round(fadeMs / 40));
-    const ft = setInterval(() => {
-      if (a.volume > step) a.volume = Math.max(0, a.volume - step);
-      else { clearInterval(ft); a.pause(); a.volume = 1; }
-    }, 40);
-  } else {
-    a.pause();
+const chapterMedia = new Set(["media/avatar_aunt.png", "media/avatar_ayi.png", "media/avatar_baibing.png", "media/avatar_group_audit.png", "media/avatar_group_bb_dual.png", "media/avatar_group_family.png", "media/avatar_group_media.png", "media/avatar_group_therapy.png", "media/avatar_group_work.png", "media/avatar_hexuan.png", "media/avatar_linqing.png", "media/avatar_mom.png", "media/avatar_player.png", "media/avatar_xiaotao.png", "media/avatar_xiaowang.png", "media/ayi_audit_draft.jpg", "media/ayi_bar_vent.jpg", "media/ayi_counter_evidence_ss.jpg", "media/ayi_end08_exposed_ss.jpg", "media/ayi_end_door.jpg", "media/ayi_end_trash.jpg", "media/ayi_recall_rebate_ss.jpg", "media/ayi_record_28s_phone.jpg", "media/ayi_report_pack.jpg", "media/ayi_sat_ootd.jpg", "media/ayi_sat_outing.jpg", "media/ayi_self_audit_backup.jpg", "media/ayi_warn_moments_ss.jpg", "media/bb_4c_clinic_entrance.jpg", "media/bb_clinic_afterhours.jpg", "media/bb_clinic_card.jpg", "media/bb_end01a_tribute_tray.jpg", "media/bb_end01b_warm_care.jpg", "media/bb_end_dualchair.jpg", "media/bb_end_tray.jpg", "media/bb_nda_scan.jpg", "media/bb_tea_incense.jpg", "media/bb_tribute_envelope.jpg", "media/bb_tribute_receipt_3b.jpg", "media/boss_dinner_invite.jpg", "media/boss_dm_pure_ss.jpg", "media/boss_end_dinner.jpg", "media/boss_expense_proof.jpg", "media/boss_leak_pyq.jpg", "media/cam_ayi_backup_night_f1.webp", "media/cam_ayi_bar.mp4", "media/cam_ayi_bar2_f1.webp", "media/cam_ayi_bar_corridor_f1.webp", "media/cam_ayi_fri_burst_f1.webp", "media/cam_ayi_office_night_f1.webp", "media/cam_ayi_pantry_f1.webp", "media/cam_ayi_sat_outing_f1.webp", "media/cam_bb_3b_night_f1.webp", "media/cam_bb_4a_regress.mp4", "media/cam_bb_4a_regress_f1.webp", "media/cam_bb_4a_tribute.mp4", "media/cam_bb_4a_tribute_f1.webp", "media/cam_bb_4b_arrive_f1.webp", "media/cam_bb_4c_escape_f1.webp", "media/cam_bb_ch2_nda_f1.webp", "media/cam_bb_couple1_f1.webp", "media/cam_bb_deep1_f1.webp", "media/cam_bb_deep2_f1.webp", "media/cam_bb_s1.mp4", "media/cam_bb_s2.mp4", "media/cam_bb_s3.mp4", "media/cam_bb_s4.mp4", "media/cam_bb_solo_lock_f1.webp", "media/cam_end_ayi_06a.mp4", "media/cam_end_ayi_06a_f1.webp", "media/cam_end_ayi_06b.mp4", "media/cam_end_ayi_06b_f1.webp", "media/cam_end_ayi_07_f1.webp", "media/cam_end_ayi_08_f1.webp", "media/cam_end_ayi_office_f1.webp", "media/cam_end_bb_couple_f1.webp", "media/cam_end_bb_couple_pure_f1.webp", "media/cam_end_bb_couple_yield_f1.webp", "media/cam_end_bb_regress.mp4", "media/cam_end_bb_regress_f1.webp", "media/cam_end_bb_solo_f1.webp", "media/cam_end_bb_tribute_f1.webp", "media/cam_end_pure_love_f1.webp", "media/cam_end_xt_queen.mp4", "media/cam_end_yield_f1.webp", "media/cam_hx_cafe_f1.webp", "media/cam_hx_car_f1.webp", "media/cam_lunch_reunion.mp4", "media/cam_resort_corridor_f1.webp", "media/cam_resort_corridor_pure_f1.webp", "media/cam_xt_3a_bedroom_f1.webp", "media/cam_xt_4a_loyalty.mp4", "media/cam_xt_dragon.mp4", "media/cam_xt_foot.mp4", "media/cam_xt_living1.mp4", "media/cam_xt_living2.mp4", "media/cam_xt_movein_f1.webp", "media/cam_xt_oil.mp4", "media/cam_xt_thai.mp4", "media/cg_hexuan_pure.jpg", "media/cg_work_thu.jpg", "media/cg_work_tue.jpg", "media/cg_work_wed.jpg", "media/cover_ayi.jpg", "media/cover_baibing.jpg", "media/cover_global.jpg", "media/cover_hexuan.jpg", "media/cover_linqing.jpg", "media/cover_xiaotao.jpg", "media/gf_end_block.jpg", "media/gf_end_pen.jpg", "media/gf_sat_migraine.jpg", "media/gf_sick_leave_ss.jpg", "media/hx_interview_mirror.jpg", "media/moments_ay_ally_bar.jpg", "media/moments_ay_ch1.jpg", "media/moments_ay_ch2.jpg", "media/moments_ay_loyal.jpg", "media/moments_ay_m1.jpg", "media/moments_ay_sat_outing.jpg", "media/moments_ay_warning.jpg", "media/moments_bb_ch1.jpg", "media/moments_bb_ch3a.jpg", "media/moments_bb_ch4_closed.jpg", "media/moments_bb_control_group.jpg", "media/moments_bb_m1.jpg", "media/moments_bb_migratory.jpg", "media/moments_hx_ch2.jpg", "media/moments_hx_end05.jpg", "media/moments_hx_end07.jpg", "media/moments_hx_m1.jpg", "media/moments_hx_meet.jpg", "media/moments_lq_ch2.jpg", "media/moments_lq_m1.jpg", "media/moments_xt_ch1.jpg", "media/moments_xt_ch2.jpg", "media/moments_xt_m1.jpg", "media/stickers/ayi_eye_roll.png", "media/stickers/ayi_side_eye.png", "media/stickers/ayi_smirk.png", "media/stickers/ayi_toast.png", "media/stickers/bb_hush.png", "media/stickers/bb_nod.png", "media/stickers/bb_push_glasses.png", "media/stickers/bb_tea.png", "media/stickers/boss_01.png", "media/stickers/boss_02.png", "media/stickers/boss_03.png", "media/stickers/boss_04.png", "media/stickers/cold_01.png", "media/stickers/cold_02.png", "media/stickers/cold_03.png", "media/stickers/cute_01.png", "media/stickers/cute_02.png", "media/stickers/cute_03.png", "media/stickers/cute_04.png", "media/stickers/cute_05.png", "media/stickers/dom_01.png", "media/stickers/dom_02.png", "media/stickers/dom_03.png", "media/stickers/dom_04.png", "media/stickers/dom_05.png", "media/stickers/funny_01.png", "media/stickers/funny_02.png", "media/stickers/funny_03.png", "media/stickers/funny_04.png", "media/stickers/funny_05.png", "media/stickers/grp_family_hug.png", "media/stickers/grp_family_rose.png", "media/stickers/grp_react_shock.png", "media/stickers/grp_work_ok.png", "media/stickers/grp_work_panic.png", "media/stickers/hx_cheer.png", "media/stickers/hx_happy.png", "media/stickers/hx_pout.png", "media/stickers/hx_sus.png", "media/stickers/hx_wronged.png", "media/stickers/lq_angry.png", "media/stickers/lq_smirk.png", "media/stickers/lq_tea.png", "media/stickers/lq_thumb.png", "media/stickers/mom_01.png", "media/stickers/mom_02.png", "media/stickers/mom_03.png", "media/stickers/work_01.png", "media/stickers/work_02.png", "media/stickers/work_03.png", "media/stickers/work_04.png", "media/stickers/xt_laugh.png", "media/stickers/xt_pout.png", "media/stickers/xt_smug.png", "media/stickers/xt_taunt.png", "media/work_audit_notice_ss.jpg", "media/xt_boss_chat_ss.jpg", "media/xt_end_heels.jpg", "media/xt_luggage.jpg", "media/xt_moments_movein.jpg", "media/xt_resort_invite.jpg", "media/xt_spa_room.jpg", "media/ayi_boss_record.mp3", "media/bb_fri_invite.mp3", "media/bb_trigger_01.mp3", "media/gf_end_cheer.mp3", "media/voice_ayi_ch2_fwb.mp3", "media/voice_bb_ch1_followup.mp3", "media/voice_xt_3a_movein.mp3", "media/voice_xt_3a_queen_morning.mp3", "media/voice_xt_ch1_after.mp3", "media/voice_xt_ch1_invite.mp3", "media/xt_end_v1.mp3"]);
+
+function resolveMediaSrc(src) {
+  if (!src || typeof src !== "string") return undefined;
+  return chapterMedia.has(src) ? src : undefined;
+}
+
+const AudioManager = (() => {
+  let stageFadeTimer = null;
+  let stageFadingAudio = null;
+  let sfxAudio = null;
+
+  function stopVoice() {
+    if (activeVoice.audio) {
+      activeVoice.audio.pause();
+      try { activeVoice.audio.currentTime = 0; } catch {}
+    }
+    if (activeVoice.timer) clearTimeout(activeVoice.timer);
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (activeVoice.bubbleEl) activeVoice.bubbleEl.classList.remove("playing");
+    activeVoice = { audio: null, timer: null, bubbleEl: null };
   }
+
+  function stopSfx() {
+    if (!sfxAudio) return;
+    const a = sfxAudio;
+    sfxAudio = null;
+    a.pause();
+    try { a.currentTime = 0; } catch {}
+  }
+
+  function stopStage(fadeMs = 0) {
+    if (stageFadeTimer) {
+      clearInterval(stageFadeTimer);
+      stageFadeTimer = null;
+      if (stageFadingAudio) {
+        stageFadingAudio.pause();
+        try { stageFadingAudio.currentTime = 0; stageFadingAudio.volume = 1; } catch {}
+        stageFadingAudio = null;
+      }
+    }
+    if (!stageTimers.voice) return;
+    const a = stageTimers.voice;
+    stageTimers.voice = null;
+    if (fadeMs > 0 && !a.paused) {
+      const totalSteps = Math.max(1, Math.round(fadeMs / 40));
+      let left = totalSteps;
+      const startVol = Number.isFinite(a.volume) ? a.volume : 1;
+      stageFadingAudio = a;
+      stageFadeTimer = setInterval(() => {
+        left -= 1;
+        if (left > 0) {
+          try { a.volume = Math.max(0, startVol * (left / totalSteps)); } catch {}
+        } else {
+          clearInterval(stageFadeTimer);
+          stageFadeTimer = null;
+          stageFadingAudio = null;
+          a.pause();
+          try { a.currentTime = 0; a.volume = 1; } catch {}
+        }
+      }, 40);
+    } else {
+      a.pause();
+      try { a.currentTime = 0; } catch {}
+    }
+  }
+
+  function stopNonCam(fadeMs = 0) {
+    stopVoice();
+    stopSfx();
+    stopStage(fadeMs);
+  }
+
+  function stopAll(fadeMs = 0) {
+    stopNonCam(fadeMs);
+    if (typeof VN_CH35 !== "undefined" && typeof VN_CH35.stopCamMedia === "function") {
+      VN_CH35.stopCamMedia(fadeMs);
+    }
+  }
+
+  function playStage(src) {
+    const resolved = resolveMediaSrc(src);
+    if (!resolved) return;
+    stopVoice();
+    stopSfx();
+    stopStage(0);
+    if (typeof VN_CH35 !== "undefined" && typeof VN_CH35.stopCamMedia === "function") {
+      VN_CH35.stopCamMedia(0);
+    }
+    const a = new Audio(resolved);
+    stageTimers.voice = a;
+    a.addEventListener("ended", () => {
+      if (stageTimers.voice === a) stageTimers.voice = null;
+    });
+    a.play().catch(() => {});
+  }
+
+  function playSfx(src) {
+    const resolved = resolveMediaSrc(src);
+    if (!resolved) return;
+    stopVoice();
+    stopSfx();
+    const a = new Audio(resolved);
+    sfxAudio = a;
+    a.addEventListener("ended", () => {
+      if (sfxAudio === a) sfxAudio = null;
+    });
+    a.play().catch(() => {});
+  }
+
+  function playVoice({ src, bubbleEl, duration = 5, transcript = "" }) {
+    if (activeVoice.bubbleEl === bubbleEl) { stopVoice(); return; }
+    stopAll(0);
+    bubbleEl.classList.add("playing");
+
+    const fallbackSpeak = () => {
+      if (transcript && "speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(formatTextWithTime(transcript));
+        utter.lang = "zh-CN";
+        utter.onend = stopVoice;
+        utter.onerror = stopVoice;
+        activeVoice = { audio: null, timer: setTimeout(stopVoice, Math.max(duration * 1000 + 2000, 5000)), bubbleEl };
+        window.speechSynthesis.speak(utter);
+      } else {
+        activeVoice = { audio: null, timer: setTimeout(stopVoice, duration * 1000), bubbleEl };
+      }
+    };
+
+    const resolved = resolveMediaSrc(src);
+    if (resolved) {
+      const audio = new Audio(resolved);
+      activeVoice = { audio, timer: null, bubbleEl };
+      audio.addEventListener("ended", stopVoice);
+      audio.play().catch(fallbackSpeak);
+    } else {
+      fallbackSpeak();
+    }
+  }
+
+  return { playVoice, stopVoice, playStage, stopStage, playSfx, stopSfx, stopNonCam, stopAll };
+})();
+window.AudioManager = AudioManager;
+
+function stopStageVoice(fadeMs = 0) {
+  AudioManager.stopStage(fadeMs);
 }
 
 function normalizeCutsceneSteps(act) {
@@ -512,6 +644,7 @@ function normalizeCutsceneSteps(act) {
         stageMode: stepMode,
         phoneVariant,
         media: idx === 0 ? (raw.media || inheritedMedia) : inheritedMedia,
+        voice: idx === 0 ? raw.voice : undefined,
         text: piece,
         choices: isLast ? raw.choices : undefined,
         overrideChoices: isLast ? raw.overrideChoices : undefined,
@@ -581,11 +714,12 @@ function mountStepMedia(step, act) {
     }
   };
 
-  if (m.type === "mp4" && m.src && chapterMedia.has(m.src)) {
-    VN_CH35.mountDualCam(cutsceneMedia, { video: m.src, desc: act.title }, gameState, () => getRealTimeInfo().timeStr);
+  const mp4Src = m.type === "mp4" ? resolveMediaSrc(m.src) : undefined;
+  if (mp4Src) {
+    VN_CH35.mountDualCam(cutsceneMedia, { video: mp4Src, desc: act.title }, gameState, () => getRealTimeInfo().timeStr);
     if (stageAssetTag) stageAssetTag.classList.add("hidden");
   } else if (m.type === "webp_frames" && Array.isArray(m.frames)) {
-    const valid = m.frames.filter((src) => chapterMedia.has(src));
+    const valid = m.frames.map((src) => resolveMediaSrc(src)).filter(Boolean);
     if (valid.length) {
       VN_CH35.mountDualCam(cutsceneMedia, { frames: valid, motion: m.motion || "slow_zoom", desc: act.title }, gameState, () => getRealTimeInfo().timeStr);
       if (stageAssetTag) stageAssetTag.classList.add("hidden");
@@ -610,13 +744,41 @@ function startCutscene(actionId) {
     : null;
   const variant = condVar || countVar;
   const act = variant ? { ...baseAct, ...variant } : baseAct;
+  if (variant && variant.lines && !variant.steps) {
+    if (Array.isArray(baseAct.steps) && baseAct.steps.length && baseAct.stageMode === "phone_ui") {
+      const preludeSteps = baseAct.steps.map((s) => {
+        const copy = { ...s };
+        delete copy.end;
+        return copy;
+      });
+      const lineSteps = variant.lines.map((ln, i) => ({
+        id: `v_l${i + 1}`,
+        stageMode: "pov",
+        speaker: ln.speaker === "旁白" ? "" : (ln.speaker || ""),
+        text: ln.text || "",
+        condition: ln.condition,
+        effect: ln.effect,
+        notif: ln.notif,
+        media: ln.media,
+        voice: ln.voice
+      }));
+      act.steps = [...preludeSteps, ...lineSteps];
+    } else {
+      delete act.steps;
+    }
+  }
 
   const steps = normalizeCutsceneSteps(act);
   if (act.chapterNode && !act.camEvent && !steps.length) return completeChapterAction(actionId, act);
 
-  stopCurrentVoice();
+  if (stageTimers.closeModal) {
+    clearTimeout(stageTimers.closeModal);
+    stageTimers.closeModal = null;
+  }
+  cutsceneModal.classList.remove("closing");
+
   clearStageTimers();
-  stopStageVoice();
+  AudioManager.stopAll(0);
 
   activeCutscene = {
     actionId,
@@ -633,8 +795,12 @@ function startCutscene(actionId) {
 
   if (act.camEvent) {
     const cam = { ...act.camEvent };
-    for (const key of ["video", "audio"]) if (!chapterMedia.has(cam[key])) delete cam[key];
-    cam.frames = cam.frames?.filter((src) => chapterMedia.has(src));
+    for (const key of ["video", "audio"]) {
+      const resolved = resolveMediaSrc(cam[key]);
+      if (resolved) cam[key] = resolved;
+      else delete cam[key];
+    }
+    cam.frames = cam.frames?.map((src) => resolveMediaSrc(src)).filter(Boolean);
     VN_CH35.mountDualCam(cutsceneMedia, cam, gameState, () => getRealTimeInfo().timeStr);
   } else if (act.mediaSrc && act.mediaType === "video") {
     const vid = document.createElement("video");
@@ -742,10 +908,8 @@ function renderCutsceneLine() {
     }
   }
 
-  if (step.voice && chapterMedia.has(step.voice)) {
-    stopStageVoice();
-    stageTimers.voice = new Audio(step.voice);
-    stageTimers.voice.play().catch(() => {});
+  if (step.voice) {
+    AudioManager.playStage(step.voice);
   }
 
   const spk = formatTextWithTime(step.speaker || "");
@@ -753,7 +917,17 @@ function renderCutsceneLine() {
   cutsceneSpeaker.style.display = spk ? "block" : "none";
   cutsceneText.textContent = formatTextWithTime(step.text || "");
   cutsceneText.classList.toggle("narration", !spk);
+  cutsceneText.classList.remove("text-fade-in");
+  void cutsceneText.offsetWidth;
+  cutsceneText.classList.add("text-fade-in");
   if (stageProgressEl) stageProgressEl.textContent = `${index + 1} / ${steps.length}`;
+
+  const skipBtn = document.getElementById("cutsceneSkipBtn");
+  if (skipBtn) {
+    const hasUpcomingChoices = steps.slice(index).some((s) => Array.isArray(s.choices) && s.choices.length > 0);
+    skipBtn.classList.toggle("hidden", hasUpcomingChoices);
+    skipBtn.disabled = hasUpcomingChoices;
+  }
 
   stageChoicesEl.innerHTML = "";
   if (Array.isArray(step.choices) && step.choices.length > 0) {
@@ -842,14 +1016,22 @@ function finishCutscene() {
   activeCutscene = null;
 
   clearStageTimers();
-  VN_CH35.stopCamMedia(250);
-  stopStageVoice(250);
+  AudioManager.stopAll(250);
   if (stageIntroCard) stageIntroCard.classList.remove("show");
   if (stageNotifBanner) stageNotifBanner.classList.remove("show");
   if (stagePhoneUi) { stagePhoneUi.classList.add("hidden"); stagePhoneUi.innerHTML = ""; }
   if (stageChoicesEl) stageChoicesEl.innerHTML = "";
-  cutsceneModal.classList.remove("show");
-  cutsceneMedia.innerHTML = "";
+  if (cutsceneModal.classList.contains("show")) {
+    cutsceneModal.classList.remove("show");
+    cutsceneModal.classList.add("closing");
+    stageTimers.closeModal = setTimeout(() => {
+      stageTimers.closeModal = null;
+      cutsceneModal.classList.remove("closing");
+      if (!activeCutscene) cutsceneMedia.innerHTML = "";
+    }, 220);
+  } else {
+    cutsceneMedia.innerHTML = "";
+  }
 
   for (const ch of bufferedEffects || []) applyBufferedStageChoice(ch, act);
 
@@ -911,6 +1093,15 @@ cutsceneStage.addEventListener("click", (e) => {
 
 document.getElementById("cutsceneSkipBtn").addEventListener("click", (e) => {
   e.stopPropagation();
+  if (!activeCutscene) return;
+  const nextChoiceIdx = activeCutscene.steps.findIndex(
+    (s, i) => i >= activeCutscene.index && Array.isArray(s.choices) && s.choices.length > 0
+  );
+  if (nextChoiceIdx >= 0) {
+    activeCutscene.index = nextChoiceIdx;
+    renderCutsceneLine();
+    return;
+  }
   finishCutscene();
 });
 
@@ -1213,11 +1404,7 @@ function scrollToBottom(smooth = true) {
 }
 
 function stopCurrentVoice() {
-  if (activeVoice.audio) { activeVoice.audio.pause(); activeVoice.audio.currentTime = 0; }
-  if (activeVoice.timer) clearTimeout(activeVoice.timer);
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  if (activeVoice.bubbleEl) activeVoice.bubbleEl.classList.remove("playing");
-  activeVoice = { audio: null, timer: null, bubbleEl: null };
+  AudioManager.stopVoice();
 }
 
 function openImagePreview(src) {
@@ -1510,36 +1697,12 @@ function createMessageNode(item, charId, animate = false) {
 
     bubbleEl.addEventListener("click", () => {
       if (!item.read) { item.read = true; dotEl.classList.add("read"); saveGame(); }
-      if (activeVoice.bubbleEl === bubbleEl) { stopCurrentVoice(); return; }
-      stopCurrentVoice();
-      bubbleEl.classList.add("playing");
-
-      if (item.audio) {
-        const audio = new Audio(item.audio);
-        activeVoice = { audio, timer: null, bubbleEl };
-        audio.addEventListener("ended", stopCurrentVoice);
-        audio.play().catch(() => {
-          if (item.transcript && "speechSynthesis" in window) {
-            const utter = new SpeechSynthesisUtterance(formatTextWithTime(item.transcript));
-            utter.lang = "zh-CN";
-            utter.onend = stopCurrentVoice;
-            utter.onerror = stopCurrentVoice;
-            activeVoice = { audio: null, timer: setTimeout(stopCurrentVoice, Math.max(duration * 1000 + 2000, 5000)), bubbleEl };
-            window.speechSynthesis.speak(utter);
-          } else {
-            activeVoice.timer = setTimeout(stopCurrentVoice, duration * 1000);
-          }
-        });
-      } else if (item.transcript && "speechSynthesis" in window) {
-        const utter = new SpeechSynthesisUtterance(formatTextWithTime(item.transcript));
-        utter.lang = "zh-CN";
-        utter.onend = stopCurrentVoice;
-        utter.onerror = stopCurrentVoice;
-        activeVoice = { audio: null, timer: setTimeout(stopCurrentVoice, Math.max(duration * 1000 + 2000, 5000)), bubbleEl };
-        window.speechSynthesis.speak(utter);
-      } else {
-        activeVoice = { audio: null, timer: setTimeout(stopCurrentVoice, duration * 1000), bubbleEl };
-      }
+      AudioManager.playVoice({
+        src: item.audio || item.src || "",
+        bubbleEl,
+        duration,
+        transcript: item.transcript || ""
+      });
     });
 
     if (transcribeBtn && transcriptEl) {
@@ -1722,6 +1885,7 @@ function renderOptions(charId) {
 }
 
 function openChat(charId) {
+  if (activeCharId && activeCharId !== charId) AudioManager.stopNonCam(0);
   activeCharId = charId;
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
@@ -1755,7 +1919,7 @@ function openChat(charId) {
 }
 
 function closeChat() {
-  stopCurrentVoice();
+  AudioManager.stopNonCam(0);
   activeCharId = null;
   viewChat.classList.remove("active");
   renderActionBar();
@@ -1835,6 +1999,25 @@ function setTypingTitle(charId, text) {
 
 async function handleOptionClick(charId, opt) {
   if (gameState.chapterRun) return selectChapterOption(charId,opt);
+  if (opt.next && chapterIndex.has(opt.next)) {
+    const blocker = getBlockingChatForActionBar(charId);
+    if (blocker) {
+      showToast(`「${blocker.name}」${blocker.reason}，请先处理其他会话再进入第三章`);
+      return;
+    }
+    const pendingCh2Acts = (gameState.pendingActions || []).filter((id) => {
+      const act = storyData.actions?.[id];
+      if (!act || act.chapterNode || act.repeatable) return false;
+      if (gameState.doneActions.includes(id)) return false;
+      return checkCondition(act.condition);
+    });
+    if (pendingCh2Acts.length > 0) {
+      const firstAct = storyData.actions?.[pendingCh2Acts[0]];
+      const actTitle = formatTextWithTime(firstAct?.title || "未完成待办");
+      showToast(`还有未完成的第二章待办「${actTitle}」，请先处理后再进入第三章`);
+      return;
+    }
+  }
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
   st.pendingOptions = [];
@@ -2018,21 +2201,21 @@ async function playNode(charId, nodeId) {
         side: "left",
         sender: msg.sender,
         duration: msg.duration || 5,
-        audio: msg.audio || "",
+        audio: resolveMediaSrc(msg.audio || msg.src) || "",
         transcript: msg.transcript || ""
       }, "[语音]");
       await sleep(400);
     } else if (msg.type === "image") {
       await sleep(550);
-      pushHistory(charId, { type: "image", side: "left", sender: msg.sender, src: msg.src, placeholder: msg.placeholder }, "[图片]");
+      pushHistory(charId, { type: "image", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder }, "[图片]");
       await sleep(450);
     } else if (msg.type === "video") {
       await sleep(550);
-      pushHistory(charId, { type: "video", side: "left", sender: msg.sender, src: msg.src, placeholder: msg.placeholder }, "[视频]");
+      pushHistory(charId, { type: "video", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder }, "[视频]");
       await sleep(450);
     } else if (msg.type === "sticker") {
       await sleep(400);
-      pushHistory(charId, { type: "sticker", side: "left", sender: msg.sender, src: msg.src, placeholder: msg.placeholder }, "[动画表情]");
+      pushHistory(charId, { type: "sticker", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder }, "[动画表情]");
       await sleep(400);
     } else {
       await sleep(350 + Math.random() * 350);
@@ -2411,7 +2594,6 @@ async function init() {
 init();
 
 // Chapters 3–5 share the wallet and flags, but keep their own conversation cursor.
-const chapterMedia = new Set(["media/avatar_aunt.png", "media/avatar_ayi.png", "media/avatar_baibing.png", "media/avatar_group_audit.png", "media/avatar_group_bb_dual.png", "media/avatar_group_family.png", "media/avatar_group_media.png", "media/avatar_group_therapy.png", "media/avatar_group_work.png", "media/avatar_hexuan.png", "media/avatar_linqing.png", "media/avatar_mom.png", "media/avatar_player.png", "media/avatar_xiaotao.png", "media/avatar_xiaowang.png", "media/ayi_audit_draft.jpg", "media/ayi_bar_vent.jpg", "media/ayi_counter_evidence_ss.jpg", "media/ayi_end08_exposed_ss.jpg", "media/ayi_end_door.jpg", "media/ayi_end_trash.jpg", "media/ayi_recall_rebate_ss.jpg", "media/ayi_record_28s_phone.jpg", "media/ayi_report_pack.jpg", "media/ayi_sat_ootd.jpg", "media/ayi_sat_outing.jpg", "media/ayi_self_audit_backup.jpg", "media/ayi_warn_moments_ss.jpg", "media/bb_4c_clinic_entrance.jpg", "media/bb_clinic_afterhours.jpg", "media/bb_clinic_card.jpg", "media/bb_end01a_tribute_tray.jpg", "media/bb_end01b_warm_care.jpg", "media/bb_end_dualchair.jpg", "media/bb_end_tray.jpg", "media/bb_nda_scan.jpg", "media/bb_tea_incense.jpg", "media/bb_tribute_envelope.jpg", "media/bb_tribute_receipt_3b.jpg", "media/boss_dinner_invite.jpg", "media/boss_dm_pure_ss.jpg", "media/boss_end_dinner.jpg", "media/boss_expense_proof.jpg", "media/boss_leak_pyq.jpg", "media/cam_ayi_backup_night_f1.webp", "media/cam_ayi_bar.mp4", "media/cam_ayi_bar2_f1.webp", "media/cam_ayi_bar_corridor_f1.webp", "media/cam_ayi_fri_burst_f1.webp", "media/cam_ayi_office_night_f1.webp", "media/cam_ayi_pantry_f1.webp", "media/cam_ayi_sat_outing_f1.webp", "media/cam_bb_3b_night_f1.webp", "media/cam_bb_4a_regress.mp4", "media/cam_bb_4a_regress_f1.webp", "media/cam_bb_4a_tribute.mp4", "media/cam_bb_4a_tribute_f1.webp", "media/cam_bb_4b_arrive_f1.webp", "media/cam_bb_4c_escape_f1.webp", "media/cam_bb_ch2_nda_f1.webp", "media/cam_bb_couple1_f1.webp", "media/cam_bb_deep1_f1.webp", "media/cam_bb_deep2_f1.webp", "media/cam_bb_s1.mp4", "media/cam_bb_s2.mp4", "media/cam_bb_s3.mp4", "media/cam_bb_s4.mp4", "media/cam_bb_solo_lock_f1.webp", "media/cam_end_ayi_06a.mp4", "media/cam_end_ayi_06a_f1.webp", "media/cam_end_ayi_06b.mp4", "media/cam_end_ayi_06b_f1.webp", "media/cam_end_ayi_07_f1.webp", "media/cam_end_ayi_08_f1.webp", "media/cam_end_ayi_office_f1.webp", "media/cam_end_bb_couple_f1.webp", "media/cam_end_bb_couple_pure_f1.webp", "media/cam_end_bb_couple_yield_f1.webp", "media/cam_end_bb_regress.mp4", "media/cam_end_bb_regress_f1.webp", "media/cam_end_bb_solo_f1.webp", "media/cam_end_bb_tribute_f1.webp", "media/cam_end_pure_love_f1.webp", "media/cam_end_xt_queen.mp4", "media/cam_end_yield_f1.webp", "media/cam_hx_cafe_f1.webp", "media/cam_hx_car_f1.webp", "media/cam_lunch_reunion.mp4", "media/cam_resort_corridor_f1.webp", "media/cam_resort_corridor_pure_f1.webp", "media/cam_xt_3a_bedroom_f1.webp", "media/cam_xt_4a_loyalty.mp4", "media/cam_xt_dragon.mp4", "media/cam_xt_foot.mp4", "media/cam_xt_living1.mp4", "media/cam_xt_living2.mp4", "media/cam_xt_movein_f1.webp", "media/cam_xt_oil.mp4", "media/cam_xt_thai.mp4", "media/cg_hexuan_pure.jpg", "media/cg_work_thu.jpg", "media/cg_work_tue.jpg", "media/cg_work_wed.jpg", "media/cover_ayi.jpg", "media/cover_baibing.jpg", "media/cover_global.jpg", "media/cover_hexuan.jpg", "media/cover_linqing.jpg", "media/cover_xiaotao.jpg", "media/gf_end_block.jpg", "media/gf_end_pen.jpg", "media/gf_sat_migraine.jpg", "media/gf_sick_leave_ss.jpg", "media/hx_interview_mirror.jpg", "media/moments_ay_ally_bar.jpg", "media/moments_ay_ch1.jpg", "media/moments_ay_ch2.jpg", "media/moments_ay_loyal.jpg", "media/moments_ay_m1.jpg", "media/moments_ay_sat_outing.jpg", "media/moments_ay_warning.jpg", "media/moments_bb_ch1.jpg", "media/moments_bb_ch3a.jpg", "media/moments_bb_ch4_closed.jpg", "media/moments_bb_control_group.jpg", "media/moments_bb_m1.jpg", "media/moments_bb_migratory.jpg", "media/moments_hx_ch2.jpg", "media/moments_hx_end05.jpg", "media/moments_hx_end07.jpg", "media/moments_hx_m1.jpg", "media/moments_hx_meet.jpg", "media/moments_lq_ch2.jpg", "media/moments_lq_m1.jpg", "media/moments_xt_ch1.jpg", "media/moments_xt_ch2.jpg", "media/moments_xt_m1.jpg", "media/stickers/ayi_eye_roll.png", "media/stickers/ayi_side_eye.png", "media/stickers/ayi_smirk.png", "media/stickers/ayi_toast.png", "media/stickers/bb_hush.png", "media/stickers/bb_nod.png", "media/stickers/bb_push_glasses.png", "media/stickers/bb_tea.png", "media/stickers/boss_01.png", "media/stickers/boss_02.png", "media/stickers/boss_03.png", "media/stickers/boss_04.png", "media/stickers/cold_01.png", "media/stickers/cold_02.png", "media/stickers/cold_03.png", "media/stickers/cute_01.png", "media/stickers/cute_02.png", "media/stickers/cute_03.png", "media/stickers/cute_04.png", "media/stickers/cute_05.png", "media/stickers/dom_01.png", "media/stickers/dom_02.png", "media/stickers/dom_03.png", "media/stickers/dom_04.png", "media/stickers/dom_05.png", "media/stickers/funny_01.png", "media/stickers/funny_02.png", "media/stickers/funny_03.png", "media/stickers/funny_04.png", "media/stickers/funny_05.png", "media/stickers/grp_family_hug.png", "media/stickers/grp_family_rose.png", "media/stickers/grp_react_shock.png", "media/stickers/grp_work_ok.png", "media/stickers/grp_work_panic.png", "media/stickers/hx_cheer.png", "media/stickers/hx_happy.png", "media/stickers/hx_pout.png", "media/stickers/hx_sus.png", "media/stickers/hx_wronged.png", "media/stickers/lq_angry.png", "media/stickers/lq_smirk.png", "media/stickers/lq_tea.png", "media/stickers/lq_thumb.png", "media/stickers/mom_01.png", "media/stickers/mom_02.png", "media/stickers/mom_03.png", "media/stickers/work_01.png", "media/stickers/work_02.png", "media/stickers/work_03.png", "media/stickers/work_04.png", "media/stickers/xt_laugh.png", "media/stickers/xt_pout.png", "media/stickers/xt_smug.png", "media/stickers/xt_taunt.png", "media/work_audit_notice_ss.jpg", "media/xt_boss_chat_ss.jpg", "media/xt_end_heels.jpg", "media/xt_luggage.jpg", "media/xt_moments_movein.jpg", "media/xt_resort_invite.jpg", "media/xt_spa_room.jpg"]);
 const chapterContacts = {xt:"xiaotao",gf:"hexuan",boss:"linqing",ayi:"ayi",bb:"baibing"};
 function chapterEffects(entry, owner) {
   const f = gameState.flags, e = entry.effects || {};
@@ -2498,7 +2680,7 @@ function deliverMessages(owner,messages=[],nodeId="") {
       type, text, side, chapterTime:gameState.gameTime, chapterNotice:type==="notice",
       sender:chapterContacts[m.sender] || m.sender, mentionMe:m.mentionMe,
       placeholder:formatTextWithTime(sticker?.placeholder || m.placeholder || ""),
-      src:chapterMedia.has(src) ? src : undefined
+      src:resolveMediaSrc(src)
     };
     if (type==="voice") Object.assign(item,{duration:parseInt(m.duration,10)||5,transcript:text});
     if (type==="transfer") Object.assign(item,{amount:m.amount,note:text,accepted:true});
@@ -2621,7 +2803,7 @@ async function selectChapterOption(id,opt) {
     const text = formatTextWithTime(opt.hijackText || opt.text);
     if (opt.hijackText) {
       const buttons = [...optionsBar.children];
-      if (chapterMedia.has(opt.audio)) new Audio(opt.audio).play().catch(()=>{});
+      if (opt.audio) AudioManager.playSfx(opt.audio);
       await new Promise(done=>VN_CH35.hijackChoices(buttons,text,done));
     }
     updateChapter(()=>{

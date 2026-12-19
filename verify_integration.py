@@ -11,7 +11,7 @@ Checks:
 """
 import json, os, re, subprocess, sys
 
-BASE = "/workspace/vision-game/integrated"
+BASE = os.path.dirname(os.path.abspath(__file__))
 ERRORS = []
 
 def fail(msg):
@@ -103,7 +103,36 @@ for root, _, files in os.walk(f"{BASE}/media"):
         rel = os.path.relpath(os.path.join(root, fn), BASE).replace("\\", "/")
         disk_media.add(rel)
 print(f"[INFO] Total media files in integrated/media/: {len(disk_media)}")
-print(f"[INFO] Pending TTS .mp3 voice refs ({len(audio_refs)}): {sorted(audio_refs)}")
+
+# ====== 3b. 3-Way .mp3 Audit (Disk <-> JSON <-> chapterMedia whitelist) ======
+disk_mp3 = {p for p in disk_media if p.endswith(".mp3")}
+json_mp3 = set()
+for fname in ["story.json", "story_ch3_5.json"]:
+    with open(f"{BASE}/{fname}", encoding="utf-8") as f:
+        for m in re.findall(r"media/[A-Za-z0-9_./-]+\.mp3", f.read()):
+            json_mp3.add(m)
+
+with open(f"{BASE}/app.js", encoding="utf-8") as f:
+    _app_text = f.read()
+cm_match = re.search(r"const chapterMedia = new Set\((\[[\s\S]*?\])\);", _app_text)
+cm_mp3 = set()
+if cm_match:
+    cm_mp3 = {p for p in json.loads(cm_match.group(1)) if p.endswith(".mp3")}
+else:
+    fail("Could not parse chapterMedia Set in app.js")
+
+if disk_mp3 == json_mp3 == cm_mp3 and len(disk_mp3) > 0:
+    ok(f"3-way .mp3 audit passed: disk ({len(disk_mp3)}) == JSON ({len(json_mp3)}) == chapterMedia ({len(cm_mp3)})")
+else:
+    if disk_mp3 - json_mp3:
+        fail(f".mp3 on disk but unreferenced in JSON: {sorted(disk_mp3 - json_mp3)}")
+    if json_mp3 - disk_mp3:
+        fail(f".mp3 referenced in JSON but missing on disk: {sorted(json_mp3 - disk_mp3)}")
+    if disk_mp3 - cm_mp3:
+        fail(f".mp3 on disk but missing from chapterMedia: {sorted(disk_mp3 - cm_mp3)}")
+    if cm_mp3 - disk_mp3:
+        fail(f".mp3 in chapterMedia but missing on disk: {sorted(cm_mp3 - disk_mp3)}")
+print(f"[INFO] Verified .mp3 voice files ({len(disk_mp3)}): {sorted(disk_mp3)}")
 
 # ====== 4. Zero Broken Node & Action References ======
 ch12_nodes = {}
@@ -171,8 +200,8 @@ sim_js = r"""
 const fs = require("fs");
 global.window = {};
 global.localStorage = { getItem: () => "[]", setItem: () => {} };
-eval(fs.readFileSync("/workspace/vision-game/integrated/ch3_5_engine.js", "utf8"));
-const s35 = JSON.parse(fs.readFileSync("/workspace/vision-game/integrated/story_ch3_5.json", "utf8"));
+eval(fs.readFileSync(process.argv[1] + "/ch3_5_engine.js", "utf8"));
+const s35 = JSON.parse(fs.readFileSync(process.argv[1] + "/story_ch3_5.json", "utf8"));
 const resolve = global.window.VN_CH35.resolveChapter5Node;
 
 function resolveSubEnding(nodeId, flags) {
@@ -217,7 +246,7 @@ for (const c of cases) {
 }
 process.exit(failed ? 1 : 0);
 """
-sim = subprocess.run(["node", "-e", sim_js], capture_output=True, text=True)
+sim = subprocess.run(["node", "-e", sim_js, BASE], capture_output=True, text=True)
 if sim.returncode != 0:
     fail(f"Ending simulation failed:\n{sim.stdout}\n{sim.stderr}")
 else:
@@ -344,12 +373,26 @@ hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", 
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
 # Upgrade 5: Stage Presentation Layer (STAGE_PRESENTATION_SPEC + Section 7 checklist)
-chk("?v=16" in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=16 with Stage Layer DOM")
+chk("?v=17" in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=17 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
 esc_steps = s35["actions"]["act_c4_sat_bb_escape"].get("steps", [])
 chk(any(s.get("overrideChoices", {}).get("countdownSec") == 5 and s.get("overrideChoices", {}).get("resistClicksNeeded") == 3 for s in esc_steps), "Upgrade 5: act_c4_sat_bb_escape uses 5s countdown + 3-tap purple-light escape")
+
+# ====== 8. Gemini Review Fix Assertions ======
+style_css_src = open(f"{BASE}/style.css", encoding="utf-8").read()
+chk("a.volume > step" not in eng_src and "a.volume > step" not in app_src, "Review Fix P0: No iOS Safari infinite fade loop (a.volume > step removed)")
+chk("const AudioManager =" in app_src and "function resolveMediaSrc(" in app_src, "Review Fix P0/P2: Unified AudioManager & resolveMediaSrc present in app.js")
+chk("new Audio(opt.audio)" not in app_src, "Review Fix P0: Orphan new Audio(opt.audio) removed from selectChapterOption")
+chk("setFlags" not in s35["actions"]["act_c4_sat_bb_escape"] and "effects" not in s35["actions"]["act_c4_sat_bb_escape"], "Review Fix P1: act_c4_sat_bb_escape top-level setFlags/effects removed")
+chk("hasUpcomingChoices" in app_src, "Review Fix P1: cutsceneSkipBtn guarded against bypassing mandatory choices")
+chk(any(m.get("type") == "voice" and m.get("src") == "media/ayi_boss_record.mp3" for m in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "Review Fix Audio: ayi_boss_record.mp3 wired into act_c3b_tue_ayi_ally replyMessages")
+chk(any(m.get("type") == "voice" and m.get("src") == "media/gf_end_cheer.mp3" for m in s35["characters"]["hexuan"]["nodes"]["c5_end05_pure_love"].get("messages", [])), "Review Fix Audio: gf_end_cheer.mp3 wired into c5_end05_pure_love")
+chk("audio" not in s35["actions"]["act_c3a_sat_bb_todo"].get("camEvent", {}), "Review Fix Audio: bb_trigger_01.mp3 back-to-back duplication removed from act_c3a_sat_bb_todo")
+chk("z-index: 30;" in style_css_src and style_css_src.count("@keyframes pulse-snap") == 1, "Review Fix CSS P0: .cutscene-skip-btn z-index raised to 30 & duplicate pulse-snap removed")
+chk("stageBlurBreathe" not in addon_css_src and "stageSoftGlowBreathe" in addon_css_src and "scaleY(0.2)" in addon_css_src, "Review Fix CSS P1: GPU scaleY waveform & blur-free soft-glow breathe")
+chk("@media (min-width: 520px)" in style_css_src and "env(safe-area-inset-bottom)" in addon_css_src, "Review Fix CSS P1: Desktop phone-shell centering & safe-area-inset-bottom")
 
 for good, msg in checks:
     (ok if good else fail)(msg)

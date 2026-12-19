@@ -2393,8 +2393,8 @@
             },
             {
               "type": "voice",
-              "duration": 5,
-              "audio": "",
+              "duration": 7,
+              "audio": "media/voice_ayi_ch2_fwb.mp3",
               "transcript": "这两天失眠好多了，多亏你陪我聊天。周四下班一起吃个便饭？"
             }
           ]
@@ -2485,8 +2485,8 @@
             },
             {
               "type": "voice",
-              "duration": 5,
-              "audio": "",
+              "duration": 7,
+              "audio": "media/voice_xt_ch1_invite.mp3",
               "transcript": "哥，周五了还窝在工位呢？今晚过不过来松一松？老规矩精油加钟 398。"
             }
           ],
@@ -2535,8 +2535,8 @@
             },
             {
               "type": "voice",
-              "duration": 6,
-              "audio": "",
+              "duration": 9,
+              "audio": "media/voice_xt_ch1_after.mp3",
               "transcript": "刚才我下重手按开你肩胛骨那一下，你倒抽凉气那声音，可一点不像嫌疼啊……下次要不要再重点？"
             }
           ],
@@ -2749,7 +2749,7 @@
             {
               "type": "voice",
               "duration": 7,
-              "audio": "",
+              "audio": "media/voice_bb_ch1_followup.mp3",
               "transcript": "把手机亮度调暗，听着我的声音慢慢吸气……告诉我，今天最让你喘不过气的是什么？"
             }
           ],

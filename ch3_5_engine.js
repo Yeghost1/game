@@ -159,24 +159,43 @@ window.VN_CH35 = (() => {
   }
 
   /* ==================== 3. 双模监控播放器 (MP4 / 抽帧WebP + 音轨) ==================== */
+  let camFadeTimer = null;
+  let camFadingAudio = null;
+
   function stopCamMedia(fadeMs = 0) {
     if (camTimer) { clearInterval(camTimer); camTimer = null; }
+    if (camFadeTimer) {
+      clearInterval(camFadeTimer);
+      camFadeTimer = null;
+      if (camFadingAudio) {
+        camFadingAudio.pause();
+        try { camFadingAudio.currentTime = 0; camFadingAudio.volume = 1; } catch {}
+        camFadingAudio = null;
+      }
+    }
     if (camAudio) {
       const a = camAudio;
       camAudio = null;
-      if (fadeMs > 0 && !a.paused && a.volume > 0.05) {
-        const step = a.volume / Math.max(1, Math.round(fadeMs / 40));
-        const ft = setInterval(() => {
-          if (a.volume > step) {
-            a.volume = Math.max(0, a.volume - step);
+      if (fadeMs > 0 && !a.paused) {
+        const totalSteps = Math.max(1, Math.round(fadeMs / 40));
+        let left = totalSteps;
+        const startVol = Number.isFinite(a.volume) ? a.volume : 1;
+        camFadingAudio = a;
+        camFadeTimer = setInterval(() => {
+          left -= 1;
+          if (left > 0) {
+            try { a.volume = Math.max(0, startVol * (left / totalSteps)); } catch {}
           } else {
-            clearInterval(ft);
+            clearInterval(camFadeTimer);
+            camFadeTimer = null;
+            camFadingAudio = null;
             a.pause();
-            a.volume = 1;
+            try { a.currentTime = 0; a.volume = 1; } catch {}
           }
         }, 40);
       } else {
         a.pause();
+        try { a.currentTime = 0; } catch {}
       }
     }
   }
@@ -197,6 +216,9 @@ window.VN_CH35 = (() => {
 
     // 独立环境音 / 语音轨
     if (camEvent.audio) {
+      if (window.AudioManager && typeof window.AudioManager.stopNonCam === "function") {
+        window.AudioManager.stopNonCam();
+      }
       camAudio = new Audio(camEvent.audio);
       camAudio.loop = !!camEvent.audioLoop;
       camAudio.play().catch(() => {});

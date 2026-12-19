@@ -170,8 +170,9 @@
   background: radial-gradient(circle, transparent 42%, rgba(0, 0, 0, 0.78) 100%);
   animation: stageVignettePulse 2.2s ease-in-out infinite;
 }
-.cutscene-stage.fx-blur_breathe .cutscene-media {
-  animation: stageBlurBreathe 4s ease-in-out infinite;
+.cutscene-stage.fx-blur_breathe .stage-fx-layer {
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.08) 0%, rgba(18, 22, 34, 0.52) 100%);
+  animation: stageSoftGlowBreathe 3.8s ease-in-out infinite;
 }
 .cutscene-stage.fx-purple_haze .stage-fx-layer {
   background: radial-gradient(circle at 50% 45%, rgba(126, 34, 206, 0.14) 0%, rgba(88, 28, 135, 0.58) 100%);
@@ -190,9 +191,9 @@
   0%, 100% { opacity: 0.65; }
   50% { opacity: 1; }
 }
-@keyframes stageBlurBreathe {
-  0%, 100% { filter: blur(0px) brightness(1); }
-  50% { filter: blur(2.2px) brightness(0.92); }
+@keyframes stageSoftGlowBreathe {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.9; }
 }
 @keyframes stagePhoneBuzz {
   0%, 100% { transform: translateX(0); }
@@ -231,10 +232,11 @@
 .phone-rec-timer { font-family: monospace; font-size: 30px; font-weight: 700; letter-spacing: 2px; margin-bottom: 14px; }
 .phone-waveform { display: flex; align-items: center; justify-content: center; gap: 4px; height: 42px; }
 .phone-wave-bar {
-  width: 4px; border-radius: 999px; background: linear-gradient(180deg, #ef4444, #f97316);
+  width: 4px; height: 38px; border-radius: 999px; background: linear-gradient(180deg, #ef4444, #f97316);
+  transform-origin: center; will-change: transform, opacity;
   animation: waveBounce 0.9s ease-in-out infinite alternate;
 }
-@keyframes waveBounce { from { height: 8px; opacity: 0.45; } to { height: 38px; opacity: 1; } }
+@keyframes waveBounce { from { transform: scaleY(0.2); opacity: 0.45; } to { transform: scaleY(1); opacity: 1; } }
 
 .phone-lock-time { font-size: 38px; font-weight: 300; letter-spacing: 2px; margin-bottom: 14px; }
 .phone-lock-notifs { display: flex; flex-direction: column; gap: 8px; text-align: left; }
@@ -261,7 +263,7 @@
 /* Interactive area & stage choices */
 .stage-interactive-area {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 25;
-  display: flex; flex-direction: column; gap: 10px; padding: 0 14px 16px;
+  display: flex; flex-direction: column; gap: 10px; padding: 0 14px calc(16px + env(safe-area-inset-bottom));
   pointer-events: none;
 }
 .stage-interactive-area > * { pointer-events: auto; }

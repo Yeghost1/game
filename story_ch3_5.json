@@ -1841,7 +1841,7 @@
           "likes": [],
           "condition": {
             "flag": "bb_trigger_planted",
-            "minTimeline": 70
+            "minTimeline": 80
           },
           "likeEffect": {
             "affection": 0,
@@ -1862,7 +1862,7 @@
           "likes": [],
           "condition": {
             "flag": "bb_dual_invited",
-            "minTimeline": 90
+            "minTimeline": 94
           },
           "likeEffect": {
             "affection": 2,

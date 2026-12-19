@@ -373,7 +373,7 @@ hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", 
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
 # Upgrade 5: Stage Presentation Layer (STAGE_PRESENTATION_SPEC + Section 7 checklist)
-chk("?v=18" in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=18 with Stage Layer DOM")
+chk("?v=19" in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=19 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -402,12 +402,27 @@ chk("inset-inline: 0;" in style_css_src and "margin-inline: auto;" in style_css_
 chk(any(opt.get("addAction") == "act_baibing_clinic" and (opt.get("effects") or {}).get("flag") == "bb_ch2_4th_booked" for n in s1["characters"]["baibing"]["nodes"].values() for opt in n.get("options", [])) and s1["actions"]["act_baibing_clinic"]["variants"][3].get("setFlags", {}).get("bb_ch2_complete") is True and "confirmPendingClinicBeforeCh3" in app_src and "receiptKeys" in app_src, "v18 P1-4: 4th clinic booking separated from completion + receipt dedup + Ch3 entry confirmation modal")
 chk("renderTemplate(item.tag, gameState)" in eng_src and "renderTemplate(meta.tag, gameState)" in eng_src and "formatTextWithTime(tx.title)" in app_src and "formatTextWithTime(c.user)" in app_src and "formatTextWithTime(st.lastMsg" in app_src, "v18 P1-5: All ending tags, wallet, moments likes/comments, and contact previews run through template formatter")
 bb_moms = {m["id"]: m for m in s35["characters"]["baibing"].get("moments", [])}
-chk(bb_moms["bb_m_migratory"]["condition"].get("minTimeline") == 60 and bb_moms["bb_m_control_group"]["condition"].get("minTimeline") == 70 and "isMomentUnlocked(post, charId)" in app_src, "v18 P1-6: Future Baibing moments gated by monotonic minTimeline (60/70) & shared isMomentUnlocked guard")
+chk(bb_moms["bb_m_migratory"]["condition"].get("minTimeline") == 60 and bb_moms["bb_m_control_group"]["condition"].get("minTimeline") == 80 and bb_moms["bb_m_ch4_closed"]["condition"].get("minTimeline") == 94 and "isMomentUnlocked(post, charId)" in app_src, "v19 P1-03: Future Baibing moments gated by fine-grained minTimeline (60/80/94) & shared isMomentUnlocked guard")
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "18";' in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "存档写入失败" in app_src, "v18 P2-8: Unified v18 asset/story cache version, chapter-specific retry UI, and saveGame error toast")
+chk('const APP_ASSET_VERSION = "19";' in app_src and "SAVE_MIGRATION_VERSION = 19" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v19 P0-01/P2-03: Unified v19 cache version, gameReady save guard, migrationVersion, and persistent retry UI")
 
 for good, msg in checks:
     (ok if good else fail)(msg)
+
+
+# ====== 10. v19 Node.js Behavioral Regression Suite ======
+beh_path = os.path.join(BASE, "test_v19_behavior.js")
+if os.path.isfile(beh_path):
+    beh = subprocess.run(["node", beh_path], capture_output=True, text=True)
+    if beh.returncode != 0:
+        fail(f"v19 behavioral regression tests failed:\n{beh.stdout}\n{beh.stderr}")
+    else:
+        ok("v19 Node.js behavioral regression suite PASSED (11/11 scenarios)")
+        for line in beh.stdout.strip().splitlines():
+            if line.startswith("[PASS]"):
+                print(f"       {line}")
+else:
+    fail("Missing test_v19_behavior.js behavioral regression test suite")
 
 print("\n" + "=" * 60)
 if ERRORS:

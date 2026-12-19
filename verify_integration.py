@@ -3,14 +3,14 @@
 Automated Integration Verification Suite for Vision Game (/workspace/vision-game/integrated/)
 Checks:
 1. Valid JSON (story.json, story_ch3_5.json) & JS syntax (app.js, ch3_5_engine.js)
-2. Zero hardcoded default character names outside legitimate config fields
+2. Zero hardcoded default character names, surnames, or titles outside legitimate config fields
 3. Zero broken non-audio media paths & 3-way .mp3 audit
 4. Zero broken node / route / action references
 5. Full 10-ending priority simulation against integrated ch3_5_engine.js + story_ch3_5.json
 6. {{xt}} slots 2-6 merge assertions
 7. Gemini Spec 5-Upgrade assertions
-8. Review & Final Audit v18/v19/v20 regression assertions
-9. Node.js Behavioral Regression Suite (dynamic [PASS] count)
+8. Review & Final Audit v18/v19/v20/v21 regression assertions
+9. Node.js Behavioral Regression Suite (real registered total denominator)
 """
 import json, os, re, subprocess, sys
 
@@ -42,8 +42,8 @@ for jsf in ["ch3_5_engine.js", "app.js"]:
     else:
         ok(f"JS syntax valid: {jsf} ({os.path.getsize(f'{BASE}/{jsf}'):,} B)")
 
-# ====== 2. Zero Hardcoded Default Names ======
-FORBIDDEN_NAMES = ["林清", "何璇", "阿艺", "小桃", "白冰"]
+# ====== 2. Zero Hardcoded Default Names / Surnames / Titles (F9) ======
+FORBIDDEN_NAMES = ["林清", "何璇", "阿艺", "小桃", "白冰", "姓林的", "艺姐", "林总", "白医生", "小璇", "陈默"]
 
 def check_names(obj, label, path=""):
     hits = []
@@ -66,9 +66,9 @@ def check_names(obj, label, path=""):
 name_hits = check_names(s1, "story.json") + check_names(s35, "story_ch3_5.json")
 if name_hits:
     for loc, n, snip in name_hits[:20]:
-        fail(f"Hardcoded name '{n}' at {loc}: {snip}")
+        fail(f"Hardcoded name/title '{n}' at {loc}: {snip}")
 else:
-    ok("Zero hardcoded default character names in dialogue/narration/options/moments across story.json & story_ch3_5.json")
+    ok("Zero hardcoded default character names, surnames, or titles across story.json & story_ch3_5.json")
 
 # Check zero leftover <!--SPLIT--> / <!--ENDSPLIT--> markers
 for label, raw_obj in [("story.json", s1), ("story_ch3_5.json", s35)]:
@@ -344,29 +344,24 @@ chk("opt.conditionalVariants" in sel, "app.js selectChapterOption applies option
 chk(o3.get("next") == "c4_sat_pure_confront", "Sat 14:00 option 3 -> c4_sat_pure_confront")
 
 
-# ====== 7. Gemini Spec 5-Upgrade Assertions (PROJECT_CONTEXT_SYNC + STAGE_PRESENTATION_SPEC) ======
+# ====== 7. Gemini Spec 5-Upgrade Assertions ======
 eng_src = open(f"{BASE}/ch3_5_engine.js", encoding="utf-8").read()
 html_src = open(f"{BASE}/index.html", encoding="utf-8").read()
 addon_css_src = open(f"{BASE}/ch3_5_addon.css", encoding="utf-8").read()
 
-# Upgrade 1: Save key v7 & 0 deprecated variables
 chk('const SAVE_KEY = "wechat_vn_save_v7";' in app_src, "Upgrade 1: SAVE_KEY bumped to wechat_vn_save_v7")
 chk('const ARCHIVE_KEY = "wechat_vn_endings_v1";' in eng_src, "Upgrade 1: ARCHIVE_KEY wechat_vn_endings_v1 preserved")
 chk("hx_nudge_nonpure" not in all_json_js and "hx_ntr_confirmed" not in all_json_js, "Upgrade 1: 0 occurrences of deprecated hx_nudge_nonpure / hx_ntr_confirmed")
-
-# Upgrade 2: 8-tier priority router & hearing skip on xt_end_locked
 chk('if (flags.xt_end_locked === true) return "c5_end03_xt_queen";' in eng_src, "Upgrade 2: ch3_5_engine.js Tier #2 xt_end_locked -> c5_end03_xt_queen")
 hearing_branches = s35["characters"]["group_audit"]["nodes"]["c4_mon_audit_hearing"].get("branches", [])
 chk(hearing_branches and hearing_branches[0].get("condition", {}).get("flag") == "xt_end_locked" and hearing_branches[0].get("next") == "c4_route_resolver", "Upgrade 2: c4_mon_audit_hearing skips to c4_route_resolver if xt_end_locked")
 
-# Upgrade 3: Cashflow Option A (Ch3B Mon 10:00 +¥4,500 & {{bb}} credit-card overdraft +10 stress)
 payroll = s35["characters"]["work_group"]["nodes"].get("c3b_mon_payroll", {})
 chk(payroll.get("gameTime") == "次周一 10:00" and payroll.get("effects", {}).get("money") == 4500 and payroll.get("next") == "c3b_mon_boss_threat", "Upgrade 3: c3b_mon_payroll (+¥4,500 at 次周一 10:00) -> c3b_mon_boss_threat")
 chk(s35["characters"]["linqing"]["nodes"]["c3a_sun_boss_dm"].get("next") == "c3b_mon_payroll", "Upgrade 3: c3a_sun_boss_dm wired into c3b_mon_payroll")
 chk(all(s35["actions"][aid].get("allowOverdraft") is True for aid in ["act_c3c_fri_bb_offer", "act_c4_sat_bb_solo", "act_c4_sat_bb_couple"]), "Upgrade 3: {{bb}} actions enable allowOverdraft")
 chk("triggeredOverdraft" in app_src and "gameState.stress + 10" in app_src, "Upgrade 3: app.js recordTransaction supports negative balance overdraft +10 stress")
 
-# Upgrade 4: Ch4 Sat Qiyun staggered timestamps & 0 leaked boss_expense_proof condition syntax
 hx_nodes = s35["characters"]["hexuan"]["nodes"]
 chk(s35["actions"]["act_c4_sat_resort_evidence"].get("timeLabel") == "周六 15:10", "Upgrade 4: act_c4_sat_resort_evidence aligned to 周六 15:10 (inside 14:00-16:00)")
 chk(hx_nodes["c4_sat_pure_confront"].get("gameTime") == "周六 16:15", "Upgrade 4: c4_sat_pure_confront aligned to 周六 16:15 (inside 16:15-17:00)")
@@ -375,15 +370,14 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-# Upgrade 5: Stage Presentation Layer (STAGE_PRESENTATION_SPEC + Section 7 checklist)
-chk("?v=20" in html_src and "?v=19" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=20 with Stage Layer DOM")
+chk("?v=21" in html_src and "?v=20" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=21 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
 esc_steps = s35["actions"]["act_c4_sat_bb_escape"].get("steps", [])
 chk(any(s.get("overrideChoices", {}).get("countdownSec") == 5 and s.get("overrideChoices", {}).get("resistClicksNeeded") == 3 for s in esc_steps), "Upgrade 5: act_c4_sat_bb_escape uses 5s countdown + 3-tap purple-light escape")
 
-# ====== 8. Gemini Review Fix Assertions ======
+# ====== 8. Review & v18–v21 Regression Assertions ======
 style_css_src = open(f"{BASE}/style.css", encoding="utf-8").read()
 chk("a.volume > step" not in eng_src and "a.volume > step" not in app_src, "Review Fix P0: No iOS Safari infinite fade loop (a.volume > step removed)")
 chk("const AudioManager =" in app_src and "function resolveMediaSrc(" in app_src, "Review Fix P0/P2: Unified AudioManager & resolveMediaSrc present in app.js")
@@ -397,8 +391,6 @@ chk("z-index: 30;" in style_css_src and style_css_src.count("@keyframes pulse-sn
 chk("stageBlurBreathe" not in addon_css_src and "stageSoftGlowBreathe" in addon_css_src and "scaleY(0.2)" in addon_css_src, "Review Fix CSS P1: GPU scaleY waveform & blur-free soft-glow breathe")
 chk("@media (min-width: 520px)" in style_css_src and "env(safe-area-inset-bottom)" in addon_css_src, "Review Fix CSS P1: Desktop phone-shell centering & safe-area-inset-bottom")
 
-
-# ====== 9. Final Audit v18/v19/v20 Regression Assertions ======
 chk("activeNodeCursor" in app_src and "activeNodeSettled" in app_src and "healLegacyStuckSaves" in app_src, "v18 P0-1: playNode cursor/settlement persistence & legacy stuck-save healer present")
 chk("isOnlyChapterTransitionOptions" in app_src and "ignoreChapterTransition" in app_src and "function isChapterTransitionOption(" in app_src, "v18 P0-2 / v20 P2-01: Unified isChapterTransitionOption breaks Ch2->Ch3 deadlock even during 503")
 chk("inset-inline: 0;" in style_css_src and "margin-inline: auto;" in style_css_src and ".vn-modal-mask" not in style_css_src.split("@media (min-width: 520px)")[1].split("}")[0] and ".vn-modal-mask" in addon_css_src.split("@media (min-width: 520px)")[1], "v18 P1-3: Desktop 460px centering uses inset-inline/margin-inline & .vn-modal-mask rule sits in ch3_5_addon.css after base reset")
@@ -416,31 +408,38 @@ chk(
     and ayi_moms["ay_m_loyal"]["condition"].get("minTimeline") == 50
     and ayi_moms["ay_m_warning"]["condition"].get("minTimeline") == 50
     and ayi_moms["ay_m_sat_outing"]["condition"].get("minTimeline") == 93
-    and hx_moms["hx_m_end05"]["condition"].get("minTimeline") == 110
-    and hx_moms["hx_m_end07"]["condition"].get("minTimeline") == 110
-    and "isMomentUnlocked(post, charId)" in app_src,
-    "v19 P1-03 / v20 P1-04: All 9 Ch3-5 moments gated by fine-grained minTimeline & shared isMomentUnlocked guard"
+    and hx_moms["hx_m_end05"]["condition"].get("endingEquals") == "END-05"
+    and hx_moms["hx_m_end07"]["condition"].get("endingEquals") == "END-07"
+    and "parseCh35StoryTimeToMinutes" in app_src,
+    "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "20";' in app_src and "SAVE_MIGRATION_VERSION = 20" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v20 Version & Load Guard: Unified v20 cache version, SAVE_MIGRATION_VERSION=20, gameReady save guard, and persistent retry UI")
-chk("ensureOpeningNodeConsistency" in app_src and "ensureCh2ProgressionConsistency" in app_src and "getTransferIdempotencyKey" in app_src and "hasTransferReceipt" in app_src and "resolveClinicDynamicText" in app_src, "v20 P0/P1/P2 Core Helpers: opening-node & Ch2-progression healers, transfer idempotency, and dynamic clinic copy present")
-chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False), "v20 P2-02: bb_ch2_r4 & c3a_sat_bb_deep use dynamic clinic count & deposit placeholders")
+chk('const APP_ASSET_VERSION = "21";' in app_src and "SAVE_MIGRATION_VERSION = 21" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v21 Version & Load Guard: Unified v21 cache version, SAVE_MIGRATION_VERSION=21, gameReady save guard, and persistent retry UI")
+chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
+chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
 
 for good, msg in checks:
     (ok if good else fail)(msg)
 
 
-# ====== 10. v20 Node.js Behavioral Regression Suite ======
+# ====== 9. v21 Node.js Behavioral Regression Suite (F10 real denominator) ======
 beh_path = os.path.join(BASE, "test_v19_behavior.js")
 if os.path.isfile(beh_path):
     beh = subprocess.run(["node", beh_path], capture_output=True, text=True)
     if beh.returncode != 0:
-        fail(f"v20 behavioral regression tests failed:\n{beh.stdout}\n{beh.stderr}")
+        fail(f"v21 behavioral regression tests failed:\n{beh.stdout}\n{beh.stderr}")
     else:
         pass_lines = [line for line in beh.stdout.strip().splitlines() if line.startswith("[PASS]")]
-        ok(f"v20 Node.js behavioral regression suite PASSED ({len(pass_lines)}/{len(pass_lines)} scenarios)")
-        for line in pass_lines:
-            print(f"       {line}")
+        m_reg = re.search(r"REGISTERED_TESTS=(\d+)", beh.stdout)
+        m_pas = re.search(r"PASSED_TESTS=(\d+)", beh.stdout)
+        reg_total = int(m_reg.group(1)) if m_reg else 0
+        pas_total = int(m_pas.group(1)) if m_pas else 0
+        if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
+            fail(f"v21 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
+        else:
+            ok(f"v21 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            for line in pass_lines:
+                print(f"       {line}")
 else:
     fail("Missing test_v19_behavior.js behavioral regression test suite")
 

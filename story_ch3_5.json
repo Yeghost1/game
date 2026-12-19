@@ -2198,7 +2198,8 @@
           "condition": {
             "flag": "boss_defeated",
             "notFlag": "hx_trust_broken",
-            "minTimeline": 110
+            "minTimeline": 110,
+            "endingEquals": "END-05"
           },
           "likeEffect": {
             "affection": 5,
@@ -2216,7 +2217,8 @@
           "likes": [],
           "condition": {
             "flag": "hearing_mutual_loss",
-            "minTimeline": 110
+            "minTimeline": 110,
+            "endingEquals": "END-07"
           },
           "likeEffect": {
             "affection": 0,
@@ -2898,7 +2900,7 @@
             },
             {
               "speaker": "旁白",
-              "text": "B 室的遮光帘拉得严严实实。暗琥珀色的落地灯只照亮房间中央，一张皮质躺椅，一张单人沙发，沙发旁的矮几上放着一只黄铜节拍器和一份文件——《私人情绪管理补充保密协议》，右下角是他周四签的名字。"
+              "text": "B 室的遮光帘拉得严严实实。暗琥珀色的落地灯只照亮房间中央，一张皮质躺椅，一张单人沙发，沙发旁的矮几上放着一只黄铜节拍器和一份文件——《私人情绪管理补充保密协议》，{{bbNdaSignDesc}}"
             },
             {
               "speaker": "旁白",
@@ -3078,7 +3080,7 @@
             },
             {
               "speaker": "旁白",
-              "text": "B 室的遮光帘拉得严严实实。暗琥珀色的落地灯只照亮房间中央，一张皮质躺椅，一张单人沙发，沙发旁的矮几上放着一只黄铜节拍器和一份文件——《私人情绪管理补充保密协议》，右下角是他周四签的名字。"
+              "text": "B 室的遮光帘拉得严严实实。暗琥珀色的落地灯只照亮房间中央，一张皮质躺椅，一张单人沙发，沙发旁的矮几上放着一只黄铜节拍器和一份文件——《私人情绪管理补充保密协议》，{{bbNdaSignDesc}}"
             },
             {
               "speaker": "旁白",

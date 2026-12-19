@@ -1,7 +1,7 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "20";
-const SAVE_MIGRATION_VERSION = 20;
+const APP_ASSET_VERSION = "21";
+const SAVE_MIGRATION_VERSION = 21;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
@@ -185,29 +185,40 @@ function updateGameTimeUI() {
 }
 
 function resolveClinicDynamicText(str) {
-  if (!str || !str.includes("{{bbC")) return str;
+  if (!str || (!str.includes("{{bbC") && !str.includes("{{bbNda"))) return str;
   const done = Number(gameState.actionCounts?.act_baibing_clinic || 0);
   const nextVisit = Math.min(4, done + 1);
   const paid = Boolean(gameState.flags?.bb_deposit_paid);
-  const inviteLine = done >= 3
-    ? "今晚来拿回最后 500 元，顺便聊聊下一阶段更深层的放松方式。"
-    : `今晚来继续第 ${nextVisit} 次常规训练并按约返还 500 元，顺便聊聊下一阶段更深层的放松方式。`;
-  const ndaLine = done >= 3
-    ? "今晚是第四次常规打卡。结束前，需要你顺手签一份《私人情绪管理补充保密协议》，保护你我双方的隐私边界。"
-    : `今晚是你的第 ${nextVisit} 次常规打卡（集满 4 次可结清全部 ¥2000 预缴押金，并签署《私人情绪管理补充保密协议》）。`;
-  const bookBtn = done >= 3
-    ? "【预约周四晚诊所，拿回最后¥500】（压力-12，完成第一阶段锚定）"
-    : `【预约周四晚诊所，返还¥500】（第 ${nextVisit}/4 次，压力-12）`;
+  const ndaSigned = Boolean(gameState.flags?.bb_nda_signed);
+  const inviteLine = !paid
+    ? "之前你没有预缴常规疗程押金，今晚如果愿意来体验一次情绪评估，我这边仍然给你留着时段。"
+    : (done >= 3
+      ? "今晚来拿回最后 500 元，顺便聊聊下一阶段更深层的放松方式。"
+      : `今晚来继续第 ${nextVisit} 次常规训练并按约返还 500 元，顺便聊聊下一阶段更深层的放松方式。`);
+  const ndaLine = !paid
+    ? "若后续决定正式进入私人情绪管理疗程，到时需要签署一份《私人情绪管理补充保密协议》，保护你我双方的隐私边界。"
+    : (done >= 3
+      ? "今晚是第四次常规打卡。结束前，需要你顺手签一份《私人情绪管理补充保密协议》，保护你我双方的隐私边界。"
+      : `今晚是你的第 ${nextVisit} 次常规打卡（集满 4 次可结清全部 ¥2000 预缴押金，并签署《私人情绪管理补充保密协议》）。`);
+  const bookBtn = !paid
+    ? "【预约周四晚诊所体验】（压力-12）"
+    : (done >= 3
+      ? "【预约周四晚诊所，拿回最后¥500】（压力-12，完成第一阶段锚定）"
+      : `【预约周四晚诊所，返还¥500】（第 ${nextVisit}/4 次，压力-12）`);
   const ch3Summary = done >= 4
     ? "前四次的预缴押金已经全部按约返还清零了。"
     : (paid
       ? `前两章你完成了 ${done} 次常规打卡，已按约返还 ¥${done * 500}，未履约的剩余 ¥${Math.max(0, (4 - done) * 500)} 押金按约视作放弃，常规阶段到此结清。`
       : "常规观察阶段已经告一段落。");
+  const ndaSignDesc = ndaSigned
+    ? "右下角是他周四签的名字。"
+    : "右下角的签名栏还空着，旁边压着一支未拔帽的钢笔。";
   return str
     .replaceAll("{{bbClinicInviteLine}}", inviteLine)
     .replaceAll("{{bbClinicNdaLine}}", ndaLine)
     .replaceAll("{{bbClinicBookBtn}}", bookBtn)
-    .replaceAll("{{bbCh3DepositSummary}}", ch3Summary);
+    .replaceAll("{{bbCh3DepositSummary}}", ch3Summary)
+    .replaceAll("{{bbNdaSignDesc}}", ndaSignDesc);
 }
 
 function formatTextWithTime(text = "") {
@@ -382,6 +393,7 @@ function checkCondition(cond, charId) {
     const reached = gameState.reachedNodes || [];
     if (!cond.reachedAnyNode.some((nid) => reached.includes(nid))) return false;
   }
+  if (cond.endingEquals && gameState.chapterRun?.ending !== cond.endingEquals) return false;
   if (cond.doneNode && !st?.doneNodes?.includes(cond.doneNode)) return false;
   if (cond.doneAction && !gameState.doneActions.includes(cond.doneAction)) return false;
   return true;
@@ -441,10 +453,53 @@ function getChapterNodeTimelineRank(nodeId) {
   return 0;
 }
 
+function parseCh35StoryTimeToMinutes(timeStr, chapterHint = 3) {
+  if (!timeStr || typeof timeStr !== "string") return null;
+  const m = timeStr.match(/(次周[一二三四五六日]|周[一二三四五六日])\s*(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const dayLabel = m[1];
+  const hh = parseInt(m[2], 10);
+  const mm = parseInt(m[3], 10);
+  let dayIdx = null;
+  if (dayLabel === "次周一") dayIdx = 3;
+  else if (dayLabel === "次周二") dayIdx = 4;
+  else if (dayLabel === "次周三") dayIdx = 5;
+  else if (dayLabel === "次周四") dayIdx = 6;
+  else if (dayLabel === "次周五") dayIdx = 7;
+  else if (dayLabel === "周五") dayIdx = 0;
+  else if (dayLabel === "周六") dayIdx = chapterHint >= 4 ? 8 : 1;
+  else if (dayLabel === "周日") dayIdx = chapterHint >= 4 ? 9 : 2;
+  else if (dayLabel === "周一") dayIdx = 10;
+  if (dayIdx === null) return null;
+  return dayIdx * 1440 + hh * 60 + mm;
+}
+
+function getCurrentCh35TimeMinutes() {
+  const rank = gameState.timelineRank || 0;
+  const ch = Number.isFinite(gameState.chapterRun?.chapter)
+    ? gameState.chapterRun.chapter
+    : (rank >= 110 ? 5 : (rank >= 90 ? 4 : 3));
+  return parseCh35StoryTimeToMinutes(gameState.gameTime, ch);
+}
+
 function isMomentUnlocked(post, charId) {
   if (!post) return false;
   if (!post.condition) return true;
-  return checkCondition(post.condition, charId);
+  if (!checkCondition(post.condition, charId)) return false;
+  // F5: Enforce exact Ch3-5 week/day/minute gating so intra-day moments never unlock before their publish time
+  if (post.condition.minTimeline !== undefined && post.time) {
+    // Post-ending epilogue moments explicitly bound to endingEquals unlock as soon as that ending is reached
+    if (post.condition.endingEquals && gameState.chapterRun?.ending === post.condition.endingEquals) {
+      return true;
+    }
+    const postChapterHint = post.condition.minTimeline >= 90 ? 4 : 3;
+    const postMin = parseCh35StoryTimeToMinutes(post.time, postChapterHint);
+    const curMin = getCurrentCh35TimeMinutes();
+    if (postMin !== null && curMin !== null && curMin < postMin) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function syncWorldState(notify = true) {
@@ -1834,34 +1889,61 @@ function createMessageNode(item, charId, animate = false) {
   if (item.type === "transfer") {
     const amount = Number(item.amount || 0);
     const amountText = `¥${amount.toFixed(2)}`;
+    const isErroneous = isErroneousOvertimeTransfer(charId, item);
+    if (isErroneous && !item.accepted && !item.voided) {
+      item.voided = true;
+      item.note = "已作废（旧版误发）";
+    }
+    const isVoided = Boolean(item.voided);
+    const isDuplicate = Boolean(item.duplicate);
+    const isLocked = isVoided || isDuplicate || Boolean(item.accepted);
     const card = document.createElement("div");
-    card.className = `transfer-card ${item.accepted ? "accepted" : ""}`;
+    card.className = `transfer-card ${isLocked ? "accepted" : ""} ${(isVoided || isDuplicate) ? "voided" : ""}`.trim();
 
     const defaultNote = side === "left"
       ? (item.accepted ? "已收款" : "点击收款")
       : (item.accepted ? "对方已收款" : "转账给对方");
+    const iconText = isVoided ? "✕" : (isDuplicate ? "—" : (item.accepted ? "✓" : "⇄"));
+    const noteDisplay = isVoided
+      ? (item.note || "已作废（旧版误发）")
+      : (isDuplicate
+        ? (item.note || "重复转账（已作废）")
+        : (item.accepted ? (side === "left" ? "已收款" : "对方已收款") : (item.note || defaultNote)));
 
     card.innerHTML = `
       <div class="transfer-main">
-        <div class="transfer-icon">${item.accepted ? "✓" : "⇄"}</div>
+        <div class="transfer-icon">${iconText}</div>
         <div class="transfer-info">
           <div class="transfer-amount">${amountText}</div>
-          <div class="transfer-note">${item.accepted ? (side === "left" ? "已收款" : "对方已收款") : (item.note || defaultNote)}</div>
+          <div class="transfer-note">${noteDisplay}</div>
         </div>
       </div>
       <div class="transfer-footer">微信转账</div>
     `;
 
-    if (side === "left" && !item.accepted && !item.voided) {
+    if (side === "left" && !isLocked) {
       card.addEventListener("click", () => {
-        if (item.accepted || item.voided) return;
+        if (item.accepted || item.voided || item.duplicate) return;
+        if (isErroneousOvertimeTransfer(charId, item)) {
+          item.voided = true;
+          item.accepted = false;
+          item.note = "已作废（旧版误发）";
+          card.classList.add("accepted", "voided");
+          card.querySelector(".transfer-icon").textContent = "✕";
+          card.querySelector(".transfer-note").textContent = item.note;
+          showToast("该笔旧版误发转账已作废");
+          saveGame();
+          return;
+        }
         const txKey = getTransferIdempotencyKey(charId, item);
         gameState.receiptKeys = gameState.receiptKeys || {};
         if (hasTransferReceipt(charId, item.nodeId, amount, item.note)) {
-          item.accepted = true;
-          card.classList.add("accepted");
-          card.querySelector(".transfer-icon").textContent = "✓";
-          card.querySelector(".transfer-note").textContent = "已收款";
+          item.duplicate = true;
+          item.accepted = false;
+          item.note = "重复转账（已作废）";
+          card.classList.add("accepted", "voided");
+          card.querySelector(".transfer-icon").textContent = "—";
+          card.querySelector(".transfer-note").textContent = item.note;
           showToast("该笔转账已领取，不可重复收款");
           saveGame();
           return;
@@ -2015,14 +2097,17 @@ function createMessageNode(item, charId, animate = false) {
     bubble.textContent = formatSavedText(item.text);
     contentHost.appendChild(bubble);
 
-    const recallExpired = Boolean(item.recallAt && Date.now() >= item.recallAt);
+    const isTimedRecall = isTimedRecallScreenshotFlag(item.screenshotFlag);
+    const recallInvalid = isTimedRecall && (!Number.isFinite(item.recallAt) || Date.now() >= item.recallAt);
+    const recallExpired = Boolean((item.recallAt && Date.now() >= item.recallAt) || recallInvalid);
     if (side === "left" && item.screenshotFlag && !item.recalled && !recallExpired) {
       const snapBtn = document.createElement("button");
       snapBtn.className = "screenshot-btn";
       snapBtn.textContent = item.screenshotted ? "已截图" : "截图";
       snapBtn.disabled = Boolean(item.screenshotted);
       snapBtn.addEventListener("click", () => {
-        if (item.screenshotted || (item.recallAt && Date.now() >= item.recallAt)) return;
+        const expiredNow = Boolean((item.recallAt && Date.now() >= item.recallAt) || (isTimedRecall && !Number.isFinite(item.recallAt)));
+        if (item.screenshotted || item.recalled || expiredNow) return;
         item.screenshotted = true;
         gameState.flags[item.screenshotFlag] = true;
         snapBtn.textContent = "已截图";
@@ -2322,9 +2407,9 @@ async function handleOptionClick(charId, opt) {
   }
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
-  // P0-01: ensure opening parent node is marked done when choosing any opening reply
+  // F2 / P0-01: ensure opening parent node is marked done when choosing any real opening reply
   if (opt.next) {
-    const parentRule = OPENING_NODE_RULES.find((r) => r.charId === charId && opt.next.startsWith(r.childPrefix));
+    const parentRule = OPENING_NODE_RULES.find((r) => r.charId === charId && getOpeningChildNextSet(r.charId, r.openNode).has(opt.next));
     if (parentRule && !st.doneNodes.includes(parentRule.openNode)) {
       st.doneNodes.push(parentRule.openNode);
     }
@@ -3051,6 +3136,7 @@ async function init() {
     if (storyData.routes) restoreChapters();
     healLegacyStuckSaves(interruptedNodes);
     expirePendingRecallItems();
+    schedulePendingRecallTimers();
     updateGameTimeUI();
     syncWorldState(false);
     renderChatList();
@@ -3075,22 +3161,152 @@ async function init() {
 }
 
 const OPENING_NODE_RULES = [
-  { charId: "hexuan", openNode: "hx_01", childPrefix: "hx_01_" },
-  { charId: "ayi", openNode: "ay_01", childPrefix: "ay_01_" },
-  { charId: "xiaotao", openNode: "xt_01", childPrefix: "xt_01_" },
-  { charId: "baibing", openNode: "bb_01", childPrefix: "bb_01_" }
+  { charId: "hexuan", openNode: "hx_01", fallbackNexts: ["hx_01_sweet", "hx_01_warm", "hx_01_cold"] },
+  { charId: "ayi", openNode: "ay_01", fallbackNexts: ["ay_02_hide", "ay_02_hold"] },
+  { charId: "xiaotao", openNode: "xt_01", fallbackNexts: ["xt_02_book", "xt_02_skip"] },
+  { charId: "baibing", openNode: "bb_01", fallbackNexts: ["bb_01_end"] }
 ];
+
+function getOpeningChildNextSet(charId, openNode) {
+  const opts = storyData?.characters?.[charId]?.nodes?.[openNode]?.options || [];
+  const set = new Set(opts.map((o) => o?.next).filter(Boolean));
+  if (set.size === 0) {
+    const rule = OPENING_NODE_RULES.find((r) => r.charId === charId && r.openNode === openNode);
+    (rule?.fallbackNexts || []).forEach((n) => set.add(n));
+  }
+  return set;
+}
+
+function isTimedRecallScreenshotFlag(flagName) {
+  if (!flagName) return false;
+  if (flagName === "ayi_evidence") return true;
+  for (const cfg of Object.values(storyData?.characters || {})) {
+    for (const node of Object.values(cfg?.nodes || {})) {
+      if ((node?.messages || []).some((m) => m?.type === "recall" && m?.screenshotFlag === flagName)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isRefuseOrCaughtOvertimeState() {
+  const wg = gameState.chars?.work_group;
+  const lq = gameState.chars?.linqing;
+  return Boolean(
+    wg?.doneNodes?.includes("wg_done_refuse") ||
+    gameState.flags?.lq_no_overtime ||
+    lq?.doneNodes?.includes("lq_01_refuse") ||
+    lq?.doneNodes?.includes("lq_01_caught")
+  );
+}
+
+function isErroneousOvertimeTransfer(charId, item) {
+  if (charId !== "linqing" || !item || item.type !== "transfer") return false;
+  if (Number(item.amount || 0) !== 800) return false;
+  if (!isRefuseOrCaughtOvertimeState()) return false;
+  return Boolean(
+    String(item.nodeMsgKey || "").startsWith("heal_lq_01_overtime") ||
+    item.nodeId === "lq_01_overtime"
+  );
+}
+
+function voidErroneousOvertimeTransfers() {
+  const lq = gameState.chars?.linqing;
+  if (!isRefuseOrCaughtOvertimeState() || !lq || !Array.isArray(lq.history)) return;
+  let voidedAny = false;
+  lq.history.forEach((h) => {
+    if (!h || h.type !== "transfer") return;
+    if (h.voided) {
+      h.accepted = false;
+      return;
+    }
+    if (!h.accepted && isErroneousOvertimeTransfer("linqing", h)) {
+      h.voided = true;
+      h.accepted = false;
+      h.note = "已作废（旧版误发）";
+      voidedAny = true;
+    }
+  });
+  if (voidedAny) {
+    lq.doneNodes = (lq.doneNodes || []).filter((nid) => nid !== "lq_01_overtime");
+  }
+}
+
+function schedulePendingRecallTimers() {
+  const now = Date.now();
+  Object.entries(gameState.chars || {}).forEach(([cid, st]) => {
+    if (!st || !Array.isArray(st.history)) return;
+    st.history.forEach((item) => {
+      if (item && item.type === "text" && item.recallPhase === "visible" && Number.isFinite(item.recallAt)) {
+        const remain = Math.max(0, item.recallAt - now);
+        setTimeout(() => {
+          expirePendingRecallItems(cid);
+        }, remain);
+      }
+    });
+  });
+}
+
+function cleanupExpiredAndLegacyRecallItems(interruptedNodes = []) {
+  const now = Date.now();
+  Object.entries(gameState.chars || {}).forEach(([cid, st]) => {
+    if (!st || !Array.isArray(st.history)) return;
+    const cfg = storyData?.characters?.[cid];
+    const activeEntry = interruptedNodes.find((x) => x.id === cid);
+    const activeNodeDef = activeEntry ? cfg?.nodes?.[activeEntry.nodeId] : null;
+    const activeCursor = Number.isFinite(st.activeNodeCursor) ? st.activeNodeCursor : 0;
+
+    st.history.forEach((item, idx) => {
+      if (!item || item.type !== "text" || item.side !== "left" || !item.screenshotFlag) return;
+      if (!isTimedRecallScreenshotFlag(item.screenshotFlag)) return;
+
+      let shouldRecall = false;
+      if (Number.isFinite(item.recallAt)) {
+        if (now >= item.recallAt) shouldRecall = true;
+      } else {
+        // Legacy v17/v18 item lacking recallAt: only keep if actively resuming this exact un-passed recall step
+        let isActiveUnpassedRecallStep = false;
+        if (activeNodeDef && Array.isArray(activeNodeDef.messages)) {
+          const recallStepIdx = activeNodeDef.messages.findIndex(
+            (m) => m?.type === "recall" && m?.screenshotFlag === item.screenshotFlag
+          );
+          if (recallStepIdx !== -1 && activeCursor <= recallStepIdx && !st.doneNodes.includes(activeEntry.nodeId)) {
+            isActiveUnpassedRecallStep = true;
+          }
+        }
+        if (!isActiveUnpassedRecallStep) {
+          shouldRecall = true;
+        }
+      }
+
+      if (shouldRecall) {
+        const senderName = cfg ? resolveSender(cfg, item.recallSender || item.sender).name : "对方";
+        const noticeText = `"${senderName}" 撤回了一条消息`;
+        st.history[idx] = {
+          id: item.id,
+          type: "notice",
+          text: noticeText,
+          nodeMsgKey: item.nodeMsgKey,
+          recallPhase: "recalled"
+        };
+        if (idx === st.history.length - 1) st.lastMsg = "[撤回了一条消息]";
+      }
+    });
+  });
+}
 
 function ensureOpeningNodeConsistency(interruptedNodes = []) {
   if (gameState.chapterRun) return;
   const queued = (id, nodeId) => interruptedNodes.some((x) => x.id === id && x.nodeId === nodeId);
-  OPENING_NODE_RULES.forEach(({ charId, openNode, childPrefix }) => {
+  OPENING_NODE_RULES.forEach(({ charId, openNode }) => {
     const st = gameState.chars[charId];
     if (!st || st.doneNodes.includes(openNode) || queued(charId, openNode)) return;
-    const hasChildDone = st.doneNodes.some((nid) => nid.startsWith(childPrefix));
-    const hasOpeningPendingOpt = (st.pendingOptions || []).some((opt) => String(opt?.next || "").startsWith(childPrefix));
-    const hasRepliedAfterStart = st.started && (!st.pendingOptions || st.pendingOptions.length === 0) && st.history.some((h) => h.side === "right");
-    if (hasChildDone || hasOpeningPendingOpt || hasRepliedAfterStart) {
+    const nextSet = getOpeningChildNextSet(charId, openNode);
+    const hasChildDone = st.doneNodes.some((nid) => nextSet.has(nid));
+    const hasOpeningPendingOpt = (st.pendingOptions || []).some((opt) => nextSet.has(opt?.next));
+    const hasActiveChild = Boolean(st.activeNode && nextSet.has(st.activeNode));
+    if (hasChildDone || hasOpeningPendingOpt || hasActiveChild) {
       st.doneNodes.push(openNode);
     }
   });
@@ -3104,17 +3320,33 @@ function ensureCh2ProgressionConsistency(interruptedNodes = []) {
   const hasAct = (id) => gameState.pendingActions.includes(id) || gameState.doneActions.includes(id);
 
   // Tuesday entry (after act_monday_lunch or act_monday_pure)
-  const monDone = gameState.doneActions.includes("act_monday_lunch") || gameState.doneActions.includes("act_monday_pure");
+  const monLunchDone = gameState.doneActions.includes("act_monday_lunch");
+  const monPureDone = gameState.doneActions.includes("act_monday_pure");
   const pastTue = gameState.doneActions.includes("act_wednesday_start") || gameState.doneActions.includes("act_thursday_start");
-  if (monDone && !hasAct("act_tuesday_start") && !pastTue && !queued("hx_ch2_r1_lunch") && !queued("hx_ch2_r1_pure")) {
-    const r1Evidence =
-      hx.doneNodes.includes("hx_ch2_r1_lunch") ||
-      hx.doneNodes.includes("hx_ch2_r1_pure") ||
-      hx.doneNodes.includes("hx_ch2_r1_end") ||
-      (hx.pendingOptions || []).some((o) => o?.next === "hx_ch2_r1_end") ||
-      hx.history.some((h) => /在包间我吓死了|三人小群/.test(h.text || ""));
-    if (r1Evidence) {
-      addPendingAction("act_tuesday_start");
+  if ((monLunchDone || monPureDone) && !hasAct("act_tuesday_start") && !pastTue) {
+    if (monPureDone && !queued("hx_ch2_r1_pure")) {
+      const hasPureBody = hx.doneNodes.includes("hx_ch2_r1_pure") || hx.history.some((h) => /三人小群/.test(h.text || ""));
+      if (hasPureBody) {
+        addPendingAction("act_tuesday_start");
+      } else {
+        // F1: v17 interrupted hx_ch2_r1_pure right after time_divider -> resume node to deliver body + addAction once
+        hx.activeNode = "hx_ch2_r1_pure";
+        hx.activeNodeSettled = false;
+        interruptedNodes.push({ id: "hexuan", nodeId: "hx_ch2_r1_pure" });
+      }
+    } else if (monLunchDone && !queued("hx_ch2_r1_lunch")) {
+      const hasLunchEvidence =
+        hx.doneNodes.includes("hx_ch2_r1_lunch") ||
+        hx.doneNodes.includes("hx_ch2_r1_end") ||
+        (hx.pendingOptions || []).some((o) => o?.next === "hx_ch2_r1_end") ||
+        hx.history.some((h) => /在包间我吓死了/.test(h.text || ""));
+      if (hasLunchEvidence) {
+        addPendingAction("act_tuesday_start");
+      } else {
+        hx.activeNode = "hx_ch2_r1_lunch";
+        hx.activeNodeSettled = false;
+        interruptedNodes.push({ id: "hexuan", nodeId: "hx_ch2_r1_lunch" });
+      }
     }
   }
 
@@ -3147,24 +3379,32 @@ function ensureCh2ProgressionConsistency(interruptedNodes = []) {
 }
 
 function healLegacyStuckSaves(interruptedNodes = []) {
-  // Always run idempotent structural consistency checks (P0-01, P0-02, P1-05)
-  ensureOpeningNodeConsistency(interruptedNodes);
-  ensureCh2ProgressionConsistency(interruptedNodes);
+  // Always-run idempotent cross-chapter guards (F3, F4, F6, F8) BEFORE chapterRun early return
+  voidErroneousOvertimeTransfers();
+  cleanupExpiredAndLegacyRecallItems(interruptedNodes);
 
-  // P1-05: normalize any legacy v17 clinic booking pendingOptions & premature completion flag
+  // F6 & F8: normalize legacy v17 clinic booking options & correct premature bb_ch2_complete in ALL chapters without fabricating bookings
   const bbSt = gameState.chars.baibing;
+  const clinicDone = Number(gameState.actionCounts?.act_baibing_clinic || 0);
   if (bbSt && Array.isArray(bbSt.pendingOptions)) {
     bbSt.pendingOptions.forEach((opt) => {
-      if (opt && opt.addAction === "act_baibing_clinic" && opt.effects?.flag === "bb_ch2_complete") {
-        opt.effects.flag = "bb_ch2_4th_booked";
+      if (opt && opt.addAction === "act_baibing_clinic") {
+        if (opt.effects?.flag === "bb_ch2_complete") {
+          opt.effects.flag = "bb_ch2_4th_booked";
+        }
+        if (clinicDone < 3 && typeof opt.text === "string" && opt.text.includes("拿回最后¥500")) {
+          opt.text = "{{bbClinicBookBtn}}";
+        }
       }
     });
   }
-  if (!gameState.chapterRun && gameState.flags.bb_ch2_complete && !gameState.flags.bb_nda_signed && (gameState.actionCounts.act_baibing_clinic || 0) < 4) {
+  if (gameState.flags.bb_ch2_complete && !gameState.flags.bb_nda_signed && clinicDone < 4) {
     gameState.flags.bb_ch2_complete = false;
-    gameState.flags.bb_ch2_4th_booked = true;
-    addPendingAction("act_baibing_clinic");
   }
+
+  // Ch1-2 structural consistency checks (F1, F2)
+  ensureOpeningNodeConsistency(interruptedNodes);
+  ensureCh2ProgressionConsistency(interruptedNodes);
 
   if (gameState.chapterRun) {
     gameState.migrationVersion = SAVE_MIGRATION_VERSION;
@@ -3174,44 +3414,9 @@ function healLegacyStuckSaves(interruptedNodes = []) {
   const queued = (id, nodeId) => interruptedNodes.some((x) => x.id === id && x.nodeId === nodeId);
 
   if (needsLegacyMigration) {
-    // P1-03: expire legacy v17/v18 ayi_evidence timed recall texts that lack recallAt/recallPhase
-    Object.entries(gameState.chars || {}).forEach(([cid, st]) => {
-      if (!st || !Array.isArray(st.history)) return;
-      if (interruptedNodes.some((x) => x.id === cid)) return;
-      const cfg = storyData.characters?.[cid];
-      st.history.forEach((item, idx) => {
-        if (item && item.type === "text" && item.side === "left" && item.screenshotFlag === "ayi_evidence" && !item.recallAt && !item.recalled) {
-          const senderName = cfg ? resolveSender(cfg, item.sender).name : "对方";
-          const noticeText = `"${senderName}" 撤回了一条消息`;
-          st.history[idx] = { id: item.id, type: "notice", text: noticeText, nodeMsgKey: item.nodeMsgKey, recallPhase: "recalled" };
-          if (idx === st.history.length - 1) st.lastMsg = "[撤回了一条消息]";
-        }
-      });
-    });
-
-    // P1-02: void erroneous v18 heal_lq_01_overtime transfers on refuse/caught routes (never touch already-accepted balance)
     const wg = gameState.chars.work_group;
     const lq = gameState.chars.linqing;
-    const isRefuseOrCaught = Boolean(
-      wg?.doneNodes?.includes("wg_done_refuse") ||
-      gameState.flags.lq_no_overtime ||
-      lq?.doneNodes?.includes("lq_01_refuse") ||
-      lq?.doneNodes?.includes("lq_01_caught")
-    );
-    if (isRefuseOrCaught && lq && Array.isArray(lq.history)) {
-      let voidedAny = false;
-      lq.history.forEach((h) => {
-        if (h && h.type === "transfer" && !h.accepted && (String(h.nodeMsgKey || "").startsWith("heal_lq_01_overtime") || h.nodeId === "lq_01_overtime")) {
-          h.voided = true;
-          h.accepted = true;
-          h.note = "已作废（旧版误发）";
-          voidedAny = true;
-        }
-      });
-      if (voidedAny) {
-        lq.doneNodes = lq.doneNodes.filter((nid) => nid !== "lq_01_overtime");
-      }
-    }
+    const isRefuseOrCaught = isRefuseOrCaughtOvertimeState();
 
     // P1-01: Heal legacy reload mid-lq_01_overtime (missing ¥800 transfer card) ONLY on verified overtime route
     const lqNode = storyData.characters?.linqing?.nodes?.lq_01_overtime;

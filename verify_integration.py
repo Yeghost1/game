@@ -373,7 +373,7 @@ hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", 
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
 # Upgrade 5: Stage Presentation Layer (STAGE_PRESENTATION_SPEC + Section 7 checklist)
-chk("?v=17" in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=17 with Stage Layer DOM")
+chk("?v=18" in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=18 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -393,6 +393,18 @@ chk("audio" not in s35["actions"]["act_c3a_sat_bb_todo"].get("camEvent", {}), "R
 chk("z-index: 30;" in style_css_src and style_css_src.count("@keyframes pulse-snap") == 1, "Review Fix CSS P0: .cutscene-skip-btn z-index raised to 30 & duplicate pulse-snap removed")
 chk("stageBlurBreathe" not in addon_css_src and "stageSoftGlowBreathe" in addon_css_src and "scaleY(0.2)" in addon_css_src, "Review Fix CSS P1: GPU scaleY waveform & blur-free soft-glow breathe")
 chk("@media (min-width: 520px)" in style_css_src and "env(safe-area-inset-bottom)" in addon_css_src, "Review Fix CSS P1: Desktop phone-shell centering & safe-area-inset-bottom")
+
+
+# ====== 9. Final Audit v18 Regression Assertions (Items 1-8) ======
+chk("activeNodeCursor" in app_src and "activeNodeSettled" in app_src and "healLegacyStuckSaves" in app_src, "v18 P0-1: playNode cursor/settlement persistence & legacy stuck-save healer present")
+chk("isOnlyChapterTransitionOptions" in app_src and "ignoreChapterTransition" in app_src, "v18 P0-2: Ch2 action bar ignores pure Ch2->Ch3 transition options (breaks deadlock)")
+chk("inset-inline: 0;" in style_css_src and "margin-inline: auto;" in style_css_src and ".vn-modal-mask" not in style_css_src.split("@media (min-width: 520px)")[1].split("}")[0] and ".vn-modal-mask" in addon_css_src.split("@media (min-width: 520px)")[1], "v18 P1-3: Desktop 460px centering uses inset-inline/margin-inline & .vn-modal-mask rule sits in ch3_5_addon.css after base reset")
+chk(any(opt.get("addAction") == "act_baibing_clinic" and (opt.get("effects") or {}).get("flag") == "bb_ch2_4th_booked" for n in s1["characters"]["baibing"]["nodes"].values() for opt in n.get("options", [])) and s1["actions"]["act_baibing_clinic"]["variants"][3].get("setFlags", {}).get("bb_ch2_complete") is True and "confirmPendingClinicBeforeCh3" in app_src and "receiptKeys" in app_src, "v18 P1-4: 4th clinic booking separated from completion + receipt dedup + Ch3 entry confirmation modal")
+chk("renderTemplate(item.tag, gameState)" in eng_src and "renderTemplate(meta.tag, gameState)" in eng_src and "formatTextWithTime(tx.title)" in app_src and "formatTextWithTime(c.user)" in app_src and "formatTextWithTime(st.lastMsg" in app_src, "v18 P1-5: All ending tags, wallet, moments likes/comments, and contact previews run through template formatter")
+bb_moms = {m["id"]: m for m in s35["characters"]["baibing"].get("moments", [])}
+chk(bb_moms["bb_m_migratory"]["condition"].get("minTimeline") == 60 and bb_moms["bb_m_control_group"]["condition"].get("minTimeline") == 70 and "isMomentUnlocked(post, charId)" in app_src, "v18 P1-6: Future Baibing moments gated by monotonic minTimeline (60/70) & shared isMomentUnlocked guard")
+chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
+chk('const APP_ASSET_VERSION = "18";' in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "存档写入失败" in app_src, "v18 P2-8: Unified v18 asset/story cache version, chapter-specific retry UI, and saveGame error toast")
 
 for good, msg in checks:
     (ok if good else fail)(msg)

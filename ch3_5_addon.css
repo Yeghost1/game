@@ -324,3 +324,15 @@
   display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px;
   font-size: 10px; background: rgba(239, 68, 68, 0.14); color: #dc2626; font-weight: 600;
 }
+
+/* Desktop phone-shell centering for .vn-modal-mask (loaded after style.css) */
+@media (min-width: 520px) {
+  .vn-modal-mask {
+    inset-inline: 0;
+    margin-inline: auto;
+    max-width: 460px;
+    width: 100%;
+    box-sizing: border-box;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.45);
+  }
+}

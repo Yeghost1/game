@@ -1,5 +1,6 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
+const APP_ASSET_VERSION = "18";
 let DEBUG_SHOW_HINTS = false;
 const MONEY_SHOCK_WINDOW_MS = 60 * 1000;
 const MONEY_SHOCK_THRESHOLD = 1500;
@@ -73,6 +74,9 @@ const gameState = {
   likedMoments: {},
   likeRewarded: {},
   hasUnreadMoment: false,
+  timelineRank: 0,
+  reachedNodes: [],
+  receiptKeys: {},
   chars: {}
 };
 const triggerTimers = {};
@@ -119,11 +123,18 @@ function saveGame() {
       likedMoments: gameState.likedMoments,
       likeRewarded: gameState.likeRewarded,
       hasUnreadMoment: gameState.hasUnreadMoment,
+      timelineRank: gameState.timelineRank || 0,
+      reachedNodes: gameState.reachedNodes || [],
+      receiptKeys: gameState.receiptKeys || {},
       chars: gameState.chars
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
   } catch (err) {
     console.warn("存档失败:", err);
+    if (!saveGame._lastWarnAt || Date.now() - saveGame._lastWarnAt > 8000) {
+      saveGame._lastWarnAt = Date.now();
+      showToast("存档写入失败，请检查浏览器存储空间或隐私模式");
+    }
   }
 }
 
@@ -274,8 +285,8 @@ function renderWallet() {
   ledgerListEl.innerHTML = gameState.transactions.map((tx) => `
     <div class="ledger-item">
       <div class="ledger-left">
-        <div class="ledger-title">${tx.title}${tx.overdraft ? '<span class="ledger-overdraft-tag">透支 +10压</span>' : ""}</div>
-        <div class="ledger-meta">${tx.time}${tx.note ? ` · ${tx.note}` : ""}</div>
+        <div class="ledger-title">${formatTextWithTime(tx.title)}${tx.overdraft ? '<span class="ledger-overdraft-tag">透支 +10压</span>' : ""}</div>
+        <div class="ledger-meta">${formatTextWithTime(tx.time)}${tx.note ? ` · ${formatTextWithTime(tx.note)}` : ""}</div>
       </div>
       <div class="ledger-right">
         <div class="ledger-amount ${tx.type}">${tx.type === "in" ? "+" : "-"}¥${tx.amount.toFixed(2)}</div>
@@ -334,9 +345,36 @@ function checkCondition(cond, charId) {
     if (op === "<=" && !(l <= r)) return false;
     if (op === "==" && !(l === r)) return false;
   }
+  if (cond.minTimeline !== undefined && (gameState.timelineRank || 0) < cond.minTimeline) return false;
+  if (Array.isArray(cond.reachedAnyNode) && cond.reachedAnyNode.length) {
+    const reached = gameState.reachedNodes || [];
+    if (!cond.reachedAnyNode.some((nid) => reached.includes(nid))) return false;
+  }
   if (cond.doneNode && !st?.doneNodes?.includes(cond.doneNode)) return false;
   if (cond.doneAction && !gameState.doneActions.includes(cond.doneAction)) return false;
   return true;
+}
+
+function getChapterNodeTimelineRank(nodeId) {
+  if (!nodeId || typeof nodeId !== "string") return 0;
+  if (nodeId.startsWith("c3a_fri")) return 10;
+  if (nodeId.startsWith("c3a_sat")) return 20;
+  if (nodeId.startsWith("c3a_sun")) return 30;
+  if (nodeId.startsWith("c3b_mon")) return 40;
+  if (nodeId.startsWith("c3b_tue")) return 50;
+  if (nodeId.startsWith("c3b_wed")) return 60;
+  if (nodeId.startsWith("c3c_thu")) return 70;
+  if (nodeId.startsWith("c3c_fri")) return 80;
+  if (nodeId.startsWith("c4_sat")) return 90;
+  if (nodeId.startsWith("c4_mon") || nodeId.startsWith("c4_hearing") || nodeId === "c4_route_resolver") return 100;
+  if (nodeId.startsWith("c5_")) return 110;
+  return 0;
+}
+
+function isMomentUnlocked(post, charId) {
+  if (!post) return false;
+  if (!post.condition) return true;
+  return checkCondition(post.condition, charId);
 }
 
 function syncWorldState(notify = true) {
@@ -359,14 +397,23 @@ function addPendingAction(actionId) {
   if (!inChapterUpdate) showToast(`新增待办：${formatTextWithTime(act.title)}`);
 }
 
-function getBlockingChatForActionBar(excludeCharId = null) {
+function isOnlyChapterTransitionOptions(st) {
+  if (!st || !Array.isArray(st.pendingOptions) || !st.pendingOptions.length) return false;
+  return st.pendingOptions.every((opt) => opt && opt.next && chapterIndex.has(opt.next));
+}
+
+function getBlockingChatForActionBar(excludeCharId = null, opts = {}) {
+  const ignoreChapterTransition = Boolean(opts.ignoreChapterTransition);
   for (const [id, st] of Object.entries(gameState.chars || {})) {
     if (!st || !st.unlocked || id === excludeCharId) continue;
     const cfg = storyData.characters?.[id];
     const name = formatTextWithTime(cfg?.name || id);
     if (st.playing) return { id, name, reason: "正在输入消息" };
-    if (st.pendingOptions && st.pendingOptions.length > 0) return { id, name, reason: "有未选分支" };
     if ((st.unread || 0) > 0 && st.history && st.history.length > 0) return { id, name, reason: "有未读消息" };
+    if (st.pendingOptions && st.pendingOptions.length > 0) {
+      if (ignoreChapterTransition && !gameState.chapterRun && isOnlyChapterTransitionOptions(st)) continue;
+      return { id, name, reason: "有未选分支" };
+    }
   }
   return null;
 }
@@ -386,7 +433,7 @@ function renderActionBar() {
     return;
   }
 
-  const blocker = getBlockingChatForActionBar();
+  const blocker = getBlockingChatForActionBar(null, { ignoreChapterTransition: true });
   actionBarEl.classList.remove("hidden");
   actionBarEl.innerHTML = visible.map((id) => {
     const act = storyData.actions[id];
@@ -406,7 +453,7 @@ function renderActionBar() {
 
   actionBarEl.querySelectorAll(".action-go-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const curBlocker = getBlockingChatForActionBar();
+      const curBlocker = getBlockingChatForActionBar(null, { ignoreChapterTransition: true });
       if (curBlocker) {
         btn.classList.remove("shake");
         void btn.offsetWidth;
@@ -1059,12 +1106,24 @@ function finishCutscene() {
   }
 
   if (act.rewardMoney) {
-    recordTransaction(
-      Number(act.rewardMoney),
-      act.rewardTitle || `返还 · ${act.title}`,
-      act.rewardNote || "按约返还",
-      true
-    );
+    const receiptKey = actionId === "act_baibing_clinic"
+      ? `clinic_refund_${gameState.actionCounts[actionId]}`
+      : `${actionId}_reward_${gameState.actionCounts[actionId]}`;
+    gameState.receiptKeys = gameState.receiptKeys || {};
+    const allowClinicRefund = actionId !== "act_baibing_clinic" || gameState.actionCounts[actionId] <= 4;
+    if (allowClinicRefund && !gameState.receiptKeys[receiptKey]) {
+      gameState.receiptKeys[receiptKey] = true;
+      recordTransaction(
+        Number(act.rewardMoney),
+        formatTextWithTime(act.rewardTitle || `返还 · ${act.title}`),
+        formatTextWithTime(act.rewardNote || "按约返还"),
+        true
+      );
+    }
+  }
+  if (actionId === "act_baibing_clinic" && (gameState.actionCounts[actionId] || 0) >= 4) {
+    gameState.flags.bb_ch2_4th_booked = false;
+    gameState.flags.bb_ch2_complete = true;
   }
 
   if (act.setFlags) Object.assign(gameState.flags, act.setFlags);
@@ -1075,7 +1134,7 @@ function finishCutscene() {
   triggerOtherConfig(act.triggerOther);
   saveGame();
   syncWorldState(true);
-  if (act.finishToast) showToast(act.finishToast);
+  if (act.finishToast) showToast(formatTextWithTime(act.finishToast));
 }
 
 cutsceneStage.addEventListener("click", (e) => {
@@ -1116,11 +1175,12 @@ function syncUnlockedChats(notify = true) {
       st.updatedAt = Date.now();
       st.unread = cfg.initialUnread ?? 1;
       if (cfg.unlockNotice) {
-        st.history.push({ id: `m_${msgSeq++}`, type: "notice", text: cfg.unlockNotice });
-        st.lastMsg = cfg.initialPreview || cfg.unlockNotice;
+        const noticeFormatted = formatTextWithTime(cfg.unlockNotice);
+        st.history.push({ id: `m_${msgSeq++}`, type: "notice", text: noticeFormatted });
+        st.lastMsg = formatTextWithTime(cfg.initialPreview || cfg.unlockNotice);
       }
       changed = true;
-      if (notify) showToast(`新群聊：${cfg.name}`);
+      if (notify) showToast(`新群聊：${formatTextWithTime(cfg.name)}`);
       if (cfg.autoPlayOnUnlock && cfg.startNode && !st.started) {
         st.started = true;
         setTimeout(() => playNode(id, cfg.startNode), 600);
@@ -1173,7 +1233,7 @@ function syncUnlockedMoments(markUnread = true) {
     (cfg.moments || []).forEach((post, idx) => {
       if (!post.condition) return;
       const key = post.id || `${charId}_${idx}`;
-      if (checkCondition(post.condition, charId) && !gameState.momentUnlockTimes[key]) {
+      if (isMomentUnlocked(post, charId) && !gameState.momentUnlockTimes[key]) {
         gameState.momentUnlockTimes[key] = now + offset++;
         newlyUnlocked = true;
       }
@@ -1191,6 +1251,7 @@ function syncUnlockedMoments(markUnread = true) {
 }
 
 function handleMomentLike(post, postKey, charId) {
+  if (!isMomentUnlocked(post, charId)) return;
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
   const wasLiked = gameState.likedMoments[postKey] !== undefined
@@ -1252,7 +1313,7 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
     ? gameState.likedMoments[postKey]
     : (post.likes || []).includes("我");
 
-  const baseLikes = (post.likes || []).filter((u) => u !== "我");
+  const baseLikes = (post.likes || []).filter((u) => u !== "我").map((u) => formatTextWithTime(u));
   const displayLikes = isLiked ? [...baseLikes, "我"] : baseLikes;
 
   const imgsHtml = (post.images || []).map((src) => `<img src="${src}" alt="朋友圈图片" />`).join("");
@@ -1265,7 +1326,7 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
     if (hasLikes) interactHtml += `<div class="moment-likes">♡ ${displayLikes.join("，")}</div>`;
     if (hasComments) {
       interactHtml += `<div class="moment-comments">` +
-        post.comments.map((c) => `<div class="moment-comment-item"><span class="moment-comment-user">${c.user}</span>：${c.text}</div>`).join("") +
+        post.comments.map((c) => `<div class="moment-comment-item"><span class="moment-comment-user">${formatTextWithTime(c.user)}</span>：${formatTextWithTime(c.text)}</div>`).join("") +
         `</div>`;
     }
     interactHtml += `</div>`;
@@ -1274,11 +1335,11 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
   card.innerHTML = `
     <div class="moment-post-avatar" style="background-image: url('${cfg.avatar}')"></div>
     <div class="moment-post-body">
-      <div class="moment-post-author">${cfg.name}</div>
+      <div class="moment-post-author">${formatTextWithTime(cfg.name)}</div>
       <div class="moment-post-text">${formatTextWithTime(post.text)}</div>
       ${imgsHtml ? `<div class="moment-post-images">${imgsHtml}</div>` : ""}
       <div class="moment-post-meta">
-        <span>${post.displayTime || post.time || "刚刚"}</span>
+        <span>${formatTextWithTime(post.displayTime || post.time || "刚刚")}</span>
         <button class="moment-like-btn ${isLiked ? "liked" : ""}">${isLiked ? "♥ 已赞" : "♡ 赞"}</button>
       </div>
       ${interactHtml}
@@ -1315,7 +1376,7 @@ function renderGlobalMoments() {
   Object.entries(storyData.characters || {}).forEach(([charId, cfg]) => {
     if (cfg.isGroup) return;
     (cfg.moments || []).forEach((post, idx) => {
-      if (!checkCondition(post.condition, charId)) return;
+      if (!isMomentUnlocked(post, charId)) return;
       const postKey = post.id || `${charId}_${idx}`;
       const sortKey = post.condition
         ? (gameState.momentUnlockTimes[postKey] || 1000000 + (post.order || 0))
@@ -1363,10 +1424,10 @@ function renderChatList() {
       </div>
       <div class="chat-item-info">
         <div class="chat-item-top">
-          <div class="chat-item-name">${cfg.name}<span class="chat-item-role">${cfg.role || ""}</span></div>
+          <div class="chat-item-name">${formatTextWithTime(cfg.name)}<span class="chat-item-role">${formatTextWithTime(cfg.role || "")}</span></div>
           <div class="chat-item-time">${st.lastTime || ""}</div>
         </div>
-        <div class="chat-item-preview">${pending}${mentionHtml}${st.lastMsg || "点击开始聊天"}</div>
+        <div class="chat-item-preview">${pending}${mentionHtml}${formatTextWithTime(st.lastMsg || "点击开始聊天")}</div>
       </div>
     `;
     item.addEventListener("click", () => openChat(charId));
@@ -1407,15 +1468,45 @@ function stopCurrentVoice() {
   AudioManager.stopVoice();
 }
 
+function buildRecorderShotCard(meta = {}) {
+  const sec = Number(meta.durationSec || 25);
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+  const ss = String(sec % 60).padStart(2, "0");
+  const card = document.createElement("div");
+  card.className = "recorder-shot-card";
+  const heights = [6, 12, 18, 10, 22, 16, 24, 14, 20, 9, 17, 23, 13, 19, 11, 15, 8, 12];
+  const waveHtml = heights.map((h) => `<span style="height:${h}px"></span>`).join("");
+  card.innerHTML = `
+    <div class="recorder-shot-top"><span>● REC · 已保存</span><span>${formatTextWithTime(meta.subtitle || "原始音频加密备份")}</span></div>
+    <div class="recorder-shot-time">${mm}:${ss}</div>
+    <div class="recorder-shot-wave">${waveHtml}</div>
+    <div class="recorder-shot-file">${formatTextWithTime(meta.filename || "茶水间备份_原始录音.m4a")}</div>
+  `;
+  return card;
+}
+
+function openRecorderPreview(meta) {
+  let overlay = document.querySelector(".image-preview-overlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.className = "image-preview-overlay";
+    overlay.addEventListener("click", () => overlay.classList.remove("show"));
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML = "";
+  overlay.appendChild(buildRecorderShotCard(meta));
+  overlay.classList.add("show");
+}
+
 function openImagePreview(src) {
   let overlay = document.querySelector(".image-preview-overlay");
   if (!overlay) {
     overlay = document.createElement("div");
     overlay.className = "image-preview-overlay";
-    overlay.innerHTML = `<img src="" alt="大图预览" />`;
     overlay.addEventListener("click", () => overlay.classList.remove("show"));
     document.body.appendChild(overlay);
   }
+  overlay.innerHTML = `<img src="" alt="大图预览" />`;
   overlay.querySelector("img").src = src;
   overlay.classList.add("show");
 }
@@ -1719,22 +1810,31 @@ function createMessageNode(item, charId, animate = false) {
     }
     contentHost.appendChild(wrapper);
   } else if (item.type === "image") {
-    const makeImgPh = () => {
-      const ph = document.createElement("div");
-      ph.className = "media-placeholder";
-      ph.innerHTML = `<span>🖼️ ${item.placeholder || "待填充照片"}</span><span class="ph-path">${item.src || "未指定路径"}</span>`;
-      return ph;
-    };
-    if (!item.src) {
-      contentHost.appendChild(makeImgPh());
+    const recMeta = item.recorderCard || (item.src === "media/ayi_record_28s_phone.jpg"
+      ? { durationSec: 25, filename: "茶水间备份_原始录音.m4a", subtitle: "原始音频加密备份" }
+      : null);
+    if (recMeta) {
+      const card = buildRecorderShotCard(recMeta);
+      card.addEventListener("click", () => openRecorderPreview(recMeta));
+      contentHost.appendChild(card);
     } else {
-      const img = document.createElement("img");
-      img.className = "msg-image";
-      img.src = item.src;
-      img.onload = () => scrollToBottom(false);
-      img.onerror = () => img.replaceWith(makeImgPh());
-      img.addEventListener("click", () => openImagePreview(item.src));
-      contentHost.appendChild(img);
+      const makeImgPh = () => {
+        const ph = document.createElement("div");
+        ph.className = "media-placeholder";
+        ph.innerHTML = `<span>🖼️ ${formatTextWithTime(item.placeholder || "待填充照片")}</span><span class="ph-path">${item.src || "未指定路径"}</span>`;
+        return ph;
+      };
+      if (!item.src) {
+        contentHost.appendChild(makeImgPh());
+      } else {
+        const img = document.createElement("img");
+        img.className = "msg-image";
+        img.src = item.src;
+        img.onload = () => scrollToBottom(false);
+        img.onerror = () => img.replaceWith(makeImgPh());
+        img.addEventListener("click", () => openImagePreview(item.src));
+        contentHost.appendChild(img);
+      }
     }
   } else if (item.type === "video") {
     const makeVidPh = () => {
@@ -1997,6 +2097,34 @@ function setTypingTitle(charId, text) {
   }
 }
 
+function confirmPendingClinicBeforeCh3() {
+  return new Promise((resolve) => {
+    let mask = document.getElementById("vn-ch3-clinic-modal");
+    if (!mask) {
+      mask = document.createElement("div");
+      mask.id = "vn-ch3-clinic-modal";
+      mask.className = "vn-modal-mask";
+      document.body.appendChild(mask);
+    }
+    mask.innerHTML = `
+      <div class="vn-name-card">
+        <h3>还有已预约未完成的诊疗</h3>
+        <p>你已预约「${formatTextWithTime("{{bb}}诊所第四次诊疗")}」，完成后可按约返还最后 ¥500 押金并完成第一阶段协议。若现在直接进入第三章，将视作放弃本次预约，最后 ¥500 押金无法返还。</p>
+        <div class="vn-name-actions">
+          <button class="vn-btn vn-btn-primary" id="vn-clinic-go">先去完成诊疗</button>
+          <button class="vn-btn vn-btn-ghost" id="vn-clinic-forfeit">放弃押金并进入第三章</button>
+        </div>
+      </div>`;
+    mask.classList.remove("hidden");
+    const close = (val) => {
+      mask.classList.add("hidden");
+      resolve(val);
+    };
+    mask.querySelector("#vn-clinic-go").onclick = () => close("go_clinic");
+    mask.querySelector("#vn-clinic-forfeit").onclick = () => close("forfeit");
+  });
+}
+
 async function handleOptionClick(charId, opt) {
   if (gameState.chapterRun) return selectChapterOption(charId,opt);
   if (opt.next && chapterIndex.has(opt.next)) {
@@ -2016,6 +2144,24 @@ async function handleOptionClick(charId, opt) {
       const actTitle = formatTextWithTime(firstAct?.title || "未完成待办");
       showToast(`还有未完成的第二章待办「${actTitle}」，请先处理后再进入第三章`);
       return;
+    }
+    const hasUnfulfilledClinic = Boolean(
+      gameState.flags.bb_ch2_4th_booked &&
+      (gameState.actionCounts.act_baibing_clinic || 0) < 4 &&
+      gameState.pendingActions.includes("act_baibing_clinic")
+    );
+    if (hasUnfulfilledClinic) {
+      const decision = await confirmPendingClinicBeforeCh3();
+      if (decision === "go_clinic") {
+        closeChat();
+        startCutscene("act_baibing_clinic");
+        return;
+      }
+      if (decision !== "forfeit") return;
+      gameState.flags.bb_ch2_4th_booked = false;
+      gameState.flags.bb_ch2_complete = false;
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== "act_baibing_clinic");
+      saveGame();
     }
   }
   const cfg = storyData.characters[charId];
@@ -2115,7 +2261,48 @@ async function handleOptionClick(charId, opt) {
   }
 }
 
-async function playNode(charId, nodeId) {
+function legacyHistoryMatchesNodeMsg(h, rawMsg) {
+  if (!h) return false;
+  const msg = typeof rawMsg === "string" ? { type: "text", text: rawMsg } : (rawMsg || {});
+  const type = msg.type || "text";
+  if (type === "fake_typing") return true;
+  if (type === "time_divider") return h.type === "time_divider";
+  if (type === "notice") return h.type === "notice" && h.text === formatTextWithTime(msg.text);
+  if (type === "recall") return h.type === "notice" && /撤回了一条消息/.test(h.text || "");
+  if (h.side === "right") return false;
+  if (type === "transfer") return h.type === "transfer" && Number(h.amount) === Number(msg.amount || 0);
+  if (type === "voice") return h.type === "voice";
+  if (type === "image" || type === "video" || type === "sticker") {
+    if (h.type !== type) return false;
+    const src = resolveMediaSrc(msg.src);
+    return !src || !h.src || h.src === src;
+  }
+  return h.type === "text" && h.text === formatTextWithTime(msg.text);
+}
+
+// v17 saves interrupted mid-node keep activeNode but have no cursor/runId, and their
+// delivered messages carry no nodeMsgKey. Match the delivered prefix against the tail of
+// history, tag those items, and advance the cursor so the resume neither duplicates nor drops.
+function adoptLegacyNodeMessages(st, node, runId) {
+  const msgs = node.messages || [];
+  const hist = st.history || [];
+  for (let k = msgs.length; k >= 1; k--) {
+    const storedIdx = [];
+    for (let i = 0; i < k; i++) {
+      const m = typeof msgs[i] === "string" ? { type: "text" } : (msgs[i] || {});
+      if (m.type !== "fake_typing") storedIdx.push(i);
+    }
+    if (!storedIdx.length || hist.length < storedIdx.length) continue;
+    const tail = hist.slice(hist.length - storedIdx.length);
+    if (storedIdx.every((mi, j) => !tail[j].nodeMsgKey && legacyHistoryMatchesNodeMsg(tail[j], msgs[mi]))) {
+      storedIdx.forEach((mi, j) => { tail[j].nodeMsgKey = runId + "#" + mi; });
+      st.activeNodeCursor = k;
+      return;
+    }
+  }
+}
+
+async function playNode(charId, nodeId, resume = false) {
   if (gameState.chapterRun) return;
   if (nodeId === "xt_ch2_r4") gameState.chars[charId].started = true;
   const cfg = storyData.characters[charId];
@@ -2130,115 +2317,167 @@ async function playNode(charId, nodeId) {
   }
 
   const savedOptions = st.pendingOptions || [];
+  const isResuming = Boolean(resume && st.activeNode === nodeId);
+  let legacyResume = false;
+  if (!isResuming) {
+    st.activeNode = nodeId;
+    st.activeNodeCursor = 0;
+    st.activeNodeSettled = false;
+    st.activeNodeRunId = `${nodeId}_${Date.now()}_${msgSeq}`;
+  } else {
+    legacyResume = !st.activeNodeRunId && !Number.isFinite(st.activeNodeCursor);
+    st.activeNodeCursor = Number.isFinite(st.activeNodeCursor) ? st.activeNodeCursor : 0;
+    st.activeNodeRunId = st.activeNodeRunId || `${nodeId}_resume_${msgSeq}`;
+  }
+  const runId = st.activeNodeRunId;
+  if (isResuming && legacyResume) adoptLegacyNodeMessages(st, node, runId);
   st.playing = true;
-  st.activeNode = nodeId;
   if (activeCharId === charId) renderOptions(charId);
   saveGame();
 
-  for (const rawMsg of node.messages || []) {
+  const msgs = node.messages || [];
+  const hasNodeMsg = (key, fallbackPred) => st.history.some((h) => h.nodeMsgKey === key || (fallbackPred && fallbackPred(h)));
+
+  for (let i = st.activeNodeCursor; i < msgs.length; i++) {
     if (gameState.chapterRun) return;
+    const rawMsg = msgs[i];
     const msg = typeof rawMsg === "string" ? { type: "text", text: rawMsg } : rawMsg;
+    const msgKey = `${runId}#${i}`;
 
     if (msg.type === "time_divider") {
-      pushHistory(charId, { type: "time_divider", text: formatTextWithTime(msg.text || "{{gameTime}}") });
+      const txt = formatTextWithTime(msg.text || "{{gameTime}}");
+      if (!hasNodeMsg(msgKey)) {
+        pushHistory(charId, { type: "time_divider", text: txt, nodeMsgKey: msgKey });
+      }
     } else if (msg.type === "notice") {
-      pushHistory(charId, { type: "notice", text: formatTextWithTime(msg.text) });
-      await sleep(300);
+      const txt = formatTextWithTime(msg.text);
+      if (!hasNodeMsg(msgKey)) {
+        pushHistory(charId, { type: "notice", text: txt, nodeMsgKey: msgKey });
+        await sleep(300);
+      }
     } else if (msg.type === "fake_typing") {
       if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
       await sleep(msg.duration || 2200);
       if (!cfg.isGroup) setTypingTitle(charId, null);
       await sleep(msg.gap || 700);
     } else if (msg.type === "recall") {
-      await sleep(350 + Math.random() * 300);
-      if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
-      await sleep(calcTypingTime(msg.text, msg.typingTime));
-      if (!cfg.isGroup) setTypingTitle(charId, null);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(350 + Math.random() * 300);
+        if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
+        await sleep(calcTypingTime(msg.text, msg.typingTime));
+        if (!cfg.isGroup) setTypingTitle(charId, null);
 
-      const text = formatTextWithTime(msg.text);
-      const item = pushHistory(charId, {
-        type: "text",
-        side: "left",
-        sender: msg.sender,
-        text,
-        screenshotFlag: msg.screenshotFlag || null,
-        screenshotToast: msg.screenshotToast || null
-      }, text);
-      await sleep(msg.stay || (msg.screenshotFlag ? 5000 : 1800));
+        const text = formatTextWithTime(msg.text);
+        const item = pushHistory(charId, {
+          type: "text",
+          side: "left",
+          sender: msg.sender,
+          text,
+          nodeMsgKey: msgKey,
+          screenshotFlag: msg.screenshotFlag || null,
+          screenshotToast: msg.screenshotToast || null
+        }, text);
+        await sleep(msg.stay || (msg.screenshotFlag ? 5000 : 1800));
 
-      const senderName = resolveSender(cfg, msg.sender).name;
-      const noticeText = `"${senderName}" 撤回了一条消息`;
-      const idx = st.history.findIndex((h) => h.id === item.id);
-      if (idx !== -1) st.history[idx] = { id: item.id, type: "notice", text: noticeText };
-      st.lastMsg = "[撤回了一条消息]";
-      if (activeCharId === charId) {
-        const oldEl = chatBox.querySelector(`[data-msg-id="${item.id}"]`);
-        if (oldEl) oldEl.replaceWith(createMessageNode({ type: "notice", text: noticeText }, charId, false));
+        const senderName = resolveSender(cfg, msg.sender).name;
+        const noticeText = `"${senderName}" 撤回了一条消息`;
+        const idx = st.history.findIndex((h) => h.id === item.id);
+        if (idx !== -1) st.history[idx] = { id: item.id, type: "notice", text: noticeText, nodeMsgKey: msgKey };
+        st.lastMsg = "[撤回了一条消息]";
+        if (activeCharId === charId) {
+          const oldEl = chatBox.querySelector(`[data-msg-id="${item.id}"]`);
+          if (oldEl) oldEl.replaceWith(createMessageNode({ type: "notice", text: noticeText }, charId, false));
+        }
+        renderChatList();
+        saveGame();
+        await sleep(600);
       }
-      renderChatList();
-      saveGame();
-      await sleep(600);
     } else if (msg.type === "transfer") {
-      await sleep(500);
       const amt = Number(msg.amount || 0);
-      pushHistory(charId, {
-        type: "transfer",
-        side: "left",
-        sender: msg.sender,
-        amount: amt,
-        note: msg.note || "请收款",
-        acceptEffects: msg.acceptEffects || null,
-        accepted: false
-      }, `[转账] ¥${amt}`);
-      await sleep(450);
+      const noteTxt = formatTextWithTime(msg.note || "请收款");
+      if (!hasNodeMsg(msgKey, (h) => h.type === "transfer" && h.side === "left" && Number(h.amount) === amt && h.note === noteTxt && h.nodeId === nodeId)) {
+        await sleep(500);
+        pushHistory(charId, {
+          type: "transfer",
+          side: "left",
+          sender: msg.sender,
+          amount: amt,
+          note: noteTxt,
+          acceptEffects: msg.acceptEffects || null,
+          accepted: false,
+          nodeId,
+          nodeMsgKey: msgKey
+        }, `[转账] ¥${amt}`);
+        await sleep(450);
+      }
     } else if (msg.type === "voice") {
-      await sleep(350);
-      if (!cfg.isGroup) setTypingTitle(charId, "对方正在讲话...");
-      await sleep(Math.min((msg.duration || 4) * 320, 2000));
-      if (!cfg.isGroup) setTypingTitle(charId, null);
-      pushHistory(charId, {
-        type: "voice",
-        side: "left",
-        sender: msg.sender,
-        duration: msg.duration || 5,
-        audio: resolveMediaSrc(msg.audio || msg.src) || "",
-        transcript: msg.transcript || ""
-      }, "[语音]");
-      await sleep(400);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(350);
+        if (!cfg.isGroup) setTypingTitle(charId, "对方正在讲话...");
+        await sleep(Math.min((msg.duration || 4) * 320, 2000));
+        if (!cfg.isGroup) setTypingTitle(charId, null);
+        pushHistory(charId, {
+          type: "voice",
+          side: "left",
+          sender: msg.sender,
+          duration: msg.duration || 5,
+          audio: resolveMediaSrc(msg.audio || msg.src) || "",
+          transcript: msg.transcript || "",
+          nodeMsgKey: msgKey
+        }, "[语音]");
+        await sleep(400);
+      }
     } else if (msg.type === "image") {
-      await sleep(550);
-      pushHistory(charId, { type: "image", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder }, "[图片]");
-      await sleep(450);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(550);
+        pushHistory(charId, { type: "image", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder, recorderCard: msg.recorderCard, nodeMsgKey: msgKey }, "[图片]");
+        await sleep(450);
+      }
     } else if (msg.type === "video") {
-      await sleep(550);
-      pushHistory(charId, { type: "video", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder }, "[视频]");
-      await sleep(450);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(550);
+        pushHistory(charId, { type: "video", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder, nodeMsgKey: msgKey }, "[视频]");
+        await sleep(450);
+      }
     } else if (msg.type === "sticker") {
-      await sleep(400);
-      pushHistory(charId, { type: "sticker", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder }, "[动画表情]");
-      await sleep(400);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(400);
+        pushHistory(charId, { type: "sticker", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder, nodeMsgKey: msgKey }, "[动画表情]");
+        await sleep(400);
+      }
     } else {
-      await sleep(350 + Math.random() * 350);
-      if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
-      await sleep(calcTypingTime(msg.text, msg.typingTime));
-      if (!cfg.isGroup) setTypingTitle(charId, null);
       const text = formatTextWithTime(msg.text);
-      pushHistory(charId, {
-        type: "text",
-        side: "left",
-        sender: msg.sender,
-        mentionMe: Boolean(msg.mentionMe),
-        text
-      }, text);
-      await sleep(250 + Math.random() * 250);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(350 + Math.random() * 350);
+        if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
+        await sleep(calcTypingTime(msg.text, msg.typingTime));
+        if (!cfg.isGroup) setTypingTitle(charId, null);
+        pushHistory(charId, {
+          type: "text",
+          side: "left",
+          sender: msg.sender,
+          mentionMe: Boolean(msg.mentionMe),
+          text,
+          nodeMsgKey: msgKey
+        }, text);
+        await sleep(250 + Math.random() * 250);
+      }
     }
+
+    st.activeNodeCursor = i + 1;
+    saveGame();
   }
 
   if (gameState.chapterRun) return;
   st.playing = false;
+  if (!st.activeNodeSettled) {
+    st.activeNodeSettled = true;
+    if (!st.doneNodes.includes(nodeId)) st.doneNodes.push(nodeId);
+    if (node.addAction) addPendingAction(node.addAction);
+  }
   st.activeNode = null;
-  if (!st.doneNodes.includes(nodeId)) st.doneNodes.push(nodeId);
-  if (node.addAction) addPendingAction(node.addAction);
+  st.activeNodeCursor = 0;
+  st.activeNodeRunId = null;
 
   syncWorldState(true);
 
@@ -2280,7 +2519,7 @@ function renderSingleMomentsFeed(charId) {
         : (post.order || 0);
       return { post, postKey, sortKey };
     })
-    .filter(({ post }) => checkCondition(post.condition, charId))
+    .filter(({ post }) => isMomentUnlocked(post, charId))
     .sort((a, b) => b.sortKey - a.sortKey);
 
   if (!visiblePosts.length) {
@@ -2454,9 +2693,10 @@ async function init() {
   setInterval(applyThemeByTime, 60000);
   setInterval(tickRecallChallenges, 1000);
 
+  let loadingLabel = "主剧情 (story.json)";
   try {
-    const res = await fetch(`story.json?t=${Date.now()}`);
-    if (!res.ok) throw new Error("无法加载 story.json");
+    const res = await fetch(`story.json?v=${APP_ASSET_VERSION}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     storyData = await res.json();
 
     // SVG avatars contain single quotes, including in CSS url() attributes.
@@ -2482,8 +2722,9 @@ async function init() {
     rename(storyData);
     for (const [key,id] of Object.entries(chapterContacts)) storyData.characters[id].name = gameState.names[key];
     try {
-      const extra = await fetch("story_ch3_5.json?v=15");
-      if (!extra.ok) throw Error(extra.status);
+      loadingLabel = "第 3–5 章扩展剧情 (story_ch3_5.json)";
+      const extra = await fetch(`story_ch3_5.json?v=${APP_ASSET_VERSION}`);
+      if (!extra.ok) throw new Error(`HTTP ${extra.status}`);
       installChapters(await extra.json());
     } catch (error) {
       if (saved?.chapterRun) throw error;
@@ -2508,6 +2749,9 @@ async function init() {
       gameState.likedMoments = saved.likedMoments || {};
       gameState.likeRewarded = saved.likeRewarded || {};
       gameState.hasUnreadMoment = saved.hasUnreadMoment || false;
+      gameState.timelineRank = saved.timelineRank || 0;
+      gameState.reachedNodes = saved.reachedNodes || [];
+      gameState.receiptKeys = saved.receiptKeys || {};
     } else {
       gameState.gameTime = storyData.initialGameTime || "周五 16:30";
       gameState.money = storyData.initialMoney ?? 8000;
@@ -2527,6 +2771,7 @@ async function init() {
       ];
     }
 
+    const interruptedNodes = [];
     Object.entries(storyData.characters).forEach(([id, cfg], idx) => {
       const savedChar = saved?.chars?.[id];
       if (savedChar) {
@@ -2537,10 +2782,13 @@ async function init() {
         savedChar.pendingTriggers = savedChar.pendingTriggers || [];
         if (!savedChar.history || savedChar.history.length === 0) {
           savedChar.started = false;
-        } else if (savedChar.activeNode && !savedChar.pendingOptions?.length) {
-          savedChar.pendingOptions = cfg.nodes?.[savedChar.activeNode]?.options || [];
+          savedChar.activeNode = null;
+          savedChar.activeNodeCursor = 0;
+        } else if (savedChar.activeNode && !savedChar.activeNodeSettled && !gameState.chapterRun && cfg.nodes?.[savedChar.activeNode]) {
+          interruptedNodes.push({ id, nodeId: savedChar.activeNode });
+        } else {
+          savedChar.activeNode = null;
         }
-        savedChar.activeNode = null;
         gameState.chars[id] = savedChar;
       } else {
         gameState.chars[id] = {
@@ -2553,9 +2801,11 @@ async function init() {
           pendingTriggers: [],
           playing: false,
           activeNode: null,
+          activeNodeCursor: 0,
+          activeNodeSettled: false,
           started: false,
           unread: cfg.initialUnread ?? 1,
-          lastMsg: cfg.initialPreview || "点击查看消息",
+          lastMsg: formatTextWithTime(cfg.initialPreview || "点击查看消息"),
           lastTime: getGameClockShort(),
           updatedAt: now - idx * 1000
         };
@@ -2576,7 +2826,13 @@ async function init() {
     for (const [k, v] of Object.entries(defaultFlags)) {
       if (gameState.flags[k] === undefined) gameState.flags[k] = v;
     }
+    if (gameState.chapterRun?.id) {
+      const rank = getChapterNodeTimelineRank(gameState.chapterRun.id);
+      if (rank > (gameState.timelineRank || 0)) gameState.timelineRank = rank;
+      if (!gameState.reachedNodes.includes(gameState.chapterRun.id)) gameState.reachedNodes.push(gameState.chapterRun.id);
+    }
     if (storyData.routes) restoreChapters();
+    healLegacyStuckSaves(interruptedNodes);
     updateGameTimeUI();
     syncWorldState(false);
     renderChatList();
@@ -2584,10 +2840,93 @@ async function init() {
     renderWallet();
     tickRecallChallenges();
     saveGame();
+    interruptedNodes.forEach(({ id, nodeId }) => playNode(id, nodeId, true));
     if (gameState.chapterRun?.ending && storyData.routes && !document.getElementById("vn-ending-modal")) showChapterEnding();
   } catch (err) {
-    chatListEl.innerHTML = `<div class="moments-empty">读取 story.json 失败：${err.message}</div>`;
+    chatListEl.innerHTML = `
+      <div class="moments-empty">
+        <div>加载 ${loadingLabel} 失败：${err.message}</div>
+        <div style="margin-top:8px;font-size:12px;color:#888;">你的本地存档已保留，请检查网络后重试。</div>
+        <button id="vnRetryLoadBtn" class="vn-btn vn-btn-primary" style="margin-top:12px;max-width:160px;">重新加载</button>
+      </div>`;
+    const retryBtn = document.getElementById("vnRetryLoadBtn");
+    if (retryBtn) retryBtn.addEventListener("click", () => location.reload());
     console.error(err);
+  }
+}
+
+function healLegacyStuckSaves(interruptedNodes = []) {
+  if (gameState.chapterRun) return;
+  const queued = (id, nodeId) => interruptedNodes.some((x) => x.id === id && x.nodeId === nodeId);
+
+  // 1. Heal legacy premature bb_ch2_complete when 4th clinic visit wasn't actually fulfilled
+  if (gameState.flags.bb_ch2_complete && !gameState.flags.bb_nda_signed && (gameState.actionCounts.act_baibing_clinic || 0) < 4) {
+    gameState.flags.bb_ch2_complete = false;
+    gameState.flags.bb_ch2_4th_booked = true;
+    addPendingAction("act_baibing_clinic");
+  }
+
+  // 2. Heal legacy reload mid-lq_01_overtime (missing ¥800 transfer card)
+  const lq = gameState.chars.linqing;
+  const lqNode = storyData.characters?.linqing?.nodes?.lq_01_overtime;
+  if (lq && lqNode && !lq.doneNodes.includes("lq_01_overtime") && !queued("linqing", "lq_01_overtime")) {
+    const has800 = lq.history.some((h) => h.type === "transfer" && Number(h.amount) === 800);
+    const hasTimeDiv = lq.history.some((h) => h.type === "time_divider");
+    if (hasTimeDiv && !has800 && lq.pendingOptions?.length > 0) {
+      const msgs = lqNode.messages || [];
+      msgs.forEach((m, idx) => {
+        if (m.type === "time_divider") return;
+        if (m.type === "transfer") {
+          pushHistory("linqing", {
+            type: "transfer", side: "left", sender: m.sender, amount: Number(m.amount || 800),
+            note: formatTextWithTime(m.note || "周末加班辛苦费"), acceptEffects: m.acceptEffects || null,
+            accepted: false, nodeId: "lq_01_overtime", nodeMsgKey: `heal_lq_01_overtime#${idx}`
+          }, `[转账] ¥${Number(m.amount || 800)}`);
+        } else if (m.type === "text") {
+          const txt = formatTextWithTime(m.text);
+          if (!lq.history.some((h) => h.type === "text" && h.text === txt)) {
+            pushHistory("linqing", { type: "text", side: "left", sender: m.sender, text: txt, nodeMsgKey: `heal_lq_01_overtime#${idx}` }, txt);
+          }
+        }
+      });
+      lq.doneNodes.push("lq_01_overtime");
+    }
+  }
+
+  // 3. Heal legacy reload mid-hx_03_meet / hx_03_pure (lost Monday lunch / review entry to Ch2)
+  const hx = gameState.chars.hexuan;
+  const hasCh2Entry =
+    gameState.pendingActions.includes("act_monday_lunch") ||
+    gameState.doneActions.includes("act_monday_lunch") ||
+    gameState.pendingActions.includes("act_monday_pure") ||
+    gameState.doneActions.includes("act_monday_pure");
+  if (hx && !hasCh2Entry && (!hx.pendingOptions || hx.pendingOptions.length === 0)) {
+    const lastRight = [...(hx.history || [])].reverse().find((h) => h.side === "right" && h.type === "text");
+    if (lastRight) {
+      const bossRoute = Boolean(gameState.flags.ch2_boss_start || /饭局|引荐|周一/.test(lastRight.text || ""));
+      const pureRoute = Boolean(gameState.flags.ch2_pure_start || /复盘|不欠人情|简历一页页|作品集/.test(lastRight.text || ""));
+      const targetNode = pureRoute && !bossRoute ? "hx_03_pure" : (bossRoute ? "hx_03_meet" : null);
+      if (targetNode && !hx.doneNodes.includes(targetNode) && !queued("hexuan", targetNode)) {
+        const nodeObj = storyData.characters?.hexuan?.nodes?.[targetNode];
+        if (nodeObj) {
+          (nodeObj.messages || []).forEach((m, idx) => {
+            if (m.type === "text") {
+              const txt = formatTextWithTime(m.text);
+              if (!hx.history.some((h) => h.type === "text" && h.text === txt)) {
+                pushHistory("hexuan", { type: "text", side: "left", text: txt, nodeMsgKey: `heal_${targetNode}#${idx}` }, txt);
+              }
+            } else if (m.type === "image") {
+              const src = resolveMediaSrc(m.src);
+              if (src && !hx.history.some((h) => h.type === "image" && h.src === src)) {
+                pushHistory("hexuan", { type: "image", side: "left", src, placeholder: m.placeholder, nodeMsgKey: `heal_${targetNode}#${idx}` }, "[图片]");
+              }
+            }
+          });
+          hx.doneNodes.push(targetNode);
+          if (nodeObj.addAction) addPendingAction(nodeObj.addAction);
+        }
+      }
+    }
   }
 }
 
@@ -2680,7 +3019,8 @@ function deliverMessages(owner,messages=[],nodeId="") {
       type, text, side, chapterTime:gameState.gameTime, chapterNotice:type==="notice",
       sender:chapterContacts[m.sender] || m.sender, mentionMe:m.mentionMe,
       placeholder:formatTextWithTime(sticker?.placeholder || m.placeholder || ""),
-      src:resolveMediaSrc(src)
+      src:resolveMediaSrc(src),
+      recorderCard:m.recorderCard
     };
     if (type==="voice") Object.assign(item,{duration:parseInt(m.duration,10)||5,transcript:text});
     if (type==="transfer") Object.assign(item,{amount:m.amount,note:text,accepted:true});
@@ -2718,6 +3058,9 @@ function stageChapter(id,resume=false) {
   while (id) {
     const {charId,node} = chapterIndex.get(id);
     run.id = id;
+    const tlRank = getChapterNodeTimelineRank(id);
+    if (tlRank > (gameState.timelineRank || 0)) gameState.timelineRank = tlRank;
+    if (!gameState.reachedNodes.includes(id)) gameState.reachedNodes.push(id);
     if (Number.isFinite(node.chapter)) run.chapter = node.chapter;
     else if (!Number.isFinite(run.chapter)) run.chapter = 3;
     gameState.gameTime = node.gameTime || gameState.gameTime;
@@ -2785,7 +3128,7 @@ function jumpToNode(id) {
   gameState.flags.pure_love_route ??= !!(gameState.flags.ch2_pure_start || gameState.flags.hx_pure_defend);
   gameState.chapterRun ??= {xtAffection:0};
   gameState.chapterRun.ending = null;
-  gameState.pendingActions = gameState.pendingActions.filter(key=>!storyData.actions[key]?.chapterNode);
+  gameState.pendingActions = [];
   updateChapter(()=>stageChapter(id));
 }
 function finishChapterStep(owner,entry) {

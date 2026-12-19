@@ -303,7 +303,8 @@
           "mediaType": "video",
           "mediaSrc": "media/cam_bb_s4.mp4",
           "setFlags": {
-            "bb_nda_signed": true
+            "bb_nda_signed": true,
+            "bb_ch2_complete": true
           }
         }
       ]
@@ -2941,7 +2942,7 @@
               },
               "sendText": "好，今晚十点诊室见，{{bbTitle}}。",
               "effects": {
-                "flag": "bb_ch2_complete"
+                "flag": "bb_ch2_4th_booked"
               },
               "addAction": "act_baibing_clinic",
               "next": "bb_ch2_book_ok"

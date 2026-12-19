@@ -1801,7 +1801,8 @@
           ],
           "likes": [],
           "condition": {
-            "flag": "bb_trigger_planted"
+            "flag": "bb_trigger_planted",
+            "minTimeline": 30
           },
           "likeEffect": {
             "affection": 2,
@@ -1818,7 +1819,8 @@
           ],
           "likes": [],
           "condition": {
-            "flag": "bb_trigger_planted"
+            "flag": "bb_trigger_planted",
+            "minTimeline": 60
           },
           "likeEffect": {
             "affection": 0,
@@ -1838,7 +1840,8 @@
           ],
           "likes": [],
           "condition": {
-            "flag": "bb_trigger_planted"
+            "flag": "bb_trigger_planted",
+            "minTimeline": 70
           },
           "likeEffect": {
             "affection": 0,
@@ -1858,7 +1861,8 @@
           ],
           "likes": [],
           "condition": {
-            "flag": "bb_dual_invited"
+            "flag": "bb_dual_invited",
+            "minTimeline": 90
           },
           "likeEffect": {
             "affection": 2,
@@ -3462,7 +3466,12 @@
           "sender": "ayi",
           "type": "image",
           "src": "media/ayi_record_28s_phone.jpg",
-          "placeholder": "25 秒原始录音波形界面"
+          "placeholder": "25 秒原始录音波形界面",
+          "recorderCard": {
+            "durationSec": 25,
+            "filename": "茶水间备份_原始录音.m4a",
+            "subtitle": "原始音频加密备份"
+          }
         },
         {
           "sender": "ayi",

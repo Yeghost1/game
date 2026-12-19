@@ -352,7 +352,7 @@ window.VN_CH35 = (() => {
       const isOpen = unlocked.includes(id);
       return `<div class="ending-archive-item ${isOpen ? "" : "locked"}">
         <span>${id} · ${isOpen ? renderTemplate(item.title, gameState) : "未解锁结局"}</span>
-        <span>${isOpen ? item.tag : "???"}</span>
+        <span>${isOpen ? renderTemplate(item.tag, gameState) : "???"}</span>
       </div>`;
     }).join("");
 
@@ -362,7 +362,7 @@ window.VN_CH35 = (() => {
           <span>ARCHIVE // ${endId} RECORDED</span>
           <span>已解锁 ${unlocked.length} / ${allIds.length}</span>
         </div>
-        <span class="ending-badge" style="background:${meta.color};color:#fff;">${meta.tag}</span>
+        <span class="ending-badge" style="background:${meta.color};color:#fff;">${renderTemplate(meta.tag, gameState)}</span>
         <h2 class="ending-title">${renderTemplate(meta.title, gameState)}</h2>
         <p class="ending-desc">${renderTemplate(meta.summary, gameState)}</p>
         <div class="ending-stats">

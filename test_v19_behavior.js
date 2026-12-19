@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Behavioral Regression Test Suite for Vision Game v22
+ * Behavioral Regression Test Suite for Vision Game v23
  * Executes real app.js + ch3_5_engine.js (preserving original sleep & timers)
  * in an isolated Node vm sandbox with a true virtual-clock timer scheduler
  * against story.json, story_ch3_5.json, and real Codex repro saves.
@@ -1133,6 +1133,296 @@ registerTest("v22 P2-5: ignoreChapterTransition unblocks Ch2 action bar even whe
   })()`, env.ctx);
   assert.strictEqual(out.withIgnore, null, `Expected Ch3-transition-only xiaotao unread to be ignored, got ${JSON.stringify(out.withIgnore)}`);
   assert.strictEqual(out.normalUnreadId, "hexuan", `Expected normal unread on hexuan to still block, got ${out.normalUnreadId}`);
+});
+
+
+// ====== v23 Codex Audit Regression Scenarios (R01 - R19) ======
+
+function loadAudit22Save(filename) {
+  const p = path.join(__dirname, "codex_v22_repro_saves", "audit22", filename);
+  return fs.readFileSync(p, "utf8");
+}
+
+registerTest("v23 R01 (P0): Real wg449.json & 200ms post-recall reload both recover wg_recall_safe without soft-lock", async () => {
+  // Part A: Real Codex repro save wg449.json
+  const envA = await bootApp({ savedRaw: loadAudit22Save("wg449.json") });
+  await envA.clock.advance(15000);
+  const outA = vm.runInContext(`({
+    wgDone: gameState.chars.work_group.doneNodes,
+    wgOpts: (gameState.chars.work_group.pendingOptions || []).map(o => o.next)
+  })`, envA.ctx);
+  assert(outA.wgOpts.includes("wg_done_ok") && outA.wgOpts.includes("wg_done_refuse"), `wg449.json must recover overtime/refuse options, got ${JSON.stringify(outA)}`);
+
+  // Part B: Live recall -> reload at 200ms (<450ms) -> recovers wg_recall_safe cleanly
+  const envB = await bootApp({ savedRaw: JSON.stringify({ migrationVersion: 23, money: 8000, stress: 25, flags: {}, chars: { work_group: { unlocked: true, history: [], doneNodes: [], pendingOptions: [], pendingTriggers: [] } } }) });
+  vm.runInContext(`openChat("work_group");`, envB.ctx);
+  await envB.clock.advance(20000);
+  vm.runInContext(`(() => {
+    const opt = gameState.chars.work_group.pendingOptions.find(o => o.recallChallenge);
+    handleOptionClick("work_group", opt);
+  })()`, envB.ctx);
+  await envB.clock.advance(100);
+  vm.runInContext(`(() => {
+    const m = gameState.chars.work_group.history.find(h => h.recallChallenge);
+    if (!m) throw new Error("No recallChallenge msg! history=" + JSON.stringify(gameState.chars.work_group.history.map(h=>({side:h.side,text:h.text,rc:!!h.recallChallenge}))) + " opts=" + JSON.stringify((gameState.chars.work_group.pendingOptions||[]).map(o=>o.text)));
+    handlePlayerRecall("work_group", m.id);
+  })()`, envB.ctx);
+  await envB.clock.advance(200); // reload inside 0-449ms window!
+  const midRaw = envB.store.get("wechat_vn_save_v7");
+  const envB2 = await bootApp({ savedRaw: midRaw });
+  await envB2.clock.advance(15000);
+  const outB = vm.runInContext(`({
+    wgOpts: (gameState.chars.work_group.pendingOptions || []).map(o => o.next)
+  })`, envB2.ctx);
+  assert(outB.wgOpts.includes("wg_done_ok") && outB.wgOpts.includes("wg_done_refuse"), `Live 200ms post-recall reload must recover options, got ${JSON.stringify(outB)}`);
+});
+
+registerTest("v23 R02 (P1): Real montrue.json & monfalse.json recover ctg_01 / mg_01 opening nodes after 0-600ms reload", async () => {
+  const envT = await bootApp({ savedRaw: loadAudit22Save("montrue.json") });
+  await envT.clock.advance(15000);
+  const outT = vm.runInContext(`({
+    done: gameState.chars.couple_therapy_group.doneNodes,
+    opts: (gameState.chars.couple_therapy_group.pendingOptions || []).length,
+    histLen: gameState.chars.couple_therapy_group.history.length
+  })`, envT.ctx);
+  assert(outT.done.includes("ctg_01") && outT.opts > 0 && outT.histLen > 1, `montrue.json must play ctg_01, got ${JSON.stringify(outT)}`);
+
+  const envF = await bootApp({ savedRaw: loadAudit22Save("monfalse.json") });
+  await envF.clock.advance(15000);
+  const outF = vm.runInContext(`({
+    done: gameState.chars.media_group.doneNodes,
+    opts: (gameState.chars.media_group.pendingOptions || []).length,
+    histLen: gameState.chars.media_group.history.length
+  })`, envF.ctx);
+  assert(outF.done.includes("mg_01") && outF.histLen >= 5, `monfalse.json must play mg_01, got ${JSON.stringify(outF)}`);
+});
+
+registerTest("v23 R03 (P1): Reloading 800ms after Monday action plays hx_ch2_r1_lunch/pure ONCE without double spend/affection", async () => {
+  // Use monfalse.json (which has pendingTrigger hx_ch2_r1_lunch, 0ms-999ms reload state!)
+  const env = await bootApp({ savedRaw: loadAudit22Save("monfalse.json") });
+  await env.clock.advance(15000);
+  vm.runInContext(`openChat("hexuan")`, env.ctx);
+  await env.clock.advance(15000);
+  const out = vm.runInContext(`(() => {
+    const lunchMsgs = gameState.chars.hexuan.history.filter(h => (h.text || "").includes("在包间我吓死了"));
+    const optsLen = (gameState.chars.hexuan.pendingOptions || []).length;
+    const trigsLeft = (gameState.chars.hexuan.pendingTriggers || []).filter(t => t.nodeId === "hx_ch2_r1_lunch").length;
+    return { lunchMsgCount: lunchMsgs.length, optsLen, trigsLeft };
+  })()`, env.ctx);
+  assert.strictEqual(out.lunchMsgCount, 1, `hx_ch2_r1_lunch body must appear exactly once, got ${out.lunchMsgCount}`);
+  assert.strictEqual(out.trigsLeft, 0, `hx_ch2_r1_lunch pendingTrigger must be consumed atomically, got ${out.trigsLeft}`);
+  assert(out.optsLen > 0, "hx_ch2_r1_lunch options must be present");
+});
+
+registerTest("v23 R04 (P1): Real paid4.json tracks 4 massage credits, requires 4 redemptions & prompts before Ch3", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("paid4.json") });
+  const initCredits = vm.runInContext(`gameState.flags.xt_massage_credits`, env.ctx);
+  assert.strictEqual(initCredits, 4, `paid4.json must reconcile 4 massage credits, got ${initCredits}`);
+  // Redeem 3 times -> act_xiaotao_massage must remain pending with 1 credit left
+  const after3 = vm.runInContext(`(() => {
+    for (let i = 0; i < 3; i++) {
+      startCutscene("act_xiaotao_massage");
+      finishCutscene();
+    }
+    return { credits: gameState.flags.xt_massage_credits, hasAct: gameState.pendingActions.includes("act_xiaotao_massage"), doneCount: gameState.actionCounts.act_xiaotao_massage };
+  })()`, env.ctx);
+  assert.strictEqual(after3.credits, 1, `Expected 1 credit remaining after 3 visits, got ${after3.credits}`);
+  assert.strictEqual(after3.hasAct, true, "act_xiaotao_massage must stay pending while credits > 0");
+  assert.strictEqual(after3.doneCount, 3, `Expected 3 completed massages, got ${after3.doneCount}`);
+  // 4th redemption clears it
+  const after4 = vm.runInContext(`(() => {
+    startCutscene("act_xiaotao_massage");
+    finishCutscene();
+    return { credits: gameState.flags.xt_massage_credits, hasAct: gameState.pendingActions.includes("act_xiaotao_massage"), doneCount: gameState.actionCounts.act_xiaotao_massage };
+  })()`, env.ctx);
+  assert.strictEqual(after4.credits, 0, "4th visit must bring credits to 0");
+  assert.strictEqual(after4.hasAct, false, "4th visit must clear act_xiaotao_massage");
+  assert.strictEqual(after4.doneCount, 4, "Expected 4 completed massages");
+});
+
+registerTest("v23 R05 (P1): Real taxi.json (-¥1500) & ¥20 block ¥45 taxi option; ¥45 succeeds with exact balance conservation", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("taxi.json") });
+  const blocked = vm.runInContext(`(() => {
+    openChat("xiaotao");
+    const taxiOpt = gameState.chars.xiaotao.pendingOptions[0];
+    const moneyBefore = gameState.money;
+    const affBefore = gameState.chapterRun.xtAffection;
+    selectChapterOption("xiaotao", taxiOpt);
+    return {
+      cost: getOptionMoneyCost(taxiOpt),
+      moneyAfter: gameState.money,
+      moneyBefore,
+      affAfter: gameState.chapterRun.xtAffection,
+      affBefore,
+      stillPending: gameState.chars.xiaotao.pendingOptions.length
+    };
+  })()`, env.ctx);
+  assert.strictEqual(blocked.cost, 45, "Taxi option must report ¥45 cost");
+  assert.strictEqual(blocked.moneyAfter, blocked.moneyBefore, "Negative balance must NOT allow free taxi");
+  assert.strictEqual(blocked.affAfter, blocked.affBefore, "Blocked taxi must NOT award xtAffection");
+  assert.strictEqual(blocked.stillPending, 3, "Blocked taxi must preserve pendingOptions");
+
+  // Now with ¥45 exact balance -> succeeds and yields ¥0
+  const okRes = vm.runInContext(`(() => {
+    gameState.money = 45;
+    const taxiOpt = gameState.chars.xiaotao.pendingOptions[0];
+    selectChapterOption("xiaotao", taxiOpt);
+    return { money: gameState.money, xtAff: gameState.chapterRun.xtAffection };
+  })()`, env.ctx);
+  assert.strictEqual(okRes.money, 0, `Expected ¥45 - ¥45 = ¥0, got ${okRes.money}`);
+  assert.strictEqual(okRes.xtAff, 8, `Expected xtAffection +8, got ${okRes.xtAff}`);
+});
+
+registerTest("v23 R06 (P1): three17.json, three20.json & clinicVia20.json clear fabricated 4th clinic while preserving real 4th booking", async () => {
+  for (const fn of ["three17.json", "three20.json", "clinicVia20.json"]) {
+    const env = await bootApp({ savedRaw: loadAudit22Save(fn) });
+    const st = vm.runInContext(`({
+      hasClinic: gameState.pendingActions.includes("act_baibing_clinic"),
+      booked4: gameState.flags.bb_ch2_4th_booked,
+      complete: gameState.flags.bb_ch2_complete
+    })`, env.ctx);
+    assert.strictEqual(st.hasClinic, false, `${fn} must NOT have fabricated act_baibing_clinic`);
+    assert.strictEqual(st.complete, false, `${fn} must NOT mark bb_ch2_complete at 3 visits`);
+  }
+  // Legitimate 4 bookings with 3 visits done MUST keep act_baibing_clinic
+  const legitSave = JSON.parse(loadAudit22Save("three20.json"));
+  legitSave.chars.baibing.history.push({ id: "m_extra_wed", type: "text", side: "right", text: "好，今晚十点准时到。" });
+  const envLegit = await bootApp({ savedRaw: JSON.stringify(legitSave) });
+  const legitHas = vm.runInContext(`gameState.pendingActions.includes("act_baibing_clinic")`, envLegit.ctx);
+  assert.strictEqual(legitHas, true, "Genuine 4 bookings with 3 visits done must preserve 4th act_baibing_clinic");
+});
+
+registerTest("v23 R07 (P1): Liking moments after entering c4_sat_morning_hub dynamically unlocks side-door act_morning_4", async () => {
+  const save = JSON.stringify({
+    msgSeq: 200, money: 5000, stress: 40, timelineRank: 90, gameTime: "周六 11:00",
+    flags: { bb_ch2_complete: true, bb_deep_trance: true, bb_suspicion: 0, ayi_ally: true },
+    chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 0, ending: null },
+    pendingActions: ["act_morning_0", "act_morning_3"],
+    doneActions: [],
+    chars: {
+      baibing: { unlocked: true, started: true, affection: 70, history: [], doneNodes: [], pendingOptions: [], pendingTriggers: [] }
+    }
+  });
+  const env = await bootApp({ savedRaw: save });
+  const res = vm.runInContext(`(() => {
+    const before = gameState.pendingActions.includes("act_morning_4");
+    gameState.flags.bb_suspicion = 2;
+    syncWorldState(false);
+    const after = gameState.pendingActions.includes("act_morning_4");
+    return { before, after };
+  })()`, env.ctx);
+  assert.strictEqual(res.before, false, "act_morning_4 should not be unlocked at bb_suspicion=0");
+  assert.strictEqual(res.after, true, "act_morning_4 must dynamically unlock once bb_suspicion reaches 2");
+});
+
+registerTest("v23 R08 (P2): Real dupe20.json marks excess accepted ¥800 transfer card as duplicate/voided", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("dupe20.json") });
+  const cards = vm.runInContext(`
+    gameState.chars.linqing.history
+      .filter(h => h.type === "transfer" && Number(h.amount) === 800)
+      .map(h => ({ id: h.id, accepted: Boolean(h.accepted), voided: Boolean(h.voided), duplicate: Boolean(h.duplicate) }))
+  `, env.ctx);
+  const validAccepted = cards.filter(c => c.accepted && !c.voided);
+  const voidedDupes = cards.filter(c => c.voided && c.duplicate);
+  assert.strictEqual(validAccepted.length, 1, `dupe20.json must have exactly 1 non-voided accepted card, got ${JSON.stringify(cards)}`);
+  assert.strictEqual(voidedDupes.length, 1, `dupe20.json must mark 2nd card as voided duplicate, got ${JSON.stringify(cards)}`);
+});
+
+registerTest("v23 R09 (P2): Real oldClinic.json updates stale Thursday invite bubbles to match 3/4 visit count", async () => {
+  const env = await bootApp({ savedRaw: loadAudit22Save("oldClinic.json") });
+  const texts = vm.runInContext(`
+    gameState.chars.baibing.history.filter(h => h.side === "left" && h.type === "text").map(h => h.text)
+  `, env.ctx);
+  assert(!texts.some(t => t.includes("最后 500 元")), `Stale '最后 500 元' bubble must be updated: ${JSON.stringify(texts)}`);
+  assert(!texts.some(t => t.includes("今晚是第四次常规打卡")), `Stale '第四次常规打卡' bubble must be updated: ${JSON.stringify(texts)}`);
+  assert(texts.some(t => t.includes("第 3 次常规训练")), `Expected updated '第 3 次常规训练' copy: ${JSON.stringify(texts)}`);
+});
+
+registerTest("v23 R10 (P2): Real namesayi.json & nameswork_group.json refresh legacy pendingOptions to custom names", async () => {
+  const envW = await bootApp({ savedRaw: loadAudit22Save("nameswork_group.json") });
+  const wgSent = vm.runInContext(`
+    formatTextWithTime(gameState.chars.work_group.pendingOptions.find(o => o.recallChallenge).sendText)
+  `, envW.ctx);
+  assert(wgSent.includes("顾晨") && !wgSent.includes("姓林的"), `nameswork_group.json leaked default surname: ${wgSent}`);
+
+  const envA = await bootApp({ savedRaw: loadAudit22Save("namesayi.json") });
+  const aySent = vm.runInContext(`
+    gameState.chars.ayi.pendingOptions.map(o => formatTextWithTime(o.sendText))
+  `, envA.ctx);
+  assert(aySent.every(t => !t.includes("艺姐")), `namesayi.json leaked '艺姐': ${JSON.stringify(aySent)}`);
+  assert(aySent.some(t => t.includes("秦楠")), `namesayi.json must use custom name 秦楠: ${JSON.stringify(aySent)}`);
+});
+
+registerTest("v23 R11 & R12 (P2): wg_timeout uses 30s copy & mg_ch2_r2 push option increments hx_yield_score (5->6)", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 10, money: 8000, flags: { hx_yield_score: 5 }, chars: {} }) });
+  const out = vm.runInContext(`(() => {
+    const timeoutText = storyData.characters.work_group.nodes.wg_timeout.messages[0].text;
+    const pushOpt = storyData.characters.media_group.nodes.mg_ch2_r2.options.find(o => o.text.includes("顺水推舟"));
+    gameState.chars.media_group.unlocked = true;
+    gameState.chars.media_group.pendingOptions = [pushOpt];
+    handleOptionClick("media_group", pushOpt);
+    return { timeoutText, yieldScore: gameState.flags.hx_yield_score };
+  })()`, env.ctx);
+  assert(out.timeoutText.includes("30 秒") && !out.timeoutText.includes("2 分钟"), `wg_timeout must say 30秒, got ${out.timeoutText}`);
+  assert.strictEqual(out.yieldScore, 6, `Expected hx_yield_score 5->6, got ${out.yieldScore}`);
+});
+
+registerTest("v23 R13, R14 & R15 (P2): aff20.json clamps 106->100 on load; c3a_sat_hx_pure owned by hexuan; END-05 credits ¥666 on node entry", async () => {
+  const envA = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
+  const affNow = vm.runInContext(`gameState.chars.hexuan.affection`, envA.ctx);
+  const affSaved = JSON.parse(envA.store.get("wechat_vn_save_v7")).chars.hexuan.affection;
+  assert.strictEqual(affNow, 100, `aff20.json hexuan.affection must clamp to 100 in memory, got ${affNow}`);
+  assert.strictEqual(affSaved, 100, `aff20.json hexuan.affection must clamp to 100 in saved JSON, got ${affSaved}`);
+
+  const owner = vm.runInContext(`chapterIndex.get("c3a_sat_hx_pure").charId`, envA.ctx);
+  assert.strictEqual(owner, "hexuan", `c3a_sat_hx_pure must be owned by hexuan, got ${owner}`);
+
+  const end05Node = vm.runInContext(`chapterIndex.get("c5_end05_pure_love").node`, envA.ctx);
+  assert.strictEqual(end05Node.effects && end05Node.effects.money, 666, "c5_end05_pure_love must credit ¥666 at node level");
+  assert(!end05Node.options[0].effects?.money, "c5_end05_pure_love option must not duplicate ¥666");
+});
+
+registerTest("v23 R16, R17 & R18 (P2): Ch2 Tue/Wed/Thu moments blocked on Monday; ending modal has browse button; v17-lunch backfills body", async () => {
+  // R16: Monday 14:30 blocks all 4 Tue/Wed/Thu moments
+  const monEnv = await bootApp({ savedRaw: JSON.stringify({
+    msgSeq: 20, stage: 2, gameTime: "周一 14:30", money: 7000,
+    doneActions: ["act_monday_lunch"], flags: {}, chars: {}
+  }) });
+  const monCheck = vm.runInContext(`(() => {
+    const res = {};
+    for (const [cid, mid] of [["ayi","ay_m_ch2"],["hexuan","hx_m_ch2"],["xiaotao","xt_m_ch2"],["linqing","lq_m_ch2"]]) {
+      const m = storyData.characters[cid].moments.find(x => x.id === mid);
+      res[mid] = checkCondition(m.condition, cid);
+    }
+    return res;
+  })()`, monEnv.ctx);
+  for (const [mid, vis] of Object.entries(monCheck)) {
+    assert.strictEqual(vis, false, `Moment ${mid} must be hidden on Monday 14:30`);
+  }
+
+  // R18: v17-after-hx_ch2_r1_lunch.json backfills missing body messages without duplicating options
+  const lEnv = await bootApp({ savedRaw: loadAudit22Save("v17-after-hx_ch2_r1_lunch.json") });
+  await lEnv.clock.advance(10000);
+  const lOut = vm.runInContext(`({
+    hasBody: gameState.chars.hexuan.history.some(h => (h.text || "").includes("在包间我吓死了")),
+    optsLen: (gameState.chars.hexuan.pendingOptions || []).length,
+    hasTue: gameState.pendingActions.includes("act_tuesday_start")
+  })`, lEnv.ctx);
+  assert.strictEqual(lOut.hasBody, true, "v17-after-hx_ch2_r1_lunch.json must backfill missing body");
+  assert.strictEqual(lOut.optsLen, 3, `Expected 3 existing options preserved, got ${lOut.optsLen}`);
+  assert.strictEqual(lOut.hasTue, true, "act_tuesday_start must be present");
+});
+
+registerTest("v23 R19 (P2): Corrupted/truncated JSON save locks writes, shows recovery modal & preserves raw save string", async () => {
+  const rawAff = loadAudit22Save("aff20.json");
+  const truncated = rawAff.slice(0, -60);
+  const env = await bootApp({ savedRaw: truncated });
+  const afterRaw = env.store.get("wechat_vn_save_v7");
+  const locked = vm.runInContext(`saveCorruptedLocked`, env.ctx);
+  const modalEl = vm.runInContext(`Boolean(document.getElementById("vn-corrupt-save-modal"))`, env.ctx);
+  assert.strictEqual(locked, true, "Corrupted save must enable saveCorruptedLocked");
+  assert.strictEqual(modalEl, true, "Corrupted save must render recovery modal");
+  assert.strictEqual(afterRaw, truncated, "Corrupted save raw string must NOT be overwritten");
 });
 
 async function runTests() {

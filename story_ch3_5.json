@@ -1085,36 +1085,6 @@
     },
     "work_group": {
       "nodes": {
-        "c3a_sat_hx_pure": {
-          "chapter": 3,
-          "gameTime": "周六 10:30",
-          "messages": [
-            {
-              "sender": "hexuan",
-              "charId": "hexuan",
-              "type": "text",
-              "text": "我到国贸咖啡馆啦，{{bossTitle}}说正好顺路聊聊商联项目的数据口径，你也快到了吧？"
-            },
-            {
-              "sender": "linqing",
-              "charId": "media_group",
-              "type": "text",
-              "text": "都到了就坐下聊吧。难得周末，正好把甲方那边的诉求一并对齐。"
-            }
-          ],
-          "options": [
-            {
-              "text": "到了，我这就推门进去坐{{gf}}旁边。",
-              "effects": {
-                "gfAffection": 6
-              },
-              "incFlags": {
-                "hx_pure_bond": 1
-              },
-              "addAction": "act_c3a_sat_hx_cafe_pure"
-            }
-          ]
-        },
         "c3b_tue_bb_hijack": {
           "gameTime": "次周二 22:30",
           "messages": [
@@ -2078,12 +2048,16 @@
             {
               "text": "将 {{boss}} 加入黑名单，下楼去见{{gf}}",
               "effects": {
-                "money": 666,
                 "stress": -30
               },
               "next": "c5_end05_todo"
             }
-          ]
+          ],
+          "effects": {
+            "money": 666
+          },
+          "moneyTitle": "庆功红包 · {{ayi}}",
+          "moneyNote": "庆功红包，拿去请{{gf}}喝奶茶"
         },
         "c5_end05_todo": {
           "gameTime": "周一 17:40",
@@ -2181,6 +2155,36 @@
                 "hx_yield_score": 2
               },
               "next": "c3c_thu_ayi_intel"
+            }
+          ]
+        },
+        "c3a_sat_hx_pure": {
+          "chapter": 3,
+          "gameTime": "周六 10:30",
+          "messages": [
+            {
+              "sender": "hexuan",
+              "charId": "hexuan",
+              "type": "text",
+              "text": "我到国贸咖啡馆啦，{{bossTitle}}说正好顺路聊聊商联项目的数据口径，你也快到了吧？"
+            },
+            {
+              "sender": "linqing",
+              "charId": "media_group",
+              "type": "text",
+              "text": "都到了就坐下聊吧。难得周末，正好把甲方那边的诉求一并对齐。"
+            }
+          ],
+          "options": [
+            {
+              "text": "到了，我这就推门进去坐{{gf}}旁边。",
+              "effects": {
+                "gfAffection": 6
+              },
+              "incFlags": {
+                "hx_pure_bond": 1
+              },
+              "addAction": "act_c3a_sat_hx_cafe_pure"
             }
           ]
         }

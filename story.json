@@ -727,7 +727,7 @@
               "next": "wg_done_refuse"
             },
             {
-              "text": "【社死挑战：切错窗口把吐槽发进工作群】（2分钟内可撤回，超5秒有概率被瞥见）",
+              "text": "【社死挑战：切错窗口把吐槽发进工作群】（30秒内可撤回，超5秒有概率被瞥见）",
               "sendText": "服了，{{boss}}又在周五下班前画大饼，自己打高尔夫让我加班……",
               "recallChallenge": {
                 "safeWindowSec": 5,
@@ -881,7 +881,7 @@
           "messages": [
             {
               "type": "notice",
-              "text": "已超过 2 分钟，无法撤回。"
+              "text": "已超过 30 秒撤回时限，无法撤回。"
             },
             {
               "type": "text",
@@ -1073,7 +1073,7 @@
           ],
           "options": [
             {
-              "text": "【谢谢老妈，顺口敷衍催婚】（日常调数值：收款+¥300，压力+8）",
+              "text": "【谢谢老妈，顺口敷衍催婚】（点击上方转账卡片收款+¥300，压力+8）",
               "sendText": "谢谢妈，我俩都挺好的，你们别操心啦。",
               "next": "fg_02"
             }
@@ -1146,7 +1146,10 @@
                 "stress": 6,
                 "flag": "mg_r2_push"
               },
-              "next": "mg_ch2_r2_end"
+              "next": "mg_ch2_r2_end",
+              "incFlags": {
+                "hx_yield_score": 1
+              }
             },
             {
               "text": "【委婉阻拦：说晚上线上改就行】（{{boss}}好感-5，压力+4）",
@@ -1325,7 +1328,8 @@
           ],
           "likes": [],
           "condition": {
-            "minStage": 2
+            "minStage": 2,
+            "minCh2Day": 4
           },
           "likeEffect": {
             "affection": 2,
@@ -1632,7 +1636,8 @@
           ],
           "likes": [],
           "condition": {
-            "minStage": 2
+            "minStage": 2,
+            "minCh2Day": 3
           },
           "likeEffect": {
             "affection": 4,
@@ -2074,7 +2079,8 @@
           ],
           "likes": [],
           "condition": {
-            "minStage": 2
+            "minStage": 2,
+            "minCh2Day": 2
           },
           "likeEffect": {
             "affection": 3,
@@ -2463,7 +2469,8 @@
           ],
           "likes": [],
           "condition": {
-            "minStage": 2
+            "minStage": 2,
+            "minCh2Day": 3
           },
           "likeEffect": {
             "affection": 4,
@@ -2849,7 +2856,7 @@
             },
             {
               "type": "text",
-              "text": "周二了，今天白天的情绪波动大吗？今晚十点诊室的灯依然为你留着，按时过来拿你的 500 元确定性返现吧。"
+              "text": "周二了，今天白天的情绪波动大吗？{{bbTueInviteLine}}"
             }
           ],
           "options": [

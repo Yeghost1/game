@@ -372,13 +372,20 @@ window.VN_CH35 = (() => {
           <div><span>后日谈状态</span><b style="color:#f0b429;">暂定（待后续更新）</b></div>
         </div>
         <div class="vn-name-actions">
-          <button class="vn-btn vn-btn-disabled" disabled title="后日谈剧本修改中">后日谈（开发中）</button>
+          <button class="vn-btn vn-btn-secondary" id="end-browse-btn" title="关闭结局卡，继续浏览朋友圈与聊天记录">继续浏览本周目</button>
           <button class="vn-btn vn-btn-primary" id="end-restart-btn">保留图鉴 · 开启二周目</button>
         </div>
         <div class="ending-archive-list">${archiveRows}</div>
       </div>`;
 
     mask.classList.remove("hidden");
+    const browseBtn = document.getElementById("end-browse-btn");
+    if (browseBtn) {
+      browseBtn.onclick = () => {
+        mask.classList.add("hidden");
+        if (typeof window.onEndingModalDismissed === "function") window.onEndingModalDismissed();
+      };
+    }
     document.getElementById("end-restart-btn").onclick = () => {
       mask.classList.add("hidden");
       if (typeof onRestart === "function") onRestart();

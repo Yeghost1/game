@@ -1,7 +1,7 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "22";
-const SAVE_MIGRATION_VERSION = 22;
+const APP_ASSET_VERSION = "23";
+const SAVE_MIGRATION_VERSION = 23;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
@@ -106,8 +106,10 @@ function playNextToast() {
 
 // ====== 自动存档与读档 ======
 let inChapterUpdate = false;
+let saveCorruptedLocked = false;
+let corruptedSaveRaw = null;
 function saveGame() {
-  if (!gameReady || inChapterUpdate) return;
+  if (!gameReady || inChapterUpdate || saveCorruptedLocked) return;
   try {
     const payload = {
       msgSeq,
@@ -143,17 +145,69 @@ function saveGame() {
   }
 }
 
-function loadSavedData() {
+function loadSavedDataDetailed() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    raw = localStorage.getItem(SAVE_KEY);
   } catch (err) {
-    console.warn("读取存档失败:", err);
-    return null;
+    console.warn("读取存档存储失败:", err);
+    return { status: "read_error", data: null, raw: null, error: err };
+  }
+  if (!raw) return { status: "empty", data: null, raw: null, error: null };
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") {
+      return { status: "corrupted", data: null, raw, error: new Error("存档根结构无效") };
+    }
+    return { status: "ok", data: parsed, raw, error: null };
+  } catch (err) {
+    console.warn("解析存档失败:", err);
+    return { status: "corrupted", data: null, raw, error: err };
+  }
+}
+
+function loadSavedData() {
+  const res = loadSavedDataDetailed();
+  return res.status === "ok" ? res.data : null;
+}
+
+function showCorruptedSaveModal(raw, errMsg) {
+  let mask = document.getElementById("vn-corrupt-save-modal");
+  if (!mask) {
+    mask = document.createElement("div");
+    mask.id = "vn-corrupt-save-modal";
+    mask.className = "vn-modal-mask";
+    document.body.appendChild(mask);
+  }
+  const safeRaw = String(raw || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  mask.innerHTML = `
+    <div class="vn-modal-card">
+      <div class="vn-modal-title">本地存档解析异常（已暂停写入以保护原档）</div>
+      <div class="vn-modal-sub">检测到存档无法正常解析（${errMsg || "JSON 损坏"}）。原始存档已保留，不会被自动覆盖。你可以复制备份，或确认清空后重开。</div>
+      <textarea id="vnCorruptRawBox" readonly style="width:100%;height:96px;font-size:11px;margin:8px 0;padding:6px;border-radius:6px;background:#111;color:#ddd;border:1px solid #444;">${safeRaw}</textarea>
+      <div class="vn-name-actions">
+        <button class="vn-btn vn-btn-secondary" id="vnCorruptRetryBtn">重新加载</button>
+        <button class="vn-btn vn-btn-primary" id="vnCorruptResetBtn">确认清空并开新局</button>
+      </div>
+    </div>`;
+  mask.classList.remove("hidden");
+  const retryBtn = document.getElementById("vnCorruptRetryBtn");
+  if (retryBtn) retryBtn.onclick = () => location.reload();
+  const resetBtn = document.getElementById("vnCorruptResetBtn");
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      saveCorruptedLocked = false;
+      corruptedSaveRaw = null;
+      localStorage.removeItem(SAVE_KEY);
+      mask.classList.add("hidden");
+      location.reload();
+    };
   }
 }
 
 function resetGame() {
+  saveCorruptedLocked = false;
+  corruptedSaveRaw = null;
   localStorage.removeItem(SAVE_KEY);
   location.reload();
 }
@@ -185,13 +239,16 @@ function updateGameTimeUI() {
 }
 
 function resolveClinicDynamicText(str) {
-  if (!str || (!str.includes("{{bbC") && !str.includes("{{bbNda"))) return str;
+  if (!str || (!str.includes("{{bbC") && !str.includes("{{bbNda") && !str.includes("{{bbTue"))) return str;
   const done = Number(gameState.actionCounts?.act_baibing_clinic || 0);
   const nextVisit = Math.min(4, done + 1);
   const paid = Boolean(gameState.flags?.bb_deposit_paid);
   const ndaSigned = Boolean(gameState.flags?.bb_nda_signed);
+  const tueInviteLine = paid
+    ? "今晚十点诊室的灯依然为你留着，按时过来拿你的 500 元确定性返现吧。"
+    : "之前你尚未预缴常规疗程押金；若今晚愿意先补缴押金开启确定性训练，诊室的灯依然为你留着。";
   const inviteLine = !paid
-    ? "之前你没有预缴常规疗程押金，今晚如果愿意来体验一次情绪评估，我这边仍然给你留着时段。"
+    ? "之前你一直未预缴常规疗程押金，本周的返现打卡名额已满；下周若决定正式开启疗程，再提前和我预约吧。"
     : (done >= 3
       ? "今晚来拿回最后 500 元，顺便聊聊下一阶段更深层的放松方式。"
       : `今晚来继续第 ${nextVisit} 次常规训练并按约返还 500 元，顺便聊聊下一阶段更深层的放松方式。`);
@@ -214,6 +271,7 @@ function resolveClinicDynamicText(str) {
     ? "右下角是他周四签的名字。"
     : "右下角的签名栏还空着，旁边压着一支未拔帽的钢笔。";
   return str
+    .replaceAll("{{bbTueInviteLine}}", tueInviteLine)
     .replaceAll("{{bbClinicInviteLine}}", inviteLine)
     .replaceAll("{{bbClinicNdaLine}}", ndaLine)
     .replaceAll("{{bbClinicBookBtn}}", bookBtn)
@@ -391,6 +449,23 @@ function checkCondition(cond, charId) {
     if (op === "<=" && !(l <= r)) return false;
     if (op === "==" && !(l === r)) return false;
   }
+  if (cond.minCh2Day !== undefined) {
+    let curDay = 1;
+    if (gameState.chapterRun) {
+      curDay = 99;
+    } else {
+      const doneActs = gameState.doneActions || [];
+      if (doneActs.includes("act_thursday_start")) curDay = 4;
+      else if (doneActs.includes("act_wednesday_start")) curDay = 3;
+      else if (doneActs.includes("act_tuesday_start")) curDay = 2;
+      else if (doneActs.includes("act_monday_lunch") || doneActs.includes("act_monday_pure")) curDay = 1;
+      const gt = String(gameState.gameTime || "");
+      if (gt.startsWith("周四")) curDay = Math.max(curDay, 4);
+      else if (gt.startsWith("周三")) curDay = Math.max(curDay, 3);
+      else if (gt.startsWith("周二")) curDay = Math.max(curDay, 2);
+    }
+    if (curDay < cond.minCh2Day) return false;
+  }
   if (cond.minTimeline !== undefined && (gameState.timelineRank || 0) < cond.minTimeline) return false;
   if (Array.isArray(cond.reachedAnyNode) && cond.reachedAnyNode.length) {
     const reached = gameState.reachedNodes || [];
@@ -505,9 +580,29 @@ function isMomentUnlocked(post, charId) {
   return true;
 }
 
+function refreshCurrentChapterHubActions() {
+  const run = gameState.chapterRun;
+  if (!run?.id || run.ending) return;
+  const entry = chapterIndex.get(run.id);
+  if (!entry || entry.charId || !Array.isArray(entry.node?.options)) return;
+  const anyDone = entry.node.options.some((o) => o.addAction && gameState.doneActions.includes(o.addAction));
+  if (anyDone) return;
+  let added = false;
+  for (const opt of entry.node.options) {
+    if (opt.addAction && !opt.charId && checkCondition(opt.condition)) {
+      if (!gameState.pendingActions.includes(opt.addAction)) {
+        addPendingAction(opt.addAction);
+        added = true;
+      }
+    }
+  }
+  if (added) saveGame();
+}
+
 function syncWorldState(notify = true) {
   syncUnlockedChats(notify);
   syncUnlockedMoments(notify);
+  refreshCurrentChapterHubActions();
   renderActionBar();
   flushAllTriggers();
 }
@@ -563,6 +658,20 @@ function renderActionBar() {
   });
 
   if (!visible.length) {
+    if (gameState.chapterRun?.ending) {
+      actionBarEl.classList.remove("hidden");
+      actionBarEl.innerHTML = `
+        <div class="action-card">
+          <div class="action-info">
+            <div class="action-title">本周目已达成结局（${gameState.chapterRun.ending}）</div>
+            <div class="action-meta">可继续浏览朋友圈与聊天记录，随时重新打开结局档案</div>
+          </div>
+          <button class="action-go-btn" id="reopenEndingBtn">查看结局档案</button>
+        </div>`;
+      const reopenBtn = document.getElementById("reopenEndingBtn");
+      if (reopenBtn) reopenBtn.onclick = () => showChapterEnding();
+      return;
+    }
     actionBarEl.classList.add("hidden");
     actionBarEl.innerHTML = "";
     return;
@@ -579,7 +688,7 @@ function renderActionBar() {
       <div class="action-card">
         <div class="action-info">
           <div class="action-title">${formatTextWithTime(act.title)}</div>
-          <div class="action-meta">${act.timeLabel || ""}${act.location ? ` · ${act.location}` : ""}${blocker ? ` · 待读「${blocker.name}」` : ""}</div>
+          <div class="action-meta">${act.timeLabel || ""}${act.location ? ` · ${act.location}` : ""}${id === "act_xiaotao_massage" && (gameState.flags.xt_massage_credits || 0) > 1 ? ` · 剩余 ${gameState.flags.xt_massage_credits} 次已付预约` : ""}${blocker ? ` · 待读「${blocker.name}」` : ""}</div>
         </div>
         <button class="action-go-btn${lockedCls}" data-action-id="${id}">${btnText}</button>
       </div>
@@ -1228,7 +1337,16 @@ function finishCutscene() {
   }
 
   if (act.chapterNode) return completeChapterAction(actionId, act);
-  gameState.pendingActions = gameState.pendingActions.filter((id) => id !== actionId);
+  if (actionId === "act_xiaotao_massage") {
+    const curCredits = Math.max(1, Number(gameState.flags.xt_massage_credits || 1));
+    const leftCredits = curCredits - 1;
+    gameState.flags.xt_massage_credits = leftCredits;
+    if (leftCredits <= 0) {
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== actionId);
+    }
+  } else {
+    gameState.pendingActions = gameState.pendingActions.filter((id) => id !== actionId);
+  }
   if (!gameState.doneActions.includes(actionId)) gameState.doneActions.push(actionId);
   gameState.actionCounts[actionId] = (gameState.actionCounts[actionId] || 0) + 1;
 
@@ -1318,9 +1436,12 @@ function syncUnlockedChats(notify = true) {
       }
       changed = true;
       if (notify) showToast(`新群聊：${formatTextWithTime(cfg.name)}`);
-      if (cfg.autoPlayOnUnlock && cfg.startNode && !st.started) {
-        st.started = true;
-        setTimeout(() => playNode(id, cfg.startNode), 600);
+      if (cfg.autoPlayOnUnlock && cfg.startNode && !st.started && !st.doneNodes.includes(cfg.startNode)) {
+        st.pendingTriggers = st.pendingTriggers || [];
+        if (!st.pendingTriggers.some((t) => t.nodeId === cfg.startNode)) {
+          st.pendingTriggers.push({ nodeId: cfg.startNode, allowBeforeStart: true, waitReply: false, delay: 600, autoUnlockStart: true, fireAt: Date.now() + 600 });
+        }
+        setTimeout(() => consumeScheduledTrigger(id, cfg.startNode), 600);
       }
     }
   });
@@ -1328,6 +1449,22 @@ function syncUnlockedChats(notify = true) {
     renderChatList();
     saveGame();
   }
+}
+
+function consumeScheduledTrigger(charId, nodeId) {
+  if (!gameReady || gameState.chapterRun) return;
+  const st = gameState.chars[charId];
+  if (!st || !st.unlocked) return;
+  if (st.doneNodes.includes(nodeId) || st.activeNode === nodeId || st.playing) {
+    st.pendingTriggers = (st.pendingTriggers || []).filter((t) => t.nodeId !== nodeId);
+    return;
+  }
+  const idx = (st.pendingTriggers || []).findIndex((t) => t.nodeId === nodeId);
+  if (idx < 0) return;
+  st.pendingTriggers.splice(idx, 1);
+  st.started = true;
+  saveGame();
+  playNode(charId, nodeId);
 }
 
 // ====== 底部三栏切换 ======
@@ -1735,9 +1872,6 @@ function handlePlayerRecall(charId, msgId) {
     if (oldEl) oldEl.replaceWith(createMessageNode(noticeItem, charId, false));
   }
 
-  renderChatList();
-  saveGame();
-
   let nextNode = null;
   if (ch.caught) {
     nextNode = ch.onCaughtRecall || ch.onCloseCall || ch.onSafeRecall;
@@ -1747,7 +1881,17 @@ function handlePlayerRecall(charId, msgId) {
     nextNode = ch.onCloseCall || ch.onSafeRecall;
   }
 
-  if (nextNode) setTimeout(() => playNode(charId, nextNode), 450);
+  if (nextNode && !st.doneNodes.includes(nextNode)) {
+    st.pendingTriggers = st.pendingTriggers || [];
+    if (!st.pendingTriggers.some((t) => t.nodeId === nextNode)) {
+      st.pendingTriggers.push({ nodeId: nextNode, allowBeforeStart: true, waitReply: false, delay: 450, recallFollowup: true, fireAt: Date.now() + 450 });
+    }
+  }
+
+  renderChatList();
+  saveGame();
+
+  if (nextNode) setTimeout(() => consumeScheduledTrigger(charId, nextNode), 450);
   syncWorldState(true);
 }
 
@@ -2178,6 +2322,41 @@ function pushHistory(charId, item, previewText) {
   return item;
 }
 
+function getOptionMoneyCost(opt) {
+  if (!opt) return 0;
+  if (opt.transfer && Number(opt.transfer.amount) > 0) return Number(opt.transfer.amount);
+  if (Number(opt.cost) > 0) return Number(opt.cost);
+  if (opt.effects && Number(opt.effects.money) < 0) return Math.abs(Number(opt.effects.money));
+  return 0;
+}
+
+function confirmPendingMassageBeforeCh3(credits) {
+  return new Promise((resolve) => {
+    let mask = document.getElementById("vn-massage-confirm-modal");
+    if (!mask) {
+      mask = document.createElement("div");
+      mask.id = "vn-massage-confirm-modal";
+      mask.className = "vn-modal-mask";
+      document.body.appendChild(mask);
+    }
+    mask.innerHTML = `
+      <div class="vn-modal-card">
+        <div class="vn-modal-title">尚有 ${credits} 次已付费按摩未履约</div>
+        <div class="vn-modal-sub">你已为 ${formatTextWithTime("{{xt}}")} 支付了 ${credits} 次 ¥398 按摩预约（共 ¥${credits * 398}）。直接进入第三章将视作放弃剩余预约，无法退费。</div>
+        <div class="vn-name-actions">
+          <button class="vn-btn vn-btn-secondary" id="vnMassageGoBtn">先去消费按摩</button>
+          <button class="vn-btn vn-btn-primary" id="vnMassageForfeitBtn">放弃预约进入第三章</button>
+        </div>
+      </div>`;
+    mask.classList.remove("hidden");
+    const closeWith = (val) => { mask.classList.add("hidden"); resolve(val); };
+    const goBtn = document.getElementById("vnMassageGoBtn");
+    const forfeitBtn = document.getElementById("vnMassageForfeitBtn");
+    if (goBtn) goBtn.onclick = () => closeWith("go_massage");
+    if (forfeitBtn) forfeitBtn.onclick = () => closeWith("forfeit");
+  });
+}
+
 function renderOptions(charId) {
   optionsBar.innerHTML = "";
   const st = gameState.chars[charId];
@@ -2197,8 +2376,8 @@ function renderOptions(charId) {
     const btn = document.createElement("button");
     btn.className = "option-btn";
 
-    const needed = opt.transfer?.amount ?? opt.cost ?? 0;
-    const canOverdraft = Boolean(opt.allowOverdraft || charId === "baibing");
+    const needed = getOptionMoneyCost(opt);
+    const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || charId === "baibing");
     const lackMoney = needed > 0 && gameState.money < needed && !canOverdraft;
     const isMissingChapterOpt = Boolean(extraChaptersFailed && isChapterTransitionOption(opt));
 
@@ -2410,6 +2589,20 @@ async function handleOptionClick(charId, opt) {
       gameState.pendingActions = gameState.pendingActions.filter((id) => id !== "act_baibing_clinic");
       saveGame();
     }
+    const massageCredits = Number(gameState.flags.xt_massage_credits || 0);
+    const hasUnfulfilledMassage = Boolean(gameState.pendingActions.includes("act_xiaotao_massage") && massageCredits > 0);
+    if (hasUnfulfilledMassage) {
+      const mDec = await confirmPendingMassageBeforeCh3(massageCredits);
+      if (mDec === "go_massage") {
+        closeChat();
+        startCutscene("act_xiaotao_massage");
+        return;
+      }
+      if (mDec !== "forfeit") return;
+      gameState.flags.xt_massage_credits = 0;
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== "act_xiaotao_massage");
+      saveGame();
+    }
   }
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
@@ -2424,7 +2617,13 @@ async function handleOptionClick(charId, opt) {
   if (opt.addAction === "act_baibing_clinic" && opt.effects?.flag === "bb_ch2_complete") {
     opt.effects = { ...opt.effects, flag: "bb_ch2_4th_booked" };
   }
+  const neededMoney = getOptionMoneyCost(opt);
   const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || charId === "baibing");
+  if (neededMoney > 0 && gameState.money < neededMoney && !canOverdraft) {
+    showToast(`余额不足，需 ¥${neededMoney}`);
+    renderOptions(charId);
+    return;
+  }
   st.pendingOptions = [];
   renderOptions(charId);
 
@@ -2492,7 +2691,12 @@ async function handleOptionClick(charId, opt) {
     saveGame();
   }
 
-  if (opt.addAction) addPendingAction(opt.addAction);
+  if (opt.addAction) {
+    if (opt.addAction === "act_xiaotao_massage") {
+      gameState.flags.xt_massage_credits = Number(gameState.flags.xt_massage_credits || 0) + 1;
+    }
+    addPendingAction(opt.addAction);
+  }
 
   if (opt.blocked && sentItem) {
     await sleep(350);
@@ -2608,8 +2812,10 @@ async function playNode(charId, nodeId, resume = false) {
     return;
   }
 
+  st.pendingTriggers = (st.pendingTriggers || []).filter((t) => t.nodeId !== nodeId);
   const savedOptions = st.pendingOptions || [];
   const isResuming = Boolean(resume && st.activeNode === nodeId);
+  if (!isResuming && st.doneNodes.includes(nodeId)) return;
   let legacyResume = false;
   if (!isResuming) {
     st.activeNode = nodeId;
@@ -3015,7 +3221,14 @@ async function init() {
       globalPlayerAvatar.style.backgroundImage = `url("${storyData.playerAvatar}")`;
     }
 
-    const saved = loadSavedData();
+    const savedResult = loadSavedDataDetailed();
+    if (savedResult.status === "corrupted" || savedResult.status === "read_error") {
+      saveCorruptedLocked = true;
+      corruptedSaveRaw = savedResult.raw;
+      showCorruptedSaveModal(savedResult.raw, savedResult.error?.message);
+      return;
+    }
+    const saved = savedResult.data;
     gameState.chapterRun = saved?.chapterRun;
     if (!saved) await new Promise(resolve => VN_CH35.openNameSetupModal(gameState, resolve));
     gameState.names = VN_CH35.buildNameMap(saved?.names || gameState.names);
@@ -3089,6 +3302,8 @@ async function init() {
         savedChar.playing = false;
         savedChar.typingText = null;
         savedChar.unlocked = savedChar.unlocked ?? !cfg.unlockCondition;
+        const rawAff = Number(savedChar.affection);
+        savedChar.affection = Math.max(0, Math.min(100, Number.isFinite(rawAff) ? rawAff : (cfg.initialAffection ?? 50)));
         savedChar.doneNodes = savedChar.doneNodes || [];
         savedChar.pendingTriggers = savedChar.pendingTriggers || [];
         if (!savedChar.history || savedChar.history.length === 0) {
@@ -3155,6 +3370,17 @@ async function init() {
     tickRecallChallenges();
     saveGame();
     interruptedNodes.forEach(({ id, nodeId }) => playNode(id, nodeId, true));
+    if (!gameState.chapterRun) {
+      Object.entries(gameState.chars).forEach(([cid, st]) => {
+        if (!st?.unlocked || !Array.isArray(st.pendingTriggers)) return;
+        st.pendingTriggers.slice().forEach((tr) => {
+          if (tr && (tr.autoUnlockStart || tr.recallFollowup || tr.fireAt)) {
+            const waitMs = Math.max(0, (tr.fireAt || 0) - Date.now());
+            setTimeout(() => consumeScheduledTrigger(cid, tr.nodeId), waitMs);
+          }
+        });
+      });
+    }
     if (gameState.chapterRun?.ending && storyData.routes && !document.getElementById("vn-ending-modal")) showChapterEnding();
   } catch (err) {
     chatListEl.innerHTML = `
@@ -3336,22 +3562,38 @@ function ensureCh2ProgressionConsistency(interruptedNodes = []) {
     if (monPureDone && !queued("hx_ch2_r1_pure")) {
       const hasPureBody = hx.doneNodes.includes("hx_ch2_r1_pure") || hx.history.some((h) => /三人小群/.test(h.text || ""));
       if (hasPureBody) {
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_pure");
         addPendingAction("act_tuesday_start");
       } else {
-        // F1: v17 interrupted hx_ch2_r1_pure right after time_divider -> resume node to deliver body + addAction once
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_pure");
         hx.activeNode = "hx_ch2_r1_pure";
         hx.activeNodeSettled = false;
         interruptedNodes.push({ id: "hexuan", nodeId: "hx_ch2_r1_pure" });
       }
     } else if (monLunchDone && !queued("hx_ch2_r1_lunch")) {
-      const hasLunchEvidence =
-        hx.doneNodes.includes("hx_ch2_r1_lunch") ||
-        hx.doneNodes.includes("hx_ch2_r1_end") ||
-        (hx.pendingOptions || []).some((o) => o?.next === "hx_ch2_r1_end") ||
-        hx.history.some((h) => /在包间我吓死了/.test(h.text || ""));
-      if (hasLunchEvidence) {
+      const hasLunchBody = hx.history.some((h) => /在包间我吓死了/.test(h.text || ""));
+      const hasLunchOpts = (hx.pendingOptions || []).some((o) => o?.next === "hx_ch2_r1_end");
+      const hasLunchDone = hx.doneNodes.includes("hx_ch2_r1_lunch") || hx.doneNodes.includes("hx_ch2_r1_end");
+      if (hasLunchBody || hasLunchDone) {
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_lunch");
+        addPendingAction("act_tuesday_start");
+      } else if (hasLunchOpts) {
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_lunch");
+        const lunchNode = storyData.characters?.hexuan?.nodes?.hx_ch2_r1_lunch;
+        if (lunchNode) {
+          (lunchNode.messages || []).forEach((m, idx) => {
+            if (m.type === "text") {
+              const txt = formatTextWithTime(m.text);
+              if (!hx.history.some((h) => h.type === "text" && formatSavedText(h.text) === txt)) {
+                pushHistory("hexuan", { type: "text", side: "left", text: txt, nodeMsgKey: `heal_hx_ch2_r1_lunch#${idx}` }, txt);
+              }
+            }
+          });
+        }
+        if (!hx.doneNodes.includes("hx_ch2_r1_lunch")) hx.doneNodes.push("hx_ch2_r1_lunch");
         addPendingAction("act_tuesday_start");
       } else {
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_lunch");
         hx.activeNode = "hx_ch2_r1_lunch";
         hx.activeNodeSettled = false;
         interruptedNodes.push({ id: "hexuan", nodeId: "hx_ch2_r1_lunch" });
@@ -3387,10 +3629,80 @@ function ensureCh2ProgressionConsistency(interruptedNodes = []) {
   }
 }
 
+function countRealClinicBookings(bbSt) {
+  if (!bbSt || !Array.isArray(bbSt.history)) return 0;
+  let count = 0;
+  for (const h of bbSt.history) {
+    if (!h || h.side !== "right") continue;
+    if (h.type === "transfer" && Number(h.amount) === 2000) {
+      count += 1;
+    } else if (h.type === "text") {
+      const txt = String(h.text || "");
+      if (/准时到|诊室见|来诊所/.test(txt) && !/有点事|改天|不去|明晚再/.test(txt)) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+function dedupeAcceptedOvertimeTransfers() {
+  const lq = gameState.chars?.linqing;
+  if (!lq || !Array.isArray(lq.history)) return;
+  const active800 = lq.history.filter((h) => h && h.type === "transfer" && h.side === "left" && Number(h.amount) === 800 && !h.voided);
+  if (active800.length <= 1) return;
+  const paidTxCount = (gameState.transactions || []).filter((t) => t && t.type === "in" && Number(t.amount) === 800).length;
+  const allowedAccepted = Math.max(1, paidTxCount);
+  let keptAccepted = 0;
+  active800.forEach((h) => {
+    if (h.accepted) {
+      keptAccepted += 1;
+      if (keptAccepted > allowedAccepted) {
+        h.duplicate = true;
+        h.voided = true;
+      }
+    }
+  });
+}
+
+function refreshLegacyPendingOptionNames() {
+  Object.entries(gameState.chars || {}).forEach(([cid, st]) => {
+    if (!st || !Array.isArray(st.pendingOptions) || !st.pendingOptions.length) return;
+    const cfg = storyData.characters?.[cid];
+    if (!cfg?.nodes) return;
+    const allNodes = Object.values(cfg.nodes);
+    st.pendingOptions.forEach((opt) => {
+      if (!opt) return;
+      const needsRefresh = (typeof opt.sendText === "string" && /姓林的|艺姐/.test(opt.sendText))
+        || (typeof opt.text === "string" && /姓林的|艺姐/.test(opt.text));
+      if (!needsRefresh) return;
+      for (const n of allNodes) {
+        if (!Array.isArray(n.options)) continue;
+        const match = n.options.find((co) => {
+          if (opt.recallChallenge && co.recallChallenge) return true;
+          if (opt.next && co.next === opt.next) {
+            if (/接水|装糊涂/.test(opt.sendText || "") && /接水/.test(co.sendText || "")) return true;
+            if (/嘴巴严|不动声色/.test(opt.sendText || "") && /嘴巴严/.test(co.sendText || "")) return true;
+            if (/返点|不该看/.test(opt.sendText || "") && /返点/.test(co.sendText || "")) return true;
+          }
+          return false;
+        });
+        if (match) {
+          if (match.sendText !== undefined) opt.sendText = match.sendText;
+          if (match.text !== undefined) opt.text = match.text;
+          break;
+        }
+      }
+    });
+  });
+}
+
 function healLegacyStuckSaves(interruptedNodes = []) {
-  // Always-run idempotent cross-chapter guards (F3, F4, F6, F8) BEFORE chapterRun early return
+  // Always-run idempotent cross-chapter guards (F3, F4, F6, F8, R06, R08, R09, R10) BEFORE chapterRun early return
   voidErroneousOvertimeTransfers();
+  dedupeAcceptedOvertimeTransfers();
   cleanupExpiredAndLegacyRecallItems(interruptedNodes);
+  refreshLegacyPendingOptionNames();
 
   // F6 & F8: normalize legacy v17 clinic booking options & correct premature bb_ch2_complete in ALL chapters without fabricating bookings
   const bbSt = gameState.chars.baibing;
@@ -3409,6 +3721,64 @@ function healLegacyStuckSaves(interruptedNodes = []) {
   }
   if (gameState.flags.bb_ch2_complete && !gameState.flags.bb_nda_signed && clinicDone < 4) {
     gameState.flags.bb_ch2_complete = false;
+  }
+  // R09: Update stale legacy bb_ch2_r4 invitation bubbles when still waiting on user choice & clinicDone < 3
+  if (bbSt && clinicDone < 3 && Array.isArray(bbSt.pendingOptions) && bbSt.pendingOptions.some((o) => o && o.addAction === "act_baibing_clinic")) {
+    (bbSt.history || []).forEach((h) => {
+      if (!h || h.side !== "left" || h.type !== "text") return;
+      if (typeof h.text === "string" && h.text.includes("最后 500 元")) {
+        h.text = formatTextWithTime("周四了，这是本周最后一次确定性训练。{{bbClinicInviteLine}}");
+      } else if (typeof h.text === "string" && h.text.includes("今晚是第四次常规打卡")) {
+        h.text = formatTextWithTime("{{bbClinicNdaLine}}");
+      }
+    });
+  }
+  // R06: Remove fabricated 4th clinic action injected by v20 migration when real booking count <= clinicDone
+  if (bbSt && clinicDone < 4 && gameState.pendingActions.includes("act_baibing_clinic") && (bbSt.doneNodes || []).includes("bb_ch2_r4")) {
+    const realBookings = countRealClinicBookings(bbSt);
+    if (realBookings > 0 && realBookings <= clinicDone) {
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== "act_baibing_clinic");
+      gameState.flags.bb_ch2_4th_booked = false;
+    }
+  }
+  // R04: Reconcile paid massage credits for legacy saves (e.g. paid4.json)
+  if (!gameState.chapterRun && gameState.pendingActions.includes("act_xiaotao_massage") && gameState.flags.xt_massage_credits === undefined) {
+    const paidMassages = (gameState.transactions || []).filter((t) => t && t.type === "out" && Number(t.amount) === 398).length;
+    const doneMassages = Number(gameState.actionCounts?.act_xiaotao_massage || 0);
+    gameState.flags.xt_massage_credits = Math.max(1, paidMassages - doneMassages);
+  }
+  // R01: Heal wg449.json (work_group recalled message but 450ms timer lost on reload)
+  if (!gameState.chapterRun) {
+    const wg = gameState.chars?.work_group;
+    const lq = gameState.chars?.linqing;
+    if (wg && (wg.doneNodes || []).includes("wg_01") && !wg.activeNode && !(wg.pendingOptions?.length) && !(wg.pendingTriggers?.length)) {
+      const hasRecalledNotice = (wg.history || []).some((h) => h && h.type === "notice" && /撤回了一条消息/.test(h.text || ""));
+      const hasFollowupDone = (wg.doneNodes || []).some((n) => /^wg_(recall|done|timeout)/.test(n));
+      const lqUntouched = !lq || (!(lq.doneNodes || []).some((n) => /^lq_01/.test(n)) && !(lq.pendingTriggers || []).some((t) => /^lq_01/.test(t.nodeId || "")));
+      if (hasRecalledNotice && !hasFollowupDone && lqUntouched && !gameState.flags.lq_overtime && !gameState.flags.lq_no_overtime) {
+        if (!interruptedNodes.some((x) => x.id === "work_group")) {
+          wg.activeNode = "wg_recall_safe";
+          wg.activeNodeSettled = false;
+          interruptedNodes.push({ id: "work_group", nodeId: "wg_recall_safe" });
+        }
+      }
+    }
+    // R02: Heal unlocked autoPlayOnUnlock groups (couple_therapy_group / media_group) that reloaded within 600ms with only unlock notice
+    Object.entries(storyData.characters || {}).forEach(([gid, gcfg]) => {
+      if (!gcfg?.autoPlayOnUnlock || !gcfg.startNode) return;
+      const gst = gameState.chars?.[gid];
+      if (!gst || !gst.unlocked) return;
+      const alreadyDone = (gst.doneNodes || []).includes(gcfg.startNode);
+      const hasDialogue = (gst.history || []).some((h) => h && h.type !== "notice");
+      const hasPending = (gst.pendingTriggers || []).some((t) => t.nodeId === gcfg.startNode);
+      const isQueued = interruptedNodes.some((x) => x.id === gid && x.nodeId === gcfg.startNode);
+      if (!alreadyDone && !hasDialogue && !gst.activeNode && !(gst.pendingOptions?.length) && !hasPending && !isQueued) {
+        gst.started = true;
+        gst.activeNode = gcfg.startNode;
+        gst.activeNodeSettled = false;
+        interruptedNodes.push({ id: gid, nodeId: gcfg.startNode });
+      }
+    });
   }
 
   // Ch1-2 structural consistency checks (F1, F2)
@@ -3710,6 +4080,13 @@ function finishChapterStep(owner,entry) {
 let choosingChapter = false;
 async function selectChapterOption(id,opt) {
   if (choosingChapter || !gameState.chars[id].pendingOptions.includes(opt)) return;
+  const neededMoney = getOptionMoneyCost(opt);
+  const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || id === "baibing");
+  if (neededMoney > 0 && gameState.money < neededMoney && !canOverdraft) {
+    showToast(`余额不足，需 ¥${neededMoney}`);
+    renderOptions(id);
+    return;
+  }
   choosingChapter = true;
   try {
     const text = formatTextWithTime(opt.hijackText || opt.text);
@@ -3736,6 +4113,10 @@ function completeChapterAction(key,act) {
     finishChapterStep(chapterIndex.get(act.chapterNode).charId,act);
   });
 }
+window.onEndingModalDismissed = () => {
+  syncWorldState(false);
+  renderGlobalMoments();
+};
 function showChapterEnding() {
   VN_CH35.showEndingCard(storyData,gameState.chapterRun.ending,gameState,resetGame);
 }

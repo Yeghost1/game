@@ -9,7 +9,7 @@ Checks:
 5. Full 10-ending priority simulation against integrated ch3_5_engine.js + story_ch3_5.json
 6. {{xt}} slots 2-6 merge assertions
 7. Gemini Spec 5-Upgrade assertions
-8. Review & Final Audit v18/v19/v20/v21/v22 regression assertions
+8. Review & Final Audit v18/v19/v20/v21/v22/v23 regression assertions
 9. Node.js Behavioral Regression Suite (real registered total denominator)
 """
 import json, os, re, subprocess, sys
@@ -370,14 +370,14 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-chk("?v=22" in html_src and "?v=21" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=22 with Stage Layer DOM")
+chk("?v=23" in html_src and "?v=22" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=23 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
 esc_steps = s35["actions"]["act_c4_sat_bb_escape"].get("steps", [])
 chk(any(s.get("overrideChoices", {}).get("countdownSec") == 5 and s.get("overrideChoices", {}).get("resistClicksNeeded") == 3 for s in esc_steps), "Upgrade 5: act_c4_sat_bb_escape uses 5s countdown + 3-tap purple-light escape")
 
-# ====== 8. Review & v18–v22 Regression Assertions ======
+# ====== 8. Review & v18–v23 Regression Assertions ======
 style_css_src = open(f"{BASE}/style.css", encoding="utf-8").read()
 chk("a.volume > step" not in eng_src and "a.volume > step" not in app_src, "Review Fix P0: No iOS Safari infinite fade loop (a.volume > step removed)")
 chk("const AudioManager =" in app_src and "function resolveMediaSrc(" in app_src, "Review Fix P0/P2: Unified AudioManager & resolveMediaSrc present in app.js")
@@ -414,7 +414,7 @@ chk(
     "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "22";' in app_src and "SAVE_MIGRATION_VERSION = 22" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v22 Version & Load Guard: Unified v22 cache version, SAVE_MIGRATION_VERSION=22, gameReady save guard, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "23";' in app_src and "SAVE_MIGRATION_VERSION = 23" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v23 Version & Load Guard: Unified v23 cache version, SAVE_MIGRATION_VERSION=23, gameReady save guard, and persistent retry UI")
 chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
 chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
 
@@ -430,16 +430,30 @@ s1_str_check = json.dumps(s1, ensure_ascii=False)
 chk("老陈" not in s1_str_check and s1_str_check.count("老周") >= 4, "v22 P2-4: Side character 老陈 renamed to 老周 (4 occurrences, zero 老陈)")
 chk("const skipChapterTrans = ignoreChapterTransition && !gameState.chapterRun && isOnlyChapterTransitionOptions(st);" in app_src, "v22 P2-5: ignoreChapterTransition also skips unread block on transition-only chats")
 
+
+# ====== v23 Codex Audit Static Assertions (R01-R19) ======
+chk("consumeScheduledTrigger" in app_src and "recallFollowup" in app_src and "autoUnlockStart" in app_src, "v23 R01/R02: Persistent scheduled triggers for work_group recall & autoPlayOnUnlock groups")
+chk("xt_massage_credits" in app_src and "confirmPendingMassageBeforeCh3" in app_src, "v23 R04: Paid massage credit tracking & Ch3 unfulfilled confirmation modal")
+chk("function getOptionMoneyCost(" in app_src, "v23 R05: Unified getOptionMoneyCost enforces effects.money < 0 balance checks")
+chk("function countRealClinicBookings(" in app_src, "v23 R06: Real clinic booking counter clears fabricated v20 4th clinic action")
+chk("function refreshCurrentChapterHubActions(" in app_src, "v23 R07: Dynamic hub action refresh on moment likes / state changes")
+chk("function dedupeAcceptedOvertimeTransfers(" in app_src and "function refreshLegacyPendingOptionNames(" in app_src, "v23 R08/R10: Legacy duplicate transfer dedupe & pending option custom-name refresh")
+chk("已超过 30 秒撤回时限" in json.dumps(s1["characters"]["work_group"]["nodes"]["wg_timeout"], ensure_ascii=False), "v23 R11: wg_timeout unified to 30-second window wording")
+chk("c3a_sat_hx_pure" in s35["characters"]["hexuan"]["nodes"] and "c3a_sat_hx_pure" not in s35["characters"]["work_group"]["nodes"], "v23 R14: c3a_sat_hx_pure moved from work_group to hexuan")
+chk(s35["characters"]["hexuan"]["nodes"]["c5_end05_pure_love"].get("effects", {}).get("money") == 666, "v23 R15: END-05 ¥666 credited on node delivery")
+chk("end-browse-btn" in eng_src and "onEndingModalDismissed" in app_src, "v23 R17: Ending modal provides browse-current-run button & reopen action")
+chk("saveCorruptedLocked" in app_src and "showCorruptedSaveModal" in app_src, "v23 R19: Corrupted JSON save write-lock & recovery modal")
+
 for good, msg in checks:
     (ok if good else fail)(msg)
 
 
-# ====== 9. v22 Node.js Behavioral Regression Suite (F10 real denominator) ======
+# ====== 9. v23 Node.js Behavioral Regression Suite (F10 real denominator) ======
 beh_path = os.path.join(BASE, "test_v19_behavior.js")
 if os.path.isfile(beh_path):
     beh = subprocess.run(["node", beh_path], capture_output=True, text=True)
     if beh.returncode != 0:
-        fail(f"v22 behavioral regression tests failed:\n{beh.stdout}\n{beh.stderr}")
+        fail(f"v23 behavioral regression tests failed:\n{beh.stdout}\n{beh.stderr}")
     else:
         pass_lines = [line for line in beh.stdout.strip().splitlines() if line.startswith("[PASS]")]
         m_reg = re.search(r"REGISTERED_TESTS=(\d+)", beh.stdout)
@@ -447,9 +461,9 @@ if os.path.isfile(beh_path):
         reg_total = int(m_reg.group(1)) if m_reg else 0
         pas_total = int(m_pas.group(1)) if m_pas else 0
         if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
-            fail(f"v22 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
+            fail(f"v23 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
         else:
-            ok(f"v22 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            ok(f"v23 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
             for line in pass_lines:
                 print(f"       {line}")
 else:

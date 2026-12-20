@@ -370,7 +370,7 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-chk("?v=28" in html_src and "?v=23" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=28 with Stage Layer DOM")
+chk("?v=29" in html_src and "?v=23" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=29 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -414,7 +414,7 @@ chk(
     "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "28";' in app_src and "SAVE_MIGRATION_VERSION = 28" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v28 Version & Load Guard: Unified v28 cache version, SAVE_MIGRATION_VERSION=28, gameReady save guard, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "29";' in app_src and "SAVE_MIGRATION_VERSION = 29" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v28 Version & Load Guard: Unified v28 cache version, SAVE_MIGRATION_VERSION=28, gameReady save guard, and persistent retry UI")
 chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
 chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
 
@@ -495,11 +495,27 @@ chk("那二十分钟" in s35_str_check and "二十分钟毒丸" in s35_str_check
 chk("SAVE_LOCK_NAME" in app_src and "withSaveLock" in app_src and "BroadcastChannel" in app_src, "v28 D01 (P0): Exclusive Web Locks & BroadcastChannel serialize cross-tab writes/resets")
 chk("function checkConditionForState(" in app_src and "function isChapterOptionTargetValid(" in app_src, "v28 D02 (P1): Full condition, affordability & target node validation in validateSavedAgainstStory")
 chk("包含无效项或非字符串正文" in app_src, "v28 D03 (P2): chapterRun.log validates sender/text string types before restore")
-chk("rawBox.value = String(raw ?? \"\")" in app_src, "v28 D04 (P2): Corrupt save backup textarea populated via .value without HTML entity mangling")
+chk("rawBox.value = exactRaw" in app_src, "v28 D04 (P2): Corrupt save backup textarea populated via .value without HTML entity mangling")
 chk("D05: Record disk baseline immediately before story_ch3_5.json fetch" in app_src, "v28 D05 (P2): Single-tab 503 captures disk baseline before extra fetch so resetGame works")
 chk("function isStaggerGateActive(" in app_src and "function clearStaggerOptionGate(" in app_src, "v28 D06 (P2): Session-level activeStaggerGate persists across renderOptions & Moments side-trips")
 
 chk("SAVE_SYNC_DB_NAME" in app_src and "idbReadSyncMeta" in app_src and "tryAdoptConcurrentMigration" in app_src, "v28-r2 D01 (P0): IndexedDB strong-consistency sync store & concurrent migration adoption present")
+
+# ====== v29 Codex Audit Static Assertions (E01-E09) ======
+chk("async function idbAtomicUpdate(" in app_src and "tx = db.transaction(SAVE_SYNC_STORE_NAME, \"readwrite\")" in app_src, "v29 E01 (P0): Single atomic readwrite IndexedDB CAS transaction serializes plain HTTP writes")
+chk("function collectExpectedChapterNodeTargets(" in app_src and "章节待选位于未解锁会话" in app_src and "当前节点的待办行动已标记完成" in app_src, "v29 E02 (P1): Full chapter owner/unlocked/target/doneAction validation blocks soft-lock & forged skips")
+chk("已有进度的存档缺失全部会话记录(chars)" in app_src, "v29 E03 (P1): Progressed saves with empty chars ({}) lock as corrupted without overwrite")
+chk("pageInitStartedAt" in app_src and "requireLiveDiskMatch" in app_src, "v29 E04 (P1): Backup restore ignores stale pre-init IDB and requires live disk or post-init commit for adoption")
+chk("function clearPendingToasts(" in app_src and "async function handleMomentLike(" in app_src, "v29 E05 (P2): Moment like awaits saveGame() before reward toast & stale modal clears pending toasts")
+chk("vnCorruptCopyBtn" in app_src and "vnCorruptDownloadBtn" in app_src and "application/octet-stream" in app_src, "v29 E06 (P2): Corrupt save modal offers byte-exact clipboard copy & Blob .json download preserving CRLF")
+chk("ignorePreInitBefore: cutoff" in app_src, "v29 E07 (P2): Single-tab 503 resetGame() ignores pre-init stale IDB while keeping multi-tab protection")
+chk("(!extraChaptersFailed || !saved)" in app_src, "v29 E08 (P2): Degraded Ch1-2 503 load preserves unloaded chars & skips auto-writeback")
+chk("〔" not in s35_str_check and "〕" not in s35_str_check and "〔" not in s1_str_check and "〕" not in s1_str_check, "v29 E09 (P2): Zero 〔/〕 editor condition annotations leaked in story.json or story_ch3_5.json")
+end05_fallback_txt = json.dumps(s35["actions"]["act_c5_end05_todo"]["conditionalVariants"][1]["lines"], ensure_ascii=False)
+chk("诊室门口那条语音" not in end05_fallback_txt, "v29 E09 (P2): END-05 non-escape fallback variant omits clinic escape memory")
+chk("preMigrationAdoptedDiskRaw" in app_src and "diskRaw === preMigrationAdoptedDiskRaw" in app_src, "v29-r2: preMigrationAdoptedDiskRaw prevents false conflict on BroadcastChannel during Chromium localStorage IPC lag")
+chk("alreadyAdopted: true" in app_src and "if (dec.alreadyAdopted) return true;" in app_src, "v29-r3: idbAtomicUpdate re-checks adoptedConcurrentMigration and uses fresh gameState.saveRevision")
+chk("if (adoptedConcurrentMigration && dec.adoptRaw === lastKnownDiskRaw) return true;" in app_src, "v29-r4: idempotent adoption prevents false lock when event adopts same rev before tx.oncomplete")
 
 for good, msg in checks:
     (ok if good else fail)(msg)
@@ -520,7 +536,7 @@ if os.path.isfile(beh_path):
         if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
             fail(f"v23 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
         else:
-            ok(f"v28 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            ok(f"v29 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
             for line in pass_lines:
                 print(f"       {line}")
 else:

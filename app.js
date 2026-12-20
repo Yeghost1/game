@@ -1,7 +1,7 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "28";
-const SAVE_MIGRATION_VERSION = 28;
+const APP_ASSET_VERSION = "29";
+const SAVE_MIGRATION_VERSION = 29;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
@@ -96,6 +96,17 @@ function showToast(text) {
   if (!toastTimer) playNextToast();
 }
 
+function clearPendingToasts() {
+  toastQueue = [];
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+  if (toastEl && toastEl.classList) {
+    toastEl.classList.remove("show");
+  }
+}
+
 function playNextToast() {
   if (!toastQueue.length) { toastTimer = null; return; }
   toastEl.textContent = toastQueue.shift();
@@ -124,8 +135,10 @@ let saveLockQueue = Promise.resolve(true);
 let saveSyncChannel = null;
 let saveSyncDbPromise = null;
 let isInitializing = false;
+let pageInitStartedAt = 0;
 let pendingInitMigration = false;
 let adoptedConcurrentMigration = false;
+let preMigrationAdoptedDiskRaw = null;
 
 function hasWebLocks() {
   return typeof navigator !== "undefined" && Boolean(navigator.locks) && typeof navigator.locks.request === "function";
@@ -181,6 +194,8 @@ async function idbWriteSyncMeta(record) {
   const db = await openSaveSyncDb();
   if (!db) return false;
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
     try {
       const tx = db.transaction(SAVE_SYNC_STORE_NAME, "readwrite");
       const store = tx.objectStore(SAVE_SYNC_STORE_NAME);
@@ -189,11 +204,48 @@ async function idbWriteSyncMeta(record) {
       } else {
         store.put({ ...record, key: SAVE_SYNC_META_KEY });
       }
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
     } catch {
-      resolve(false);
+      finish(false);
+    }
+  });
+}
+
+async function idbAtomicUpdate(decideFn) {
+  const db = await openSaveSyncDb();
+  if (!db) return { ok: false, noDb: true, decision: null };
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
+    let decision = null;
+    try {
+      const tx = db.transaction(SAVE_SYNC_STORE_NAME, "readwrite");
+      const store = tx.objectStore(SAVE_SYNC_STORE_NAME);
+      const req = store.get(SAVE_SYNC_META_KEY);
+      req.onsuccess = () => {
+        const prevMeta = req.result || null;
+        try {
+          decision = decideFn(prevMeta);
+        } catch (err) {
+          decision = { action: "abort", error: err };
+          try { if (typeof tx.abort === "function") tx.abort(); } catch {}
+          finish({ ok: false, aborted: true, error: err, decision });
+          return;
+        }
+        if (decision && decision.action === "put") {
+          store.put({ ...decision.record, key: SAVE_SYNC_META_KEY });
+        } else if (decision && decision.action === "delete") {
+          store.delete(SAVE_SYNC_META_KEY);
+        }
+      };
+      req.onerror = () => finish({ ok: false, error: req.error, decision });
+      tx.oncomplete = () => finish({ ok: true, decision });
+      tx.onerror = () => finish({ ok: false, error: tx.error, decision });
+      tx.onabort = () => finish({ ok: false, aborted: true, decision });
+    } catch (err) {
+      finish({ ok: false, error: err, decision });
     }
   });
 }
@@ -216,32 +268,38 @@ function withSaveLock(fn) {
   return saveLockQueue;
 }
 
-function checkIdbSyncConflict(meta) {
-  if (!meta) return false;
+function getIdbSyncConflictReason(meta, opts = {}) {
+  if (!meta) return null;
+  const ignorePreInitBefore = Number(opts?.ignorePreInitBefore || 0);
+  if (ignorePreInitBefore > 0 && meta.writerTabId !== TAB_INSTANCE_ID && Number(meta.ts || 0) < ignorePreInitBefore) {
+    return null;
+  }
   if (meta.currentRaw === null) {
     if (hasPersistedSave) {
-      staleTabLocked = true;
-      showStaleTabModal("另一个标签页已清空存档或开启了新周目，本次操作未写入。当前旧页面已切换为只读保护。");
-      return true;
+      return "另一个标签页已清空存档或开启了新周目，本次操作未写入。当前旧页面已切换为只读保护。";
     }
-    return false;
+    return null;
   }
   if (meta.runId && gameState.runId && meta.runId !== gameState.runId) {
-    staleTabLocked = true;
-    showStaleTabModal("另一个标签页已开启新的周目，本次操作未写入。当前旧页面已切换为只读保护，不会覆盖你的新周目存档。");
-    return true;
+    return "另一个标签页已开启新的周目，本次操作未写入。当前旧页面已切换为只读保护，不会覆盖你的新周目存档。";
   }
   if (Number(meta.saveRevision || 0) > Number(gameState.saveRevision || 0) || (lastKnownDiskRaw !== null && meta.currentRaw !== lastKnownDiskRaw)) {
-    if (typeof meta.currentRaw === "string" && tryAdoptConcurrentMigration(meta.currentRaw)) return false;
-    staleTabLocked = true;
-    showStaleTabModal(
-      Number(meta.saveRevision || 0) > Number(gameState.saveRevision || 0)
-        ? "另一个标签页已抢先保存了更新的游戏进度，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。"
-        : "另一个标签页已抢先修改了本地存档，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。"
-    );
-    return true;
+    return Number(meta.saveRevision || 0) > Number(gameState.saveRevision || 0)
+      ? "另一个标签页已抢先保存了更新的游戏进度，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。"
+      : "另一个标签页已抢先修改了本地存档，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。";
   }
-  return false;
+  return null;
+}
+
+function checkIdbSyncConflict(meta, opts = {}) {
+  const reason = getIdbSyncConflictReason(meta, opts);
+  if (!reason) return false;
+  if (typeof meta?.currentRaw === "string" && tryAdoptConcurrentMigration(meta.currentRaw, { requireLiveDiskMatch: true })) {
+    return false;
+  }
+  staleTabLocked = true;
+  showStaleTabModal(reason);
+  return true;
 }
 
 function stripSyncMetaForMigrationCompare(obj) {
@@ -252,48 +310,66 @@ function stripSyncMetaForMigrationCompare(obj) {
   return copy;
 }
 
-function tryAdoptConcurrentMigration(candidateRaw) {
-  if (!candidateRaw || typeof candidateRaw !== "string") return false;
+function canAdoptConcurrentMigration(candidateRaw) {
+  if (!candidateRaw || typeof candidateRaw !== "string") return null;
   // Only adopt when this tab is still on an older migration version or currently running init migration
-  if (!pendingInitMigration && Number(gameState.migrationVersion || 0) >= SAVE_MIGRATION_VERSION) return false;
+  if (!pendingInitMigration && Number(gameState.migrationVersion || 0) >= SAVE_MIGRATION_VERSION) return null;
   try {
     const latest = JSON.parse(candidateRaw);
-    if (!latest || typeof latest !== "object" || Array.isArray(latest)) return false;
-    if (!gameState.runId || latest.runId !== gameState.runId) return false;
-    if (Number(latest.migrationVersion || 0) < SAVE_MIGRATION_VERSION) return false;
+    if (!latest || typeof latest !== "object" || Array.isArray(latest)) return null;
+    if (!gameState.runId || latest.runId !== gameState.runId) return null;
+    if (Number(latest.migrationVersion || 0) < SAVE_MIGRATION_VERSION) return null;
     const localPayload = buildSavePayload(latest.saveRevision);
     if (stableStringify(stripSyncMetaForMigrationCompare(latest)) !== stableStringify(stripSyncMetaForMigrationCompare(localPayload))) {
-      return false;
+      return null;
     }
-    gameState.saveRevision = Number(latest.saveRevision || 0);
-    gameState.migrationVersion = Number(latest.migrationVersion || SAVE_MIGRATION_VERSION);
-    lastKnownDiskRaw = candidateRaw;
-    hasPersistedSave = true;
-    pendingInitMigration = false;
-    adoptedConcurrentMigration = true;
-    return true;
+    return latest;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function tryAdoptConcurrentMigration(candidateRaw, opts = {}) {
+  if (adoptedConcurrentMigration && candidateRaw && candidateRaw === lastKnownDiskRaw) return true;
+  const latest = canAdoptConcurrentMigration(candidateRaw);
+  if (!latest) return false;
+  if (opts && opts.requireLiveDiskMatch) {
+    let liveDiskRaw = null;
+    try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch { return false; }
+    if (liveDiskRaw !== candidateRaw || liveDiskRaw === lastKnownDiskRaw) return false;
+  }
+  preMigrationAdoptedDiskRaw = lastKnownDiskRaw;
+  gameState.saveRevision = Number(latest.saveRevision || 0);
+  gameState.migrationVersion = Number(latest.migrationVersion || SAVE_MIGRATION_VERSION);
+  lastKnownDiskRaw = candidateRaw;
+  hasPersistedSave = true;
+  pendingInitMigration = false;
+  adoptedConcurrentMigration = true;
+  return true;
 }
 
 async function syncBaselineToIdb(rawStr, runId, saveRevision, initStartedAt) {
   if (!hasIndexedDB() || saveCorruptedLocked || staleTabLocked) return;
+  const baselineCutoff = Number(initStartedAt || pageInitStartedAt || 0);
   await withSaveLock(async () => {
     if (saveCorruptedLocked || staleTabLocked) return;
-    let liveDiskRaw = null;
-    try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch { return; }
-    if (liveDiskRaw !== rawStr) return;
-    const existing = await idbReadSyncMeta();
-    if (existing && existing.writerTabId && existing.writerTabId !== TAB_INSTANCE_ID && existing.ts >= initStartedAt && existing.currentRaw !== rawStr) {
-      return;
-    }
-    await idbWriteSyncMeta({
-      currentRaw: rawStr,
-      runId: runId || null,
-      saveRevision: Number(saveRevision || 0),
-      writerTabId: TAB_INSTANCE_ID,
-      ts: Date.now()
+    await idbAtomicUpdate((existing) => {
+      let liveDiskRaw = null;
+      try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch { return { action: "noop" }; }
+      if (liveDiskRaw !== rawStr) return { action: "noop" };
+      if (existing && existing.writerTabId && existing.writerTabId !== TAB_INSTANCE_ID && Number(existing.ts || 0) >= baselineCutoff && existing.currentRaw !== rawStr) {
+        return { action: "noop" };
+      }
+      return {
+        action: "put",
+        record: {
+          currentRaw: rawStr,
+          runId: runId || null,
+          saveRevision: Number(saveRevision || 0),
+          writerTabId: TAB_INSTANCE_ID,
+          ts: Date.now()
+        }
+      };
     });
   });
 }
@@ -329,6 +405,7 @@ function lockBackgroundInert(activeModal) {
 let staleFocusTrapInstalled = false;
 
 function showStaleTabModal(reasonText) {
+  clearPendingToasts();
   let mask = document.getElementById("vn-stale-tab-modal");
   if (!mask) {
     mask = document.createElement("div");
@@ -410,7 +487,11 @@ function checkExternalSaveConflict() {
       showStaleTabModal("另一个标签页已开启新的周目。当前旧页面已切换为只读保护，不会覆盖你的新周目存档。");
       return true;
     }
+    if (lastKnownDiskRaw !== null && diskRaw === lastKnownDiskRaw) {
+      preMigrationAdoptedDiskRaw = null;
+    }
     if (diskRev > Number(gameState.saveRevision || 0) || (lastKnownDiskRaw !== null && diskRaw !== lastKnownDiskRaw)) {
+      if (adoptedConcurrentMigration && preMigrationAdoptedDiskRaw !== null && diskRaw === preMigrationAdoptedDiskRaw) return false;
       if (tryAdoptConcurrentMigration(diskRaw)) return false;
       staleTabLocked = true;
       showStaleTabModal(
@@ -483,6 +564,7 @@ function commitSaveSync() {
     localStorage.setItem(SAVE_KEY, serialized);
     gameState.saveRevision = nextRev;
     lastKnownDiskRaw = serialized;
+    preMigrationAdoptedDiskRaw = null;
     hasPersistedSave = true;
     broadcastSaveSync("saved", gameState.runId, nextRev);
     return true;
@@ -502,62 +584,206 @@ async function commitSaveInternal(opts = {}) {
   if (!gameReady || saveCorruptedLocked || staleTabLocked) return false;
   const isInitMigration = Boolean(opts && opts.isInitMigration);
   if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) return true;
-  const initStartedAt = Number(opts?.initStartedAt || 0);
-  const prevMeta = hasIndexedDB() ? await idbReadSyncMeta() : null;
+  const initStartedAt = Number(opts?.initStartedAt || pageInitStartedAt || 0);
+  const prevRunId = gameState.runId;
+  const prevRev = Number(gameState.saveRevision || 0);
 
-  // Handle concurrent init migration of an old-version save without false stale lock
+  if (hasIndexedDB()) {
+    // E01/E04: Single atomic readwrite IDB transaction (read + verify + conditional put)
+    // Guarantees strict cross-tab serialization even under plain HTTP without navigator.locks.
+    const txRes = await idbAtomicUpdate((prevMeta) => {
+      if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) {
+        return { action: "noop", alreadyAdopted: true };
+      }
+      const curRev = Number(gameState.saveRevision || 0);
+      const curRunId = gameState.runId;
+      let liveDiskRaw = null;
+      try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch {}
+
+      if (isInitMigration) {
+        if (liveDiskRaw && liveDiskRaw !== lastKnownDiskRaw && canAdoptConcurrentMigration(liveDiskRaw)) {
+          return { action: "noop", adoptRaw: liveDiskRaw, requireLiveDiskMatch: true };
+        }
+        // Only adopt an IDB migration snapshot when it was written AFTER this tab began init
+        // (distinguishing live dual-tab migration from stale pre-init IDB after backup restore).
+        const idbLiveConcurrent = prevMeta
+          && prevMeta.writerTabId !== TAB_INSTANCE_ID
+          && Number(prevMeta.ts || 0) >= initStartedAt
+          && typeof prevMeta.currentRaw === "string"
+          && prevMeta.currentRaw !== lastKnownDiskRaw;
+        if (idbLiveConcurrent && canAdoptConcurrentMigration(prevMeta.currentRaw)) {
+          return { action: "noop", adoptRaw: prevMeta.currentRaw, requireLiveDiskMatch: false };
+        }
+      }
+
+      const idbConflictReason = getIdbSyncConflictReason(prevMeta, {
+        ignorePreInitBefore: isInitMigration ? initStartedAt : 0
+      });
+      if (idbConflictReason) {
+        return { action: "noop", conflictReason: idbConflictReason };
+      }
+
+      // Check localStorage disk baseline synchronously inside the atomic transaction
+      if (liveDiskRaw === null) {
+        if (hasPersistedSave) {
+          return { action: "noop", diskConflict: true };
+        }
+      } else if (lastKnownDiskRaw !== null && liveDiskRaw !== lastKnownDiskRaw) {
+        const isAdoptedIpcLag = adoptedConcurrentMigration
+          && preMigrationAdoptedDiskRaw !== null
+          && liveDiskRaw === preMigrationAdoptedDiskRaw
+          && prevMeta
+          && prevMeta.currentRaw === lastKnownDiskRaw;
+        if (!isAdoptedIpcLag) {
+          return { action: "noop", diskConflict: true };
+        }
+      } else {
+        try {
+          const disk = JSON.parse(liveDiskRaw);
+          if (!disk || typeof disk !== "object" || Array.isArray(disk) || !disk.chars || typeof disk.chars !== "object" || Array.isArray(disk.chars)) {
+            return { action: "noop", diskConflict: true };
+          }
+          if ((disk.runId && curRunId && disk.runId !== curRunId) || Number(disk.saveRevision || 0) > curRev) {
+            return { action: "noop", diskConflict: true };
+          }
+        } catch {
+          return { action: "noop", diskConflict: true };
+        }
+      }
+
+      const nextRunId = curRunId || generateRunId();
+      const nextRev = curRev + 1;
+      const savedRunId = gameState.runId;
+      gameState.runId = nextRunId;
+      let serialized;
+      try {
+        const payload = buildSavePayload(nextRev);
+        serialized = JSON.stringify(payload);
+      } finally {
+        gameState.runId = savedRunId;
+      }
+      return {
+        action: "put",
+        record: {
+          currentRaw: serialized,
+          runId: nextRunId,
+          saveRevision: nextRev,
+          writerTabId: TAB_INSTANCE_ID,
+          ts: Date.now()
+        },
+        prevMeta,
+        nextRunId,
+        nextRev,
+        serialized
+      };
+    });
+
+    if (txRes.ok && txRes.decision) {
+      const dec = txRes.decision;
+      if (dec.alreadyAdopted) return true;
+      if (dec.adoptRaw) {
+        if (adoptedConcurrentMigration && dec.adoptRaw === lastKnownDiskRaw) return true;
+        if (tryAdoptConcurrentMigration(dec.adoptRaw, { requireLiveDiskMatch: dec.requireLiveDiskMatch })) {
+          return true;
+        }
+        staleTabLocked = true;
+        showStaleTabModal("另一个标签页已抢先保存了更新的游戏进度，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。");
+        return false;
+      }
+      if (dec.conflictReason) {
+        staleTabLocked = true;
+        showStaleTabModal(dec.conflictReason);
+        return false;
+      }
+      if (dec.diskConflict) {
+        if (isInitMigration && adoptedConcurrentMigration) {
+          let curDisk = null;
+          try { curDisk = localStorage.getItem(SAVE_KEY); } catch {}
+          if (curDisk === lastKnownDiskRaw || (preMigrationAdoptedDiskRaw !== null && curDisk === preMigrationAdoptedDiskRaw)) {
+            return true;
+          }
+        }
+        checkExternalSaveConflict();
+        if (!staleTabLocked) {
+          staleTabLocked = true;
+          showStaleTabModal("检测到另一个标签页已修改本地存档，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。");
+        }
+        return false;
+      }
+      if (dec.action === "put") {
+        try {
+          localStorage.setItem(SAVE_KEY, dec.serialized);
+          gameState.runId = dec.nextRunId;
+          gameState.saveRevision = dec.nextRev;
+          lastKnownDiskRaw = dec.serialized;
+          preMigrationAdoptedDiskRaw = null;
+          hasPersistedSave = true;
+          broadcastSaveSync("saved", dec.nextRunId, dec.nextRev);
+          return true;
+        } catch (err) {
+          gameState.runId = prevRunId;
+          gameState.saveRevision = prevRev;
+          // Roll back IDB record atomically only if it still holds our failed write
+          await idbAtomicUpdate((curMeta) => {
+            if (!curMeta || curMeta.writerTabId !== TAB_INSTANCE_ID || curMeta.currentRaw !== dec.serialized) {
+              return { action: "noop" };
+            }
+            if (dec.prevMeta) {
+              return { action: "put", record: dec.prevMeta };
+            }
+            return {
+              action: "put",
+              record: {
+                currentRaw: lastKnownDiskRaw,
+                runId: prevRunId || null,
+                saveRevision: prevRev,
+                writerTabId: TAB_INSTANCE_ID,
+                ts: Date.now()
+              }
+            };
+          });
+          console.warn("存档失败:", err);
+          if (!saveGame._lastWarnAt || Date.now() - saveGame._lastWarnAt > 8000) {
+            saveGame._lastWarnAt = Date.now();
+            showToast("存档写入失败，请检查浏览器存储空间或隐私模式");
+          }
+          return false;
+        }
+      }
+    }
+    if (!txRes.noDb) {
+      console.warn("IndexedDB 同步事务失败:", txRes.error);
+      return false;
+    }
+  }
+
+  // Fallback when IndexedDB is unavailable (e.g., private mode or minimal mock)
+  if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) return true;
   if (isInitMigration) {
     let liveDiskRaw = null;
     try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch {}
-    const idbFreshOther = prevMeta && prevMeta.writerTabId !== TAB_INSTANCE_ID && prevMeta.currentRaw && prevMeta.currentRaw !== lastKnownDiskRaw;
-    if (idbFreshOther && tryAdoptConcurrentMigration(prevMeta.currentRaw)) return true;
-    if (liveDiskRaw && liveDiskRaw !== lastKnownDiskRaw && tryAdoptConcurrentMigration(liveDiskRaw)) return true;
-  }
-
-  // Strong cross-process check via IndexedDB (bypassing Chromium localStorage IPC cache lag) + localStorage check
-  if (prevMeta) {
-    const skipPreInitStaleMeta = isInitMigration && prevMeta.ts < initStartedAt;
-    if (!skipPreInitStaleMeta && checkIdbSyncConflict(prevMeta)) return false;
+    if (liveDiskRaw && liveDiskRaw !== lastKnownDiskRaw && tryAdoptConcurrentMigration(liveDiskRaw, { requireLiveDiskMatch: true })) return true;
   }
   if (checkExternalSaveConflict()) return false;
   if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) return true;
 
-  const prevRunId = gameState.runId;
-  const prevRev = Number(gameState.saveRevision || 0);
-  let wroteIdb = false;
+  const liveFallbackRev = Number(gameState.saveRevision || 0);
+  const liveFallbackRunId = gameState.runId;
   try {
     if (!gameState.runId) gameState.runId = generateRunId();
-    const nextRev = prevRev + 1;
+    const nextRev = liveFallbackRev + 1;
     const payload = buildSavePayload(nextRev);
     const serialized = JSON.stringify(payload);
-    if (hasIndexedDB()) {
-      wroteIdb = await idbWriteSyncMeta({
-        currentRaw: serialized,
-        runId: gameState.runId,
-        saveRevision: nextRev,
-        writerTabId: TAB_INSTANCE_ID,
-        ts: Date.now()
-      });
-    }
     localStorage.setItem(SAVE_KEY, serialized);
-    // N01/D01: Commit in-memory revision & baseline disk snapshot ONLY after both IDB & setItem succeed inside lock
     gameState.saveRevision = nextRev;
     lastKnownDiskRaw = serialized;
+    preMigrationAdoptedDiskRaw = null;
     hasPersistedSave = true;
     broadcastSaveSync("saved", gameState.runId, nextRev);
     return true;
   } catch (err) {
-    gameState.runId = prevRunId;
-    gameState.saveRevision = prevRev;
-    if (wroteIdb) {
-      await idbWriteSyncMeta(prevMeta || {
-        currentRaw: lastKnownDiskRaw,
-        runId: prevRunId || null,
-        saveRevision: prevRev,
-        writerTabId: TAB_INSTANCE_ID,
-        ts: Date.now()
-      });
-    }
+    gameState.runId = liveFallbackRunId;
+    gameState.saveRevision = liveFallbackRev;
     console.warn("存档失败:", err);
     if (!saveGame._lastWarnAt || Date.now() - saveGame._lastWarnAt > 8000) {
       saveGame._lastWarnAt = Date.now();
@@ -657,6 +883,19 @@ function loadSavedDataDetailed() {
         return { status: "corrupted", data: null, raw, error: new Error("章节存档缺失全部会话记录") };
       }
     }
+    const hasLegacyChapterLog = Boolean(parsed.chapterRun && Array.isArray(parsed.chapterRun.log));
+    if (Object.keys(parsed.chars).length === 0 && !hasLegacyChapterLog) {
+      const hasProgressEvidence = (Array.isArray(parsed.doneActions) && parsed.doneActions.length > 0)
+        || (Array.isArray(parsed.pendingActions) && parsed.pendingActions.length > 0)
+        || (Array.isArray(parsed.transactions) && parsed.transactions.some((tx) => tx && tx.id !== "tx_init"))
+        || (Array.isArray(parsed.reachedNodes) && parsed.reachedNodes.length > 0)
+        || Number(parsed.stage || 1) > 1
+        || Number(parsed.saveRevision || 0) > 0
+        || (parsed.flags && typeof parsed.flags === "object" && Object.keys(parsed.flags).some((k) => Boolean(parsed.flags[k])));
+      if (hasProgressEvidence) {
+        return { status: "corrupted", data: null, raw, error: new Error("已有进度的存档缺失全部会话记录(chars)") };
+      }
+    }
     return { status: "ok", data: parsed, raw, error: null };
   } catch (err) {
     console.warn("解析存档失败:", err);
@@ -677,20 +916,61 @@ function showCorruptedSaveModal(raw, errMsg) {
     mask.className = "vn-modal-mask";
     document.body.appendChild(mask);
   }
+  const exactRaw = String(raw ?? "");
   const safeErr = String(errMsg || "JSON 损坏").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   mask.innerHTML = `
     <div class="vn-name-card">
       <h3>本地存档解析异常（已暂停写入以保护原档）</h3>
-      <p>检测到存档无法正常解析（${safeErr}）。原始存档已保留，不会被自动覆盖。你可以复制备份，或确认清空后重开。</p>
-      <textarea id="vnCorruptRawBox" readonly style="width:100%;box-sizing:border-box;height:96px;font-size:11px;margin:8px 0 12px;padding:6px;border-radius:6px;background:#101216;color:#e8eaed;border:1px solid #303644;"></textarea>
+      <p>检测到存档无法正常解析（${safeErr}）。原始存档已保留，不会被自动覆盖。你可以复制或下载原始备份（完整保留换行符），或确认清空后重开。</p>
+      <textarea id="vnCorruptRawBox" readonly style="width:100%;box-sizing:border-box;height:96px;font-size:11px;margin:8px 0 10px;padding:6px;border-radius:6px;background:#101216;color:#e8eaed;border:1px solid #303644;"></textarea>
+      <div class="vn-name-actions" style="margin-bottom:8px;">
+        <button class="vn-btn vn-btn-secondary" id="vnCorruptCopyBtn">复制原串</button>
+        <button class="vn-btn vn-btn-secondary" id="vnCorruptDownloadBtn">下载原始备份 (.json)</button>
+      </div>
       <div class="vn-name-actions">
         <button class="vn-btn vn-btn-secondary" id="vnCorruptRetryBtn">重新加载</button>
         <button class="vn-btn vn-btn-primary" id="vnCorruptResetBtn">确认清空并开新局</button>
       </div>
     </div>`;
   const rawBox = document.getElementById("vnCorruptRawBox");
-  if (rawBox) rawBox.value = String(raw ?? "");
+  if (rawBox) rawBox.value = exactRaw;
   mask.classList.remove("hidden");
+  const copyBtn = document.getElementById("vnCorruptCopyBtn");
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(exactRaw);
+          showToast("已按原样复制原始存档");
+          return;
+        }
+      } catch {}
+      showToast("无法访问系统剪贴板，请点击“下载原始备份 (.json)”保留原始字节");
+    };
+  }
+  const downloadBtn = document.getElementById("vnCorruptDownloadBtn");
+  if (downloadBtn) {
+    downloadBtn.onclick = () => {
+      try {
+        const blob = new Blob([exactRaw], { type: "application/octet-stream" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "wechat_vn_save_backup.json";
+        if (document.body && typeof document.body.appendChild === "function") {
+          document.body.appendChild(a);
+          a.click();
+          if (typeof a.remove === "function") a.remove();
+        } else {
+          a.click();
+        }
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1000);
+        showToast("已导出原始存档备份文件");
+      } catch {
+        showToast("导出备份失败，请尝试复制原串");
+      }
+    };
+  }
   const retryBtn = document.getElementById("vnCorruptRetryBtn");
   if (retryBtn) retryBtn.onclick = () => location.reload();
   const resetBtn = document.getElementById("vnCorruptResetBtn");
@@ -701,25 +981,37 @@ function showCorruptedSaveModal(raw, errMsg) {
           showStaleTabModal("另一个标签页已更新存档。当前页面已禁止清空，避免误删最新存档。");
           return false;
         }
+        const cutoff = Math.max(Number(corruptDetectedAt || 0), Number(pageInitStartedAt || 0));
         if (hasIndexedDB()) {
-          const meta = await idbReadSyncMeta();
-          if (meta && meta.writerTabId !== TAB_INSTANCE_ID && meta.ts >= corruptDetectedAt && meta.currentRaw !== corruptedSaveRaw) {
+          const txRes = await idbAtomicUpdate((meta) => {
+            if (meta && meta.writerTabId !== TAB_INSTANCE_ID && Number(meta.ts || 0) >= cutoff && meta.currentRaw !== corruptedSaveRaw) {
+              return { action: "noop", conflict: true };
+            }
+            let curRaw = null;
+            try { curRaw = localStorage.getItem(SAVE_KEY); } catch {}
+            if (curRaw !== corruptedSaveRaw) {
+              return { action: "noop", conflict: true };
+            }
+            return {
+              action: "put",
+              record: { currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() }
+            };
+          });
+          if (txRes.ok && txRes.decision?.conflict) {
             staleTabLocked = true;
             mask.classList.add("hidden");
             showStaleTabModal("另一个标签页已清空旧坏档或开启了新周目。当前页面已禁止清空，避免误删最新存档。");
             return false;
           }
-        }
-        let curRaw = null;
-        try { curRaw = localStorage.getItem(SAVE_KEY); } catch {}
-        if (curRaw !== corruptedSaveRaw) {
-          staleTabLocked = true;
-          mask.classList.add("hidden");
-          showStaleTabModal("另一个标签页已清空旧坏档或开启了新周目。当前页面已禁止清空，避免误删最新存档。");
-          return false;
-        }
-        if (hasIndexedDB()) {
-          await idbWriteSyncMeta({ currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() });
+        } else {
+          let curRaw = null;
+          try { curRaw = localStorage.getItem(SAVE_KEY); } catch {}
+          if (curRaw !== corruptedSaveRaw) {
+            staleTabLocked = true;
+            mask.classList.add("hidden");
+            showStaleTabModal("另一个标签页已清空旧坏档或开启了新周目。当前页面已禁止清空，避免误删最新存档。");
+            return false;
+          }
         }
         saveCorruptedLocked = false;
         corruptedSaveRaw = null;
@@ -760,6 +1052,66 @@ function isChapterOptionTargetValid(opt, stateObj) {
   return false;
 }
 
+function getEffectiveChapterOptionTarget(opt, stateObj) {
+  if (!opt || typeof opt !== "object") return null;
+  let target = opt;
+  if (Array.isArray(opt.conditionalVariants) && opt.conditionalVariants.length) {
+    const matchedVar = opt.conditionalVariants.find((v) => !v?.condition || checkConditionForState(stateObj, v.condition));
+    if (matchedVar) target = matchedVar;
+  }
+  if (typeof target.triggerEnding === "string" && target.triggerEnding) return { kind: "ending", value: target.triggerEnding };
+  if (typeof target.addAction === "string" && target.addAction) return { kind: "action", value: target.addAction };
+  if (typeof target.next === "string" && target.next) return { kind: "next", value: target.next };
+  return null;
+}
+
+function collectExpectedChapterNodeTargets(entry) {
+  const owners = new Set();
+  const nexts = new Set();
+  const actions = new Set();
+  const endings = new Set();
+  const visitedNext = new Set();
+  const addNextWithPassthrough = (nid) => {
+    if (typeof nid !== "string" || !nid || visitedNext.has(nid)) return;
+    visitedNext.add(nid);
+    nexts.add(nid);
+    const targetEntry = chapterIndex.get(nid);
+    const targetNode = targetEntry?.node;
+    // Allow legacy saves targeting the destination directly past a 0-input branch/gate node
+    if (targetNode && !targetNode.addAction && !Array.isArray(targetNode.options)) {
+      if (typeof targetNode.next === "string" && targetNode.next) addNextWithPassthrough(targetNode.next);
+      if (Array.isArray(targetNode.branches)) {
+        targetNode.branches.forEach((b) => { if (typeof b?.next === "string" && b.next) addNextWithPassthrough(b.next); });
+      }
+    }
+  };
+  const addTarget = (obj) => {
+    if (!obj || typeof obj !== "object") return;
+    if (typeof obj.next === "string" && obj.next) addNextWithPassthrough(obj.next);
+    if (typeof obj.addAction === "string" && obj.addAction) actions.add(obj.addAction);
+    if (typeof obj.triggerEnding === "string" && obj.triggerEnding) endings.add(obj.triggerEnding);
+    if (Array.isArray(obj.conditionalVariants)) {
+      obj.conditionalVariants.forEach((v) => addTarget(v));
+    }
+  };
+  const node = entry?.node;
+  if (node) {
+    if (typeof node.addAction === "string" && node.addAction) actions.add(node.addAction);
+    if (Array.isArray(node.options)) {
+      if (entry.charId) {
+        owners.add(entry.charId);
+        node.options.forEach((o) => addTarget(o));
+      } else {
+        node.options.forEach((o) => {
+          if (o?.charId) owners.add(o.charId);
+          addTarget(o);
+        });
+      }
+    }
+  }
+  return { owners, nexts, actions, endings };
+}
+
 function validateSavedAgainstStory(saved) {
   if (!saved || !saved.chapterRun) return { ok: true };
   const run = saved.chapterRun;
@@ -773,9 +1125,23 @@ function validateSavedAgainstStory(saved) {
   }
   if (!run.ending && !Array.isArray(run.log)) {
     const curMoney = Number(saved.money ?? storyData?.initialMoney ?? 8000);
+    const doneActions = Array.isArray(saved.doneActions) ? saved.doneActions : [];
+    const entry = run.id ? chapterIndex.get(run.id) : null;
+    const expected = collectExpectedChapterNodeTargets(entry);
     const charsWithOpts = Object.entries(saved.chars || {}).filter(([, st]) => Array.isArray(st?.pendingOptions) && st.pendingOptions.length > 0);
     if (charsWithOpts.length > 0) {
       for (const [cid, st] of charsWithOpts) {
+        if (st.unlocked === false) {
+          return { ok: false, reason: `章节待选位于未解锁会话 (${cid})，界面不可达` };
+        }
+        if (entry?.node) {
+          if (expected.owners.size === 0) {
+            return { ok: false, reason: `当前节点 (${run.id}) 不应存在阻塞待办的聊天待选 (${cid})` };
+          }
+          if (!expected.owners.has(cid)) {
+            return { ok: false, reason: `章节待选归属会话 (${cid}) 与当前节点 (${run.id}) 不匹配` };
+          }
+        }
         for (const o of st.pendingOptions) {
           if (!o || typeof o !== "object") continue;
           if (o.next !== undefined && o.next !== null && (typeof o.next !== "string" || !chapterIndex.has(o.next))) {
@@ -787,9 +1153,23 @@ function validateSavedAgainstStory(saved) {
           if (o.triggerEnding !== undefined && o.triggerEnding !== null && (typeof o.triggerEnding !== "string" || !storyData?.endings?.[o.triggerEnding])) {
             return { ok: false, reason: `章节待选指向不存在的结局 (${o.triggerEnding})` };
           }
+          if (!isChapterOptionTargetValid(o, saved)) {
+            return { ok: false, reason: `会话 ${cid} 包含无有效去向的章节待选` };
+          }
+          if (entry?.node && Array.isArray(entry.node.options)) {
+            const effTarget = getEffectiveChapterOptionTarget(o, saved);
+            const targetMatchesNode = effTarget && (
+              (effTarget.kind === "next" && expected.nexts.has(effTarget.value))
+              || (effTarget.kind === "action" && expected.actions.has(effTarget.value))
+              || (effTarget.kind === "ending" && expected.endings.has(effTarget.value))
+            );
+            if (!targetMatchesNode) {
+              return { ok: false, reason: `会话 ${cid} 的章节待选目标与当前节点 (${run.id}) 不匹配` };
+            }
+          }
         }
       }
-      const anyActionable = charsWithOpts.some(([cid, st]) => st.pendingOptions.some((o) => {
+      const anyActionable = charsWithOpts.some(([cid, st]) => st.unlocked !== false && st.pendingOptions.some((o) => {
         if (!o || !checkConditionForState(saved, o.condition, cid)) return false;
         const needed = getOptionMoneyCost(o);
         const canOverdraft = Boolean(o.allowOverdraft || o.effects?.allowOverdraft || cid === "baibing");
@@ -797,9 +1177,25 @@ function validateSavedAgainstStory(saved) {
         if (!isChapterOptionTargetValid(o, saved)) return false;
         return true;
       }));
-      const hasValidAction = (saved.pendingActions || []).some((aid) => storyData.actions?.[aid]?.chapterNode === run.id);
-      if (!anyActionable && !hasValidAction) {
+      if (!anyActionable) {
         return { ok: false, reason: "章节待选条件全部失效或余额不足，无可用推进入口" };
+      }
+    }
+
+    const matchingActions = (saved.pendingActions || []).filter((aid) => storyData.actions?.[aid]?.chapterNode === run.id);
+    const executableActions = matchingActions.filter((aid) => {
+      const act = storyData.actions?.[aid];
+      if (!act) return false;
+      if (!act.repeatable && doneActions.includes(aid)) return false;
+      return checkConditionForState(saved, act.condition);
+    });
+    if (matchingActions.length > 0 && executableActions.length === 0) {
+      return { ok: false, reason: "当前节点的待办行动已标记完成或条件不满足，无可用推进入口" };
+    }
+    if (entry?.node?.addAction && !matchingActions.includes(entry.node.addAction) && doneActions.includes(entry.node.addAction)) {
+      const act = storyData.actions?.[entry.node.addAction];
+      if (act && !act.repeatable) {
+        return { ok: false, reason: `当前节点唯一待办 (${entry.node.addAction}) 已完成但未推进` };
       }
     }
   }
@@ -825,12 +1221,39 @@ function resetGame() {
     withSaveLock(async () => {
       if (staleTabLocked) return false;
       if (hasIndexedDB()) {
-        const meta = await idbReadSyncMeta();
-        if (checkIdbSyncConflict(meta)) return false;
-      }
-      if (checkExternalSaveConflict()) return false;
-      if (hasIndexedDB()) {
-        await idbWriteSyncMeta({ currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() });
+        const cutoff = Number(pageInitStartedAt || 0);
+        const txRes = await idbAtomicUpdate((meta) => {
+          const idbReason = getIdbSyncConflictReason(meta, { ignorePreInitBefore: cutoff });
+          if (idbReason) {
+            return { action: "noop", conflictReason: idbReason };
+          }
+          let liveDiskRaw = null;
+          try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch {}
+          if (liveDiskRaw === null) {
+            if (hasPersistedSave) return { action: "noop", diskConflict: true };
+          } else if (lastKnownDiskRaw !== null && liveDiskRaw !== lastKnownDiskRaw) {
+            return { action: "noop", diskConflict: true };
+          }
+          return {
+            action: "put",
+            record: { currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() }
+          };
+        });
+        if (txRes.ok && txRes.decision?.conflictReason) {
+          staleTabLocked = true;
+          showStaleTabModal(txRes.decision.conflictReason);
+          return false;
+        }
+        if (txRes.ok && txRes.decision?.diskConflict) {
+          checkExternalSaveConflict();
+          if (!staleTabLocked) {
+            staleTabLocked = true;
+            showStaleTabModal("检测到另一个标签页已修改本地存档，本次清空已取消。当前页面已切换为只读保护。");
+          }
+          return false;
+        }
+      } else if (checkExternalSaveConflict()) {
+        return false;
       }
       return finalizeReset();
     });
@@ -2214,26 +2637,39 @@ function isPlayerLikeEntry(u) {
   return false;
 }
 
-function handleMomentLike(post, postKey, charId) {
-  if (!isMomentUnlocked(post, charId)) return;
+async function handleMomentLike(post, postKey, charId) {
+  if (!isMomentUnlocked(post, charId) || staleTabLocked || saveCorruptedLocked) return;
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
-  const wasLiked = gameState.likedMoments[postKey] !== undefined
-    ? gameState.likedMoments[postKey]
+  const hadLikedKey = Object.prototype.hasOwnProperty.call(gameState.likedMoments, postKey);
+  const prevLikedVal = gameState.likedMoments[postKey];
+  const wasLiked = prevLikedVal !== undefined
+    ? prevLikedVal
     : (post.likes || []).some(isPlayerLikeEntry);
 
   const nowLiked = !wasLiked;
   gameState.likedMoments[postKey] = nowLiked;
 
   if (gameState.chapterRun?.ending) {
-    if (nowLiked) showToast("本周目已达成结局，点赞不再变动通关数值");
-    saveGame();
+    const savedOk = await saveGame();
+    if (!savedOk || staleTabLocked) {
+      if (hadLikedKey) gameState.likedMoments[postKey] = prevLikedVal;
+      else delete gameState.likedMoments[postKey];
+    } else if (nowLiked) {
+      showToast("本周目已达成结局，点赞不再变动通关数值");
+    }
     if (activeTab === "moments") renderGlobalMoments();
     if (viewMoments.classList.contains("active") && momentsCharId) {
       renderSingleMomentsFeed(momentsCharId);
     }
     return;
   }
+
+  const prevRewarded = gameState.likeRewarded[postKey];
+  const prevAffection = st ? st.affection : 0;
+  const prevStress = gameState.stress;
+  const prevFlags = { ...gameState.flags };
+  let pendingToastText = "";
 
   if (nowLiked && !gameState.likeRewarded[postKey]) {
     gameState.likeRewarded[postKey] = true;
@@ -2263,14 +2699,30 @@ function handleMomentLike(post, postKey, charId) {
         for (const [k, d] of Object.entries(effect.incFlags)) gameState.flags[k] = (gameState.flags[k] || 0) + d;
       }
       if (effect.toast) {
-        showToast(formatTextWithTime(effect.toast) + (parts.length ? `（${parts.join("，")}）` : ""));
+        pendingToastText = formatTextWithTime(effect.toast) + (parts.length ? `（${parts.join("，")}）` : "");
       } else if (parts.length) {
-        showToast(`已点赞 · ${parts.join("，")}`);
+        pendingToastText = `已点赞 · ${parts.join("，")}`;
       }
     }
   }
 
-  saveGame();
+  const savedOk = await saveGame();
+  if (!savedOk || staleTabLocked) {
+    if (hadLikedKey) gameState.likedMoments[postKey] = prevLikedVal;
+    else delete gameState.likedMoments[postKey];
+    if (prevRewarded === undefined) delete gameState.likeRewarded[postKey];
+    else gameState.likeRewarded[postKey] = prevRewarded;
+    if (st) st.affection = prevAffection;
+    gameState.stress = prevStress;
+    gameState.flags = prevFlags;
+    if (activeTab === "moments") renderGlobalMoments();
+    if (viewMoments.classList.contains("active") && momentsCharId) {
+      renderSingleMomentsFeed(momentsCharId);
+    }
+    return;
+  }
+
+  if (pendingToastText) showToast(pendingToastText);
   syncWorldState(true);
   if (activeTab === "moments") renderGlobalMoments();
   if (viewMoments.classList.contains("active") && momentsCharId) {
@@ -4045,7 +4497,9 @@ async function init() {
 
   let loadingLabel = "主剧情 (story.json)";
   isInitializing = true;
+  pageInitStartedAt = Date.now();
   adoptedConcurrentMigration = false;
+  preMigrationAdoptedDiskRaw = null;
   try {
     const res = await fetch(`story.json?v=${APP_ASSET_VERSION}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -4059,7 +4513,7 @@ async function init() {
       globalPlayerAvatar.style.backgroundImage = `url("${storyData.playerAvatar}")`;
     }
 
-    const initStartedAt = Date.now();
+    const initStartedAt = pageInitStartedAt || Date.now();
     const savedResult = loadSavedDataDetailed();
     if (savedResult.status === "corrupted" || savedResult.status === "read_error") {
       saveCorruptedLocked = true;
@@ -4209,6 +4663,14 @@ async function init() {
       }
     });
 
+    if (saved?.chars && typeof saved.chars === "object") {
+      for (const [id, savedChar] of Object.entries(saved.chars)) {
+        if (!gameState.chars[id] && savedChar && typeof savedChar === "object") {
+          gameState.chars[id] = savedChar;
+        }
+      }
+    }
+
     if (gameState.hasUnreadMoment) {
       tabMomentsDot.classList.remove("hidden");
     }
@@ -4239,10 +4701,12 @@ async function init() {
     renderWallet();
     gameReady = true;
     tickRecallChallenges();
-    const needsInitSave = !saved
+    const needsInitSave = (!extraChaptersFailed || !saved) && (
+      !saved
       || !saved.runId
       || Number(saved.saveRevision || 0) < 1
-      || stableStringify(buildSavePayload(gameState.saveRevision)) !== initialDiskCanonical;
+      || stableStringify(buildSavePayload(gameState.saveRevision)) !== initialDiskCanonical
+    );
     pendingInitMigration = Boolean(saved && needsInitSave && !adoptedConcurrentMigration);
     isInitializing = false;
     if (needsInitSave && !adoptedConcurrentMigration) {
@@ -5328,8 +5792,13 @@ function restoreChapters() {
       return;
     }
     if (run.id && chapterIndex.has(run.id)) {
-      const hasAction = (gameState.pendingActions || []).some((aid) => storyData.actions?.[aid]?.chapterNode === run.id);
-      const hasOption = Object.values(gameState.chars || {}).some((st) => Array.isArray(st?.pendingOptions) && st.pendingOptions.length > 0);
+      const hasAction = (gameState.pendingActions || []).some((aid) => {
+        const act = storyData.actions?.[aid];
+        if (!act || act.chapterNode !== run.id) return false;
+        if (!act.repeatable && (gameState.doneActions || []).includes(aid)) return false;
+        return checkCondition(act.condition);
+      });
+      const hasOption = Object.values(gameState.chars || {}).some((st) => st && st.unlocked !== false && Array.isArray(st.pendingOptions) && st.pendingOptions.length > 0);
       if (!hasAction && !hasOption) {
         updateChapter(() => stageChapter(run.id, true));
       }

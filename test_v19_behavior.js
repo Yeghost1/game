@@ -397,7 +397,7 @@ registerTest("v19 P2-01: Custom name clinic receipt keeps {{bb}} template in sto
     doneActions: [],
     actionCounts: { act_baibing_clinic: 3 },
     transactions: [],
-    chars: {}
+    chars: { work_group: { unlocked: true, history: [] } }
   });
   const env = await bootApp({ savedRaw: save });
   const out = vm.runInContext(`
@@ -861,7 +861,7 @@ registerTest("v21 F6 (P1): Correcting premature bb_ch2_complete does NOT fabrica
     pendingActions: [],
     doneActions: [],
     actionCounts: { act_baibing_clinic: 3 },
-    chars: {}
+    chars: { work_group: { unlocked: true, history: [] } }
   });
   const env2 = await bootApp({ savedRaw: ch2Save });
   const out2 = vm.runInContext(`({ complete: Boolean(gameState.flags.bb_ch2_complete), pending: gameState.pendingActions })`, env2.ctx);
@@ -877,7 +877,7 @@ registerTest("v21 F6 (P1): Correcting premature bb_ch2_complete does NOT fabrica
     pendingActions: [],
     doneActions: [],
     actionCounts: { act_baibing_clinic: 3 },
-    chars: {}
+    chars: { work_group: { unlocked: true, history: [] } }
   });
   const env3 = await bootApp({ savedRaw: ch3Save });
   const out3 = vm.runInContext(`({ complete: Boolean(gameState.flags.bb_ch2_complete), pending: gameState.pendingActions })`, env3.ctx);
@@ -913,7 +913,7 @@ registerTest("v21 F8 (P2): Clinic copy adapts for legacy v17 button, unpaid depo
     money: 8000,
     flags: { bb_deposit_paid: false, bb_nda_signed: false },
     actionCounts: { act_baibing_clinic: 0 },
-    chars: {}
+    chars: { work_group: { unlocked: true, history: [] } }
   });
   const env2 = await bootApp({ savedRaw: unpaidSave });
   const unpaidOut = vm.runInContext(`
@@ -936,7 +936,7 @@ registerTest("v21 F9 (P2): Custom names (顾晨 / 秦楠) produce zero hardcoded
     money: 8000,
     names: { me: "陈默", boss: "顾晨", bossTitle: "顾总", gf: "何璇", gfNick: "小璇", ayi: "秦楠", xt: "小桃", bb: "张宁", bbTitle: "张医生" },
     flags: {},
-    chars: {}
+    chars: { work_group: { unlocked: true, history: [] } }
   });
   const env = await bootApp({ savedRaw: save });
   const out = vm.runInContext(`
@@ -1355,7 +1355,7 @@ registerTest("v23 R10 (P2): Real namesayi.json & nameswork_group.json refresh le
 });
 
 registerTest("v23 R11 & R12 (P2): wg_timeout uses 30s copy & mg_ch2_r2 push option increments hx_yield_score (5->6)", async () => {
-  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 10, money: 8000, flags: { hx_yield_score: 5 }, chars: {} }) });
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 10, money: 8000, flags: { hx_yield_score: 5 }, chars: { work_group: { unlocked: true, history: [] } } }) });
   const out = vm.runInContext(`(() => {
     const timeoutText = storyData.characters.work_group.nodes.wg_timeout.messages[0].text;
     const pushOpt = storyData.characters.media_group.nodes.mg_ch2_r2.options.find(o => o.text.includes("顺水推舟"));
@@ -1387,7 +1387,7 @@ registerTest("v23 R16, R17 & R18 (P2): Ch2 Tue/Wed/Thu moments blocked on Monday
   // R16: Monday 14:30 blocks all 4 Tue/Wed/Thu moments
   const monEnv = await bootApp({ savedRaw: JSON.stringify({
     msgSeq: 20, stage: 2, gameTime: "周一 14:30", money: 7000,
-    doneActions: ["act_monday_lunch"], flags: {}, chars: {}
+    doneActions: ["act_monday_lunch"], flags: {}, chars: { work_group: { unlocked: true, history: [] } }
   }) });
   const monCheck = vm.runInContext(`(() => {
     const res = {};
@@ -1786,7 +1786,7 @@ registerTest("v25 V08 (P1): xt_m_ch3b_mon, bb_m_end01 & ay_m_end06 unlock strict
 });
 
 registerTest("v25 V09 & V10 (P2): Background playNode syncs [待回复] list badge & Ch3 archives skipped Ch1-2 chats", async () => {
-  const env = await bootApp({ savedRaw: JSON.stringify({ migrationVersion: 25, money: 8000, stress: 30, flags: {}, chars: {} }) });
+  const env = await bootApp({ savedRaw: JSON.stringify({ migrationVersion: 25, money: 8000, stress: 30, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   vm.runInContext(`openChat("ayi"); closeChat();`, env.ctx);
   await env.clock.advance(20000);
   const bgSync = vm.runInContext(`({
@@ -1944,7 +1944,7 @@ function loadCodexArtifactOrFallback(filename, fallbackObj) {
 // Behavior 57: v25-r2 V01 (P0): Dual tabs opening same save do NOT lock each other until a real write happens
 // =========================================================================
 registerTest("v25-r2 V01 (P0): Dual tabs opening same save stay unlocked until real progress/restart writes", async () => {
-  const baseEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: {} }) });
+  const baseEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   vm.runInContext(`(() => {
     gameState.stage = 2;
     gameState.money = 7600;
@@ -2174,7 +2174,7 @@ registerTest("v25-r2 V14 & V20 (P2): Real altEnd.json, end05.json & end07.json m
 // Behavior 60: v25-r2 V10 & V15 (P2): Ch3 skipped-chat empty notice & raised batch stagger cap
 // =========================================================================
 registerTest("v25-r2 V10 & V15 (P2): Skipped Ch1-2 empty chat shows centered notice in Ch3 & batch stagger scales to 1820ms", async () => {
-  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const out = vm.runInContext(`(() => {
     gameState.chapterRun = { id: "c3a_sat_hx_split", chapter: 3, xtAffection: 10 };
     gameState.chars.family_group.unlocked = true;
@@ -2204,7 +2204,7 @@ registerTest("v25-r2 V10 & V15 (P2): Skipped Ch1-2 empty chat shows centered not
 // Behavior 61: v26 A01 (P0): Stale tab & corrupt-save modal cannot delete another tab's new run; inert + focus trap active
 // =========================================================================
 registerTest("v26 A01 (P0): Stale tab resetGame() & corrupt reset button refuse to delete another tab's new save + lock focus", async () => {
-  const baseEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const baseEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const sharedRaw = baseEnv.store.get("wechat_vn_save_v7");
   const tabB = await bootApp({ savedRaw: sharedRaw });
 
@@ -2264,7 +2264,7 @@ registerTest("v26 B01 (P1): Unknown node, empty chapterRun, invalid ending, null
   }
 
   // External {} written mid-session must block old tab from overwriting it
-  const live = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: {} }) });
+  const live = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   live.store.set("wechat_vn_save_v7", "{}");
   vm.runInContext(`(() => { gameState.money = 1234; saveGame(); })()`, live.ctx);
   assert.strictEqual(live.store.get("wechat_vn_save_v7"), "{}", "Old tab must not overwrite externally replaced {}");
@@ -2275,7 +2275,7 @@ registerTest("v26 B01 (P1): Unknown node, empty chapterRun, invalid ending, null
 // Behavior 63: v26 B02 (P1): Repeated Baibing clinic & Xiaotao 398 bookings persist credits before reload + reconcile undercounts
 // =========================================================================
 registerTest("v26 B02 (P1): Consecutive daily clinic & 398 massage bookings persist all 4 credits across reloads", async () => {
-  let env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: { bb_deposit_paid: true }, chars: {} }) });
+  let env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: { bb_deposit_paid: true }, chars: { work_group: { unlocked: true, history: [] } } }) });
   // Simulate 4 daily Baibing clinic bookings with immediate reload after each booking
   for (let day = 1; day <= 4; day++) {
     vm.runInContext(`(() => {
@@ -2291,7 +2291,7 @@ registerTest("v26 B02 (P1): Consecutive daily clinic & 398 massage bookings pers
   assert.strictEqual(vm.runInContext(`gameState.flags.bb_clinic_credits`, env.ctx), 4, "Reloaded save after 4 bookings must still have 4 clinic credits");
 
   // Simulate 4 Xiaotao 398 massage payments with immediate reload after each
-  let mEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  let mEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   for (let i = 1; i <= 4; i++) {
     vm.runInContext(`(() => {
       const opt = { text: "付¥398预约按摩", sendText: "转你了，晚上见。", cost: 398, addAction: "act_xiaotao_massage" };
@@ -2316,7 +2316,7 @@ registerTest("v26 B02 (P1): Consecutive daily clinic & 398 massage bookings pers
       { id: "t3", type: "out", amount: 398 },
       { id: "t4", type: "out", amount: 398 }
     ],
-    chars: {}
+    chars: { work_group: { unlocked: true, history: [] } }
   });
   const recEnv = await bootApp({ savedRaw: underCountRaw });
   assert.strictEqual(vm.runInContext(`gameState.flags.xt_massage_credits`, recEnv.ctx), 4, "Under-counted massage credits must reconcile to 4");
@@ -2354,7 +2354,7 @@ registerTest("v26 B03 (P1): Legacy hx_ch2_r1_lunch options do NOT collide option
 // Behavior 65: v26 C01 (P2): Re-visiting already-read Moments tab does NOT bump saveRevision or lock other tab
 // =========================================================================
 registerTest("v26 C01 (P2): Switching to already-read Moments tab does NOT call saveGame() or lock other tab", async () => {
-  const base = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, hasUnreadMoment: false, flags: {}, chars: {} }) });
+  const base = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, hasUnreadMoment: false, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const sharedRaw = base.store.get("wechat_vn_save_v7");
   const revBefore = JSON.parse(sharedRaw).saveRevision;
 
@@ -2477,7 +2477,7 @@ registerTest("v26 C04 (P2): Legacy Ch3 pendingOptions backfill sendText & hostil
 // Behavior 69: v26 C05 (P2): First-read batch stagger locks options until last message appears (or tap-to-reveal)
 // =========================================================================
 registerTest("v26 C05 (P2): First-read batch stagger gates options until reveal completes or user taps chatBox", async () => {
-  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const before = vm.runInContext(`(() => {
     gameState.chapterRun = { id: "c3b_mon_xt_rules", chapter: 3, xtAffection: 15 };
     activeCharId = "hexuan";
@@ -2506,7 +2506,7 @@ registerTest("v26 C05 (P2): First-read batch stagger gates options until reveal 
 // Behavior 70: v26 C06 & C07 (P2): Ch1 same-day moments follow story clock & ending CSS stacks <=324px
 // =========================================================================
 registerTest("v26 C06 & C07 (P2): Ch1 ay_m_ch1 (22:40) blocked at Fri 16:30, unlocks at 22:40; CSS stacks <=324px", async () => {
-  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, gameTime: "周五 16:30", money: 8000, flags: {}, chars: {} }) });
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, gameTime: "周五 16:30", money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const res = vm.runInContext(`(() => {
     gameState.chars.ayi.doneNodes.push("ay_01");
     const ayPost = storyData.characters.ayi.moments.find(m => m.id === "ay_m_ch1");
@@ -2530,7 +2530,7 @@ registerTest("v26 C06 & C07 (P2): Ch1 ay_m_ch1 (22:40) blocked at Fri 16:30, unl
 // Behavior 71: v27 N01 (P0): Failed saveGame() rolls back saveRevision; stale tab cannot overwrite or delete Tab A's advance
 // =========================================================================
 registerTest("v27 N01 (P0): Failed setItem rolls back saveRevision & blocks stale tab overwrite/reset after Tab A advances", async () => {
-  const base = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 10, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const base = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 10, stage: 2, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const sharedRaw = base.store.get("wechat_vn_save_v7");
   const baseRev = JSON.parse(sharedRaw).saveRevision;
 
@@ -2595,7 +2595,7 @@ registerTest("v27 N02 (P1): Missing history, badOption, unsatisfiable options, b
   }
 
   // Same runId & same saveRevision external nested corruption must lock on next write via lastKnownDiskRaw diff
-  const live = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: {} }) });
+  const live = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const diskObj = JSON.parse(live.store.get("wechat_vn_save_v7"));
   diskObj.chars.hexuan.history = [null];
   const sameRevCorrupt = JSON.stringify(diskObj);
@@ -2695,7 +2695,7 @@ registerTest("v27 N04 (P2): Reloading at c5_end03_xt_queen preserves distinct op
 // Behavior 75: v27 N05 (P2): Work group hijack, Ayi backup & resort kneel options have natural spoken sendText
 // =========================================================================
 registerTest("v27 N05 (P2): Work group, Ayi self-audit & resort options send spoken sendText without stage directions", async () => {
-  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const out = vm.runInContext(`(() => ({
     wgSend: storyData.characters.work_group.nodes.c3b_tue_bb_hijack.options[1].sendText || "",
     ayiSend0: storyData.characters.ayi.nodes.c3b_wed_self_audit.options[0].sendText || "",
@@ -2712,7 +2712,7 @@ registerTest("v27 N05 (P2): Work group, Ayi self-audit & resort options send spo
 // Behavior 76: v27 N06 (P2): Staying inside open chat during Ch3 transition still gates options until stagger completes
 // =========================================================================
 registerTest("v27 N06 (P2): Keeping chat open during Ch3 transition gates options until batch fade completes", async () => {
-  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: {} }) });
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const before = vm.runInContext(`(() => {
     openChat("xiaotao");
     gameState.chapterRun = { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 10 };
@@ -2790,7 +2790,7 @@ registerTest("v28 D01 (P0): Concurrent dual-tab writes serialize via Web Locks; 
   const baseSave = JSON.stringify({
     msgSeq: 200, runId: "run_parallel_d01", saveRevision: 271, stage: 5, money: 7765, stress: 30,
     chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
-    pendingActions: ["act_morning_1"], doneActions: [], flags: {}, likedMoments: {},
+    pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {},
     chars: {
       xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] }
     }
@@ -2935,7 +2935,7 @@ registerTest("v28 D05 (P2): Single-tab story_ch3_5.json 503 allows resetGame() c
   // Multi-tab 503: another tab starts a new run -> 503 tab must still refuse to wipe the new run (A01 preserved)
   const sharedStore = new Map([["wechat_vn_save_v7", ch3Save]]);
   const errTab = await bootApp({ sharedStore, failStory35: true });
-  const newRunRaw = JSON.stringify({ msgSeq: 1, runId: "run_brand_new", saveRevision: 1, stage: 1, money: 8000, flags: {}, chars: {} });
+  const newRunRaw = JSON.stringify({ msgSeq: 1, runId: "run_brand_new", saveRevision: 1, stage: 1, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } });
   sharedStore.set("wechat_vn_save_v7", newRunRaw);
   const blocked = vm.runInContext(`resetGame()`, errTab.ctx);
   assert.strictEqual(blocked, false, "503 tab must still refuse to reset after another tab created a new run");
@@ -2947,7 +2947,7 @@ registerTest("v28 D05 (P2): Single-tab story_ch3_5.json 503 allows resetGame() c
 // Behavior 84: v28 D06 (P2): Liking a post in personal Moments during first-read stagger does NOT bypass option gate
 // =========================================================================
 registerTest("v28 D06 (P2): Personal Moments like side-trip during first-read stagger preserves option gate until reveal/timeout", async () => {
-  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 7765, flags: {}, chars: {} }) });
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 7765, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const during = vm.runInContext(`(() => {
     openChat("xiaotao");
     gameState.chapterRun = { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 10 };
@@ -3047,7 +3047,7 @@ registerTest("v28-r2 D01 (P0): IndexedDB + Web Locks blocks stale-localStorage-I
   const baseSave = JSON.stringify({
     msgSeq: 200, runId: "run_idb_race", saveRevision: 271, migrationVersion: 28, stage: 5, money: 7765, stress: 30,
     chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
-    pendingActions: ["act_morning_1"], doneActions: [], flags: {}, likedMoments: {},
+    pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {},
     chars: {
       xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] }
     }
@@ -3123,7 +3123,7 @@ registerTest("v28-r2 D01 (P0): IndexedDB + Web Locks blocks stale-localStorage-I
   assert.strictEqual(migCheck.extConflict, false, "checkExternalSaveConflict must adopt identical concurrent v27->v28 migration");
   assert.strictEqual(migCheck.idbConflict, false, "checkIdbSyncConflict must adopt identical concurrent v27->v28 migration");
   assert.strictEqual(migCheck.locked, false, "Concurrent v27->v28 migration must not trigger staleTabLocked");
-  assert.strictEqual(migCheck.migVer, 28);
+  assert.strictEqual(migCheck.migVer, 29);
 
   // Calling saveGame({ isInitMigration: true }) after adoption must do 0 setItem writes and keep saveRevision unchanged
   let postAdoptWrites = 0;
@@ -3133,6 +3133,695 @@ registerTest("v28-r2 D01 (P0): IndexedDB + Web Locks blocks stale-localStorage-I
   mB.ctx.localStorage.setItem = origSet;
   assert.strictEqual(postAdoptWrites, 0, "Post-adoption saveGame({ isInitMigration: true }) must produce 0 localStorage.setItem writes");
   assert.strictEqual(vm.runInContext(`gameState.saveRevision`, mB.ctx), migCheck.rev, "Post-adoption saveRevision must stay unchanged");
+});
+
+// =========================================================================
+// Behavior 86: v29 E01 (P0): Plain HTTP (no Web Locks) single-tx IDB readwrite CAS prevents dual-tab overwrite & rolls back on setItem error
+// =========================================================================
+registerTest("v29 E01 (P0): Plain HTTP (no Web Locks) atomic IDB readwrite CAS serializes dual-tab writes & rolls back on setItem error", async () => {
+  function createSerializedIndexedDB() {
+    const stores = new Map();
+    let rwChain = Promise.resolve();
+    return {
+      _stores: stores,
+      open(_name, _ver) {
+        const req = {};
+        const db = {
+          objectStoreNames: { contains: (n) => stores.has(n) },
+          createObjectStore: (n) => { if (!stores.has(n)) stores.set(n, new Map()); return {}; },
+          transaction(storeName, mode) {
+            if (!stores.has(storeName)) stores.set(storeName, new Map());
+            const map = stores.get(storeName);
+            const tx = {};
+            const ops = [];
+            let started = false;
+            const schedule = () => {
+              if (started) return;
+              started = true;
+              const runTx = () => new Promise((resolveTx) => {
+                // Execute queued get/put/delete strictly serialized inside one atomic readwrite tx
+                Promise.resolve().then(() => {
+                  while (ops.length) {
+                    const op = ops.shift();
+                    if (op.type === "get") {
+                      op.req.result = map.has(op.key) ? JSON.parse(JSON.stringify(map.get(op.key))) : undefined;
+                      if (op.req.onsuccess) op.req.onsuccess();
+                    } else if (op.type === "put") {
+                      map.set(op.val.key, JSON.parse(JSON.stringify(op.val)));
+                    } else if (op.type === "delete") {
+                      map.delete(op.key);
+                    }
+                  }
+                  if (tx.oncomplete) tx.oncomplete();
+                  resolveTx();
+                });
+              });
+              if (mode === "readwrite") {
+                rwChain = rwChain.then(runTx, runTx);
+              } else {
+                runTx();
+              }
+            };
+            tx.objectStore = () => ({
+              get(k) {
+                const r = {};
+                ops.push({ type: "get", key: k, req: r });
+                schedule();
+                return r;
+              },
+              put(val) {
+                ops.push({ type: "put", val });
+                schedule();
+                return {};
+              },
+              delete(k) {
+                ops.push({ type: "delete", key: k });
+                schedule();
+                return {};
+              }
+            });
+            return tx;
+          }
+        };
+        Promise.resolve().then(() => {
+          req.result = db;
+          if (req.onupgradeneeded) req.onupgradeneeded();
+          if (req.onsuccess) req.onsuccess();
+        });
+        return req;
+      }
+    };
+  }
+
+  const sharedIdb = createSerializedIndexedDB();
+  const sharedStore = new Map();
+  const baseSave = JSON.stringify({
+    msgSeq: 200, runId: "run_http_e01", saveRevision: 272, migrationVersion: 29, stage: 5, money: 7765, stress: 30,
+    chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
+    pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {},
+    chars: {
+      xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] }
+    }
+  });
+  sharedStore.set("wechat_vn_save_v7", baseSave);
+
+  const tabA = await bootApp({ sharedStore });
+  const tabB = await bootApp({ sharedStore });
+  // Explicitly NO navigator.locks (plain HTTP origin), ONLY shared IndexedDB
+  tabA.ctx.navigator = {};
+  tabB.ctx.navigator = {};
+  tabA.ctx.indexedDB = sharedIdb;
+  tabB.ctx.indexedDB = sharedIdb;
+  await vm.runInContext(`syncBaselineToIdb(lastKnownDiskRaw, gameState.runId, gameState.saveRevision, pageInitStartedAt)`, tabA.ctx);
+
+  let writesA = 0, writesB = 0;
+  const origSetA = tabA.ctx.localStorage.setItem;
+  const origSetB = tabB.ctx.localStorage.setItem;
+  tabA.ctx.localStorage.setItem = (k, v) => { if (k === "wechat_vn_save_v7") writesA++; return origSetA(k, v); };
+  tabB.ctx.localStorage.setItem = (k, v) => { if (k === "wechat_vn_save_v7") writesB++; return origSetB(k, v); };
+
+  const [resA, resB] = await Promise.all([
+    vm.runInContext(`(() => { gameState.chapterRun.id = "c4_sat_bb_solo"; gameState.pendingActions = ["act_c4_sat_bb_solo"]; return saveGame(); })()`, tabA.ctx),
+    vm.runInContext(`(() => { gameState.likedMoments["lq_m_ch2"] = true; return saveGame(); })()`, tabB.ctx)
+  ]);
+
+  assert.strictEqual(resA, true, "Plain HTTP winner Tab A must commit cleanly via atomic IDB CAS");
+  assert.strictEqual(resB, false, "Plain HTTP loser Tab B must be rejected by atomic IDB CAS");
+  assert.strictEqual(writesA, 1, "Winner Tab A must call setItem exactly once");
+  assert.strictEqual(writesB, 0, "Loser Tab B must call setItem 0 times");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, tabB.ctx), true, "Loser Tab B must lock read-only");
+  const disk = JSON.parse(sharedStore.get("wechat_vn_save_v7"));
+  assert.strictEqual(disk.chapterRun.id, "c4_sat_bb_solo");
+  assert.strictEqual(Boolean(disk.likedMoments?.lq_m_ch2), false);
+
+  // Also verify rollback of IDB if localStorage.setItem throws QuotaExceededError
+  const revBeforeFail = vm.runInContext(`gameState.saveRevision`, tabA.ctx);
+  tabA.ctx.localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+  const failRes = await vm.runInContext(`(() => { gameState.stress = 11; return saveGame(); })()`, tabA.ctx);
+  assert.strictEqual(failRes, false, "Failed setItem must return false");
+  assert.strictEqual(vm.runInContext(`gameState.saveRevision`, tabA.ctx), revBeforeFail, "saveRevision must roll back on setItem error");
+  const idbMetaAfterFail = sharedIdb._stores.get("meta").get("latest");
+  assert.strictEqual(idbMetaAfterFail.saveRevision, revBeforeFail, "IDB meta must roll back to previous revision after setItem error");
+});
+
+// =========================================================================
+// Behavior 87: v29 E02 (P1): 6 corrupt chapter saves lock safely while empty noInput self-heals
+// =========================================================================
+registerTest("v29 E02 (P1): hiddenGroup, heldTodo, doneTodo, mixed, wrongAction & forged lock with 0 writes; noInput self-heals", async () => {
+  const baseChars = () => ({
+    xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] },
+    group_audit: { unlocked: false, started: false, affection: 50, history: [], pendingOptions: [], doneNodes: [], pendingTriggers: [] }
+  });
+  const validMoveOpt = { text: "地址发我，我打车去接你，先住我这。", effects: { money: -45, stress: -5, xtAffection: 8 }, setFlags: { xt_cohabit: true }, next: "c3a_fri_xt_movein_todo" };
+
+  const badCases = [
+    ["hiddenGroup", {
+      msgSeq: 120, runId: "r_hg", saveRevision: 225, migrationVersion: 28, stage: 5, money: 7765,
+      chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0 }, pendingActions: [], doneActions: [], flags: {},
+      chars: { ...baseChars(), group_audit: { unlocked: false, started: false, affection: 50, history: [], pendingOptions: [validMoveOpt], doneNodes: [], pendingTriggers: [] } }
+    }],
+    ["heldTodo", {
+      msgSeq: 120, runId: "r_ht", saveRevision: 228, migrationVersion: 28, stage: 5, money: 7720,
+      chapterRun: { id: "c3a_fri_xt_movein_todo", chapter: 3, xtAffection: 8 }, pendingActions: ["act_c3a_fri_xt_movein_todo"], doneActions: [], flags: {},
+      chars: { ...baseChars(), xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [{ ...validMoveOpt, condition: { minMoney: 20000 } }], doneNodes: [], pendingTriggers: [] } }
+    }],
+    ["doneTodo", {
+      msgSeq: 120, runId: "r_dt", saveRevision: 228, migrationVersion: 28, stage: 5, money: 7720,
+      chapterRun: { id: "c3a_fri_xt_movein_todo", chapter: 3, xtAffection: 8 }, pendingActions: ["act_c3a_fri_xt_movein_todo"], doneActions: ["act_c3a_fri_xt_movein_todo"], flags: {},
+      chars: baseChars()
+    }],
+    ["mixed", {
+      msgSeq: 120, runId: "r_mx", saveRevision: 225, migrationVersion: 28, stage: 5, money: 7765,
+      chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0 }, pendingActions: [], doneActions: [], flags: {},
+      chars: { ...baseChars(), xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [{ text: "好" }, validMoveOpt], doneNodes: [], pendingTriggers: [] } }
+    }],
+    ["wrongAction", {
+      msgSeq: 120, runId: "r_wa", saveRevision: 225, migrationVersion: 28, stage: 5, money: 7765,
+      chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0 }, pendingActions: [], doneActions: [], flags: {},
+      chars: { ...baseChars(), xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [{ text: "好", addAction: "act_morning_1" }], doneNodes: [], pendingTriggers: [] } }
+    }],
+    ["forged", {
+      msgSeq: 120, runId: "r_fg", saveRevision: 225, migrationVersion: 28, stage: 5, money: 7765,
+      chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0 }, pendingActions: [], doneActions: [], flags: {},
+      chars: { ...baseChars(), xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [{ text: "好", next: "c5_end05_todo" }], doneNodes: [], pendingTriggers: [] } }
+    }]
+  ];
+
+  for (const [label, obj] of badCases) {
+    const raw = JSON.stringify(obj);
+    const env = await bootApp({ savedRaw: raw });
+    assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, `${label} must set saveCorruptedLocked=true`);
+    assert.strictEqual(vm.runInContext(`gameReady`, env.ctx), false, `${label} must keep gameReady=false`);
+    assert.strictEqual(env.store.get("wechat_vn_save_v7"), raw, `${label} must preserve raw save with 0 writes`);
+  }
+
+  // Control: noInput (empty pendingOptions + empty pendingActions) must still self-heal cleanly
+  const noInputRaw = JSON.stringify({
+    msgSeq: 120, runId: "r_ni", saveRevision: 225, migrationVersion: 28, stage: 5, money: 7765,
+    chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0 }, pendingActions: [], doneActions: [], flags: {},
+    chars: baseChars()
+  });
+  const okEnv = await bootApp({ savedRaw: noInputRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, okEnv.ctx), false, "noInput must NOT lock as corrupt");
+  assert.strictEqual(vm.runInContext(`gameState.chars.xiaotao.pendingOptions.length`, okEnv.ctx), 3, "noInput must rebuild all 3 Xiaotao options");
+});
+
+// =========================================================================
+// Behavior 88: v29 E03 (P1): noChars save with progress evidence locks safely without overwriting
+// =========================================================================
+registerTest("v29 E03 (P1): Progressed save with empty chars ({}) locks as corrupt with 0 writes", async () => {
+  const noCharsRaw = JSON.stringify({
+    msgSeq: 68, stage: 5, gameTime: "周五 19:30", money: 7765, chapterRun: null,
+    doneActions: ["act_monday_pure", "act_tuesday_start", "act_wednesday_start", "act_thursday_start"],
+    transactions: [{ id: "tx_1", type: "out", amount: 200 }, { id: "tx_init", type: "in", amount: 8000 }],
+    flags: { ch2_day4_started: true }, migrationVersion: 24, chars: {}
+  });
+  const env = await bootApp({ savedRaw: noCharsRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, "noChars must set saveCorruptedLocked=true");
+  assert.strictEqual(vm.runInContext(`gameReady`, env.ctx), false, "noChars must keep gameReady=false");
+  assert.strictEqual(env.store.get("wechat_vn_save_v7"), noCharsRaw, "noChars raw save must NOT be overwritten");
+});
+
+// =========================================================================
+// Behavior 89: v29 E04 (P1): Restoring v27 backup with stale IDB does NOT falsely adopt or lock next action
+// =========================================================================
+registerTest("v29 E04 (P1): Restoring older v27 backup with stale pre-init IDB migrates cleanly and allows subsequent writes", async () => {
+  const stores = new Map([["meta", new Map()]]);
+  const sharedIdb = {
+    open() {
+      const req = {};
+      const db = {
+        objectStoreNames: { contains: (n) => stores.has(n) },
+        createObjectStore: (n) => { if (!stores.has(n)) stores.set(n, new Map()); return {}; },
+        transaction(storeName) {
+          const map = stores.get(storeName);
+          const tx = {};
+          tx.objectStore = () => ({
+            get(k) {
+              const r = {};
+              Promise.resolve().then(() => {
+                r.result = map.has(k) ? JSON.parse(JSON.stringify(map.get(k))) : undefined;
+                if (r.onsuccess) r.onsuccess();
+                if (tx.oncomplete) tx.oncomplete();
+              });
+              return r;
+            },
+            put(val) { map.set(val.key, JSON.parse(JSON.stringify(val))); return {}; }
+          });
+          return tx;
+        }
+      };
+      Promise.resolve().then(() => { req.result = db; if (req.onupgradeneeded) req.onupgradeneeded(); if (req.onsuccess) req.onsuccess(); });
+      return req;
+    }
+  };
+
+  const oldV27 = JSON.stringify({
+    msgSeq: 200, runId: "run_restore_e04", saveRevision: 271, migrationVersion: 27, stage: 5, money: 7765, stress: 30,
+    chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
+    pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {},
+    chars: { xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] } }
+  });
+
+  // First session migrates 271 -> 272 and writes stale IDB record at T0
+  const store1 = new Map([["wechat_vn_save_v7", oldV27]]);
+  const firstTab = await bootApp({ sharedStore: store1 });
+  const migrated272 = store1.get("wechat_vn_save_v7");
+  assert.strictEqual(JSON.parse(migrated272).saveRevision, 272);
+  stores.get("meta").set("latest", {
+    key: "latest",
+    currentRaw: migrated272,
+    runId: "run_restore_e04",
+    saveRevision: 272,
+    writerTabId: "tab_old_closed_session",
+    ts: Date.now() - 5000
+  });
+
+  // User restores old v27 backup into localStorage while stale IDB remains
+  const store2 = new Map([["wechat_vn_save_v7", oldV27]]);
+  const restoredTab = await bootApp({ sharedStore: store2, initialNowMs: Date.now() });
+  restoredTab.ctx.indexedDB = sharedIdb;
+  // Re-run init migration path explicitly against stale IDB + restored v27 localStorage
+  await vm.runInContext(`(async () => {
+    lastKnownDiskRaw = ${JSON.stringify(oldV27)};
+    localStorage.setItem("wechat_vn_save_v7", ${JSON.stringify(oldV27)});
+    gameState.saveRevision = 271;
+    gameState.migrationVersion = 27;
+    pendingInitMigration = true;
+    adoptedConcurrentMigration = false;
+    await saveGame({ isInitMigration: true, initStartedAt: Date.now() });
+  })()`, restoredTab.ctx);
+
+  assert.strictEqual(vm.runInContext(`adoptedConcurrentMigration`, restoredTab.ctx), false, "Must NOT falsely adopt stale pre-init IDB snapshot");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, restoredTab.ctx), false, "Restored tab must remain unlocked");
+  assert.strictEqual(JSON.parse(store2.get("wechat_vn_save_v7")).saveRevision, 272, "Restored v27 save must genuinely write rev 272 to disk");
+  assert.strictEqual(vm.runInContext(`lastKnownDiskRaw === localStorage.getItem("wechat_vn_save_v7")`, restoredTab.ctx), true, "lastKnownDiskRaw must match localStorage after restore migration");
+
+  // Subsequent real action must succeed (272 -> 273) without locking
+  const nextOk = await vm.runInContext(`(() => { gameState.chapterRun.id = "c4_sat_bb_solo"; return saveGame(); })()`, restoredTab.ctx);
+  assert.strictEqual(nextOk, true, "Next action after backup restore must commit cleanly");
+  assert.strictEqual(JSON.parse(store2.get("wechat_vn_save_v7")).saveRevision, 273);
+});
+
+// =========================================================================
+// Behavior 90: v29 E05 (P2): Loser tab liking a moment does NOT show reward toast over read-only modal
+// =========================================================================
+registerTest("v29 E05 (P2): Losing tab in moment-like race suppresses reward toast & reverts optimistic state", async () => {
+  const sharedStore = new Map();
+  const baseSave = JSON.stringify({
+    msgSeq: 200, runId: "run_toast_e05", saveRevision: 272, migrationVersion: 29, stage: 5, money: 7765, stress: 30,
+    chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
+    pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {}, likeRewarded: {},
+    momentUnlockTimes: { lq_m_ch2: 1 },
+    chars: {
+      linqing: { unlocked: true, started: true, affection: 50, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] }
+    }
+  });
+  sharedStore.set("wechat_vn_save_v7", baseSave);
+  const tabA = await bootApp({ sharedStore });
+  const tabB = await bootApp({ sharedStore });
+
+  // Tab A advances disk first
+  await vm.runInContext(`(() => { gameState.stress = 25; return saveGame(); })()`, tabA.ctx);
+
+  // Tab B attempts to like Linqing's moment -> loses race -> must NOT show affection toast & must revert affection
+  await vm.runInContext(`(async () => {
+    const post = storyData.characters.linqing.moments.find(m => m.id === "lq_m_ch2");
+    await handleMomentLike(post, "lq_m_ch2", "linqing");
+  })()`, tabB.ctx);
+
+  const bOut = vm.runInContext(`({
+    locked: staleTabLocked,
+    toastVisible: toastEl.classList.contains("show"),
+    toastQueueLen: toastQueue.length,
+    aff: gameState.chars.linqing.affection,
+    liked: Boolean(gameState.likedMoments["lq_m_ch2"])
+  })`, tabB.ctx);
+  assert.strictEqual(bOut.locked, true, "Losing Tab B must lock read-only");
+  assert.strictEqual(bOut.toastVisible, false, "Losing Tab B must NOT display reward toast over modal");
+  assert.strictEqual(bOut.toastQueueLen, 0, "Losing Tab B must clear pending toast queue");
+  assert.strictEqual(bOut.aff, 50, "Losing Tab B must revert optimistic affection gain");
+  assert.strictEqual(bOut.liked, false, "Losing Tab B must revert optimistic like flag");
+});
+
+// =========================================================================
+// Behavior 91: v29 E06 (P2): Corrupted save modal provides byte-exact Copy & Blob Download preserving CRLF
+// =========================================================================
+registerTest("v29 E06 (P2): Corrupt save modal Copy & Download buttons preserve exact CRLF bytes", async () => {
+  const crlfRaw = "{\r\n\"chars\":{\"hexuan\":{\"started\":true,\"note\":\"A&amp;B\"}}}";
+  const env = await bootApp({ savedRaw: crlfRaw });
+  let copiedText = null;
+  let downloadedBlobText = null;
+  env.ctx.navigator = { clipboard: { writeText: async (t) => { copiedText = t; } } };
+  env.ctx.Blob = class MockBlob {
+    constructor(parts, opts) { this.parts = parts; this.type = opts?.type; }
+  };
+  env.ctx.URL = {
+    createObjectURL: (blob) => { downloadedBlobText = blob.parts.join(""); return "blob:mock"; },
+    revokeObjectURL: () => {}
+  };
+
+  await vm.runInContext(`(async () => {
+    const copyBtn = document.getElementById("vnCorruptCopyBtn");
+    const dlBtn = document.getElementById("vnCorruptDownloadBtn");
+    if (!copyBtn || !dlBtn) throw new Error("Missing copy or download backup button");
+    await copyBtn.onclick();
+    dlBtn.onclick();
+  })()`, env.ctx);
+
+  assert.strictEqual(copiedText, crlfRaw, "Copy button must copy byte-exact raw string including CRLF");
+  assert.strictEqual(downloadedBlobText, crlfRaw, "Download Blob must preserve byte-exact raw string including CRLF");
+});
+
+// =========================================================================
+// Behavior 92: v29 E07 (P2): Single-tab 503 reset succeeds despite stale pre-init IDB after backup restore
+// =========================================================================
+registerTest("v29 E07 (P2): Single-tab 503 resetGame() ignores stale pre-init IDB while still blocking live multi-tab updates", async () => {
+  const stores = new Map([["meta", new Map()]]);
+  const sharedIdb = {
+    open() {
+      const req = {};
+      const db = {
+        objectStoreNames: { contains: (n) => stores.has(n) },
+        createObjectStore: (n) => { if (!stores.has(n)) stores.set(n, new Map()); return {}; },
+        transaction(storeName) {
+          const map = stores.get(storeName);
+          const tx = {};
+          tx.objectStore = () => ({
+            get(k) {
+              const r = {};
+              Promise.resolve().then(() => {
+                r.result = map.has(k) ? JSON.parse(JSON.stringify(map.get(k))) : undefined;
+                if (r.onsuccess) r.onsuccess();
+                if (tx.oncomplete) tx.oncomplete();
+              });
+              return r;
+            },
+            put(val) { map.set(val.key, JSON.parse(JSON.stringify(val))); return {}; }
+          });
+          return tx;
+        }
+      };
+      Promise.resolve().then(() => { req.result = db; if (req.onupgradeneeded) req.onupgradeneeded(); if (req.onsuccess) req.onsuccess(); });
+      return req;
+    }
+  };
+  // Stale IDB record from an earlier closed session
+  stores.get("meta").set("latest", {
+    key: "latest", currentRaw: "{\"runId\":\"old_run\",\"saveRevision\":272}", runId: "old_run", saveRevision: 272, writerTabId: "old_tab", ts: Date.now() - 10000
+  });
+
+  const restoredCh3 = JSON.stringify({
+    msgSeq: 120, runId: "restored_run", saveRevision: 225, migrationVersion: 27, stage: 5, money: 7765,
+    chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0 }, pendingActions: [], doneActions: [], flags: {},
+    chars: { xiaotao: { unlocked: true, started: true, affection: 60, history: [], pendingOptions: [], doneNodes: [], pendingTriggers: [] } }
+  });
+  const store = new Map([["wechat_vn_save_v7", restoredCh3]]);
+  const env = await bootApp({ sharedStore: store, failStory35: true, initialNowMs: Date.now() });
+  env.ctx.indexedDB = sharedIdb;
+  vm.runInContext(`resetGame()`, env.ctx);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, env.ctx), false, "Single-tab 503 reset must NOT be blocked by pre-init stale IDB");
+  assert.strictEqual(store.has("wechat_vn_save_v7"), false, "Single-tab 503 reset must clear SAVE_KEY");
+});
+
+// =========================================================================
+// Behavior 93: v29 E08 (P2): Ch1-2 503 on story_ch3_5.json preserves all 11 chars & does 0 writes
+// =========================================================================
+registerTest("v29 E08 (P2): Dual-tab Ch1-2 when Tab B gets 503 on story_ch3_5.json preserves 11 chars & keeps Tab A unlocked", async () => {
+  const seedEnv = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
+  const sharedStore = new Map([["wechat_vn_save_v7", seedEnv.store.get("wechat_vn_save_v7")]]);
+  const tabA = await bootApp({ sharedStore });
+  const initialRaw = sharedStore.get("wechat_vn_save_v7");
+  const initialObj = JSON.parse(initialRaw);
+  assert.strictEqual(Object.keys(initialObj.chars).length, 11, "Fresh save with Ch3-5 loaded should have 11 chars");
+
+  const tabB = await bootApp({ sharedStore, failStory35: true });
+  assert.strictEqual(sharedStore.get("wechat_vn_save_v7"), initialRaw, "Degraded 503 Tab B must NOT overwrite or shrink main save");
+  assert.strictEqual(vm.runInContext(`Object.keys(gameState.chars).length`, tabB.ctx), 11, "Tab B must preserve all 11 chars in memory");
+  assert.strictEqual(vm.runInContext(`checkExternalSaveConflict()`, tabA.ctx), false, "Normal Tab A must remain unlocked");
+});
+
+// =========================================================================
+// Behavior 94: v29 E09 (P2): END-05 strips editor markers & gates bb_escaped / ayi_route lines structurally
+// =========================================================================
+registerTest("v29 E09 (P2): END-05 cutscene has 0 editor markers, hides bb_escaped memory when false, and gates Ayi bonus structurally", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({
+    msgSeq: 200, runId: "r_e09", saveRevision: 200, migrationVersion: 29, stage: 5, money: 10000,
+    chapterRun: { id: "c5_end05_todo", chapter: 5, xtAffection: 10 },
+    pendingActions: ["act_c5_end05_todo"], doneActions: [],
+    flags: { bb_escaped: false, ayi_route: "fwb_ally", ayi_end_locked: false },
+    chars: { hexuan: { unlocked: true, started: true, affection: 90, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] } }
+  }) });
+
+  const outNonEscape = vm.runInContext(`(() => {
+    startCutscene("act_c5_end05_todo");
+    const texts = activeCutscene.steps.map(s => formatTextWithTime(s.text || ""));
+    return {
+      hasEditorMark: texts.some(t => t.includes("〔") || t.includes("〕") || t.includes("bb_escaped") || t.includes("ayi_end_locked")),
+      hasClinicEscape: texts.some(t => t.includes("诊室门口那条语音")),
+      hasAyiBonus: texts.some(t => t.includes("¥666"))
+    };
+  })()`, env.ctx);
+  assert.strictEqual(outNonEscape.hasEditorMark, false, "END-05 must contain zero editor condition markers");
+  assert.strictEqual(outNonEscape.hasClinicEscape, false, "END-05 with bb_escaped=false must NOT show clinic escape memory");
+  assert.strictEqual(outNonEscape.hasAyiBonus, true, "END-05 with ayi_route=fwb_ally & !ayi_end_locked must show Ayi celebration line");
+
+  const outEscapeNoAyi = vm.runInContext(`(() => {
+    gameState.flags.bb_escaped = true;
+    gameState.flags.ayi_route = null;
+    startCutscene("act_c5_end05_todo");
+    const texts = activeCutscene.steps.map(s => formatTextWithTime(s.text || ""));
+    return {
+      hasEditorMark: texts.some(t => t.includes("〔") || t.includes("〕")),
+      hasClinicEscape: texts.some(t => t.includes("诊室门口那条语音")),
+      hasAyiBonus: texts.some(t => t.includes("¥666"))
+    };
+  })()`, env.ctx);
+  assert.strictEqual(outEscapeNoAyi.hasEditorMark, false, "END-05 escaped variant must contain zero editor markers");
+  assert.strictEqual(outEscapeNoAyi.hasClinicEscape, true, "END-05 with bb_escaped=true must show clinic escape memory");
+  assert.strictEqual(outEscapeNoAyi.hasAyiBonus, false, "END-05 without ally ayi_route must hide Ayi celebration line");
+});
+
+// =========================================================================
+// Behavior 95: v29-r2: BroadcastChannel arriving while localStorage IPC still lags at pre-migration rev does NOT false-lock
+// =========================================================================
+registerTest("v29-r2: Lagged localStorage IPC showing preMigrationAdoptedDiskRaw after concurrent migration adoption does NOT lock tab", async () => {
+  const oldV27 = JSON.stringify({
+    msgSeq: 200, runId: "run_r2_ipc_lag", saveRevision: 271, migrationVersion: 27, stage: 5, money: 7765, stress: 30,
+    chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
+    pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {},
+    chars: { xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] } }
+  });
+  const seedStore = new Map([["wechat_vn_save_v7", oldV27]]);
+  const tabA = await bootApp({ sharedStore: seedStore });
+  const migrated272 = seedStore.get("wechat_vn_save_v7");
+  assert.strictEqual(JSON.parse(migrated272).saveRevision, 272);
+
+  // Boot Tab B on oldV27, adopt migrated272 via IDB path while localStorage still returns lagged oldV27
+  const lagStore = new Map([["wechat_vn_save_v7", oldV27]]);
+  const tabB = await bootApp({ sharedStore: lagStore });
+  const res = vm.runInContext(`(() => {
+    lastKnownDiskRaw = ${JSON.stringify(oldV27)};
+    localStorage.setItem("wechat_vn_save_v7", ${JSON.stringify(oldV27)});
+    gameState.saveRevision = 271;
+    gameState.migrationVersion = 27;
+    pendingInitMigration = true;
+    adoptedConcurrentMigration = false;
+    preMigrationAdoptedDiskRaw = null;
+    staleTabLocked = false;
+
+    const adopted = tryAdoptConcurrentMigration(${JSON.stringify(migrated272)}, { requireLiveDiskMatch: false });
+    // 0.5ms later BroadcastChannel triggers checkExternalSaveConflict while localStorage IPC still returns oldV27
+    const conflictWhileLagged = checkExternalSaveConflict();
+    const lockedWhileLagged = staleTabLocked;
+
+    // Once IPC catches up to migrated272, preMigrationAdoptedDiskRaw clears and real external changes still lock
+    localStorage.setItem("wechat_vn_save_v7", ${JSON.stringify(migrated272)});
+    const conflictAfterCatchup = checkExternalSaveConflict();
+    const clearedAfterCatchup = preMigrationAdoptedDiskRaw === null;
+
+    // A genuine different external save (e.g., rev 273) still triggers conflict lock
+    const otherSave = JSON.parse(${JSON.stringify(migrated272)});
+    otherSave.saveRevision = 273;
+    otherSave.stress = 12;
+    localStorage.setItem("wechat_vn_save_v7", JSON.stringify(otherSave));
+    const conflictOnRealChange = checkExternalSaveConflict();
+    return { adopted, conflictWhileLagged, lockedWhileLagged, conflictAfterCatchup, clearedAfterCatchup, conflictOnRealChange, finalLocked: staleTabLocked };
+  })()`, tabB.ctx);
+
+  assert.strictEqual(res.adopted, true, "Must adopt concurrent rev 272 migration");
+  assert.strictEqual(res.conflictWhileLagged, false, "Lagged preMigrationAdoptedDiskRaw must NOT trigger conflict");
+  assert.strictEqual(res.lockedWhileLagged, false, "Tab B must stay unlocked during localStorage IPC lag");
+  assert.strictEqual(res.conflictAfterCatchup, false, "Synced rev 272 must not conflict");
+  assert.strictEqual(res.clearedAfterCatchup, true, "preMigrationAdoptedDiskRaw must clear once IPC catches up");
+  assert.strictEqual(res.conflictOnRealChange, true, "Real external rev 273 must still trigger conflict");
+  assert.strictEqual(res.finalLocked, true, "Tab B must lock on real external rev 273");
+});
+
+// =========================================================================
+// Behavior 96: v29-r3: Adopting concurrent migration while awaiting idbAtomicUpdate must return alreadyAdopted without diskConflict/lock
+// =========================================================================
+registerTest("v29-r3: Concurrent migration adopted mid-await of idbAtomicUpdate exits cleanly with 0 writes and no staleTabLocked", async () => {
+  const oldV27 = JSON.stringify({
+    msgSeq: 200, runId: "run_r3_mid_await", saveRevision: 271, migrationVersion: 27, stage: 5, money: 7765, stress: 30,
+    chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
+    pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {},
+    chars: { xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] } }
+  });
+  const seedStore = new Map([["wechat_vn_save_v7", oldV27]]);
+  await bootApp({ sharedStore: seedStore });
+  const migrated272 = seedStore.get("wechat_vn_save_v7");
+  assert.strictEqual(JSON.parse(migrated272).saveRevision, 272);
+
+  let releaseIdbGet = null;
+  const stores = new Map([["meta", new Map()]]);
+  const delayedIdb = {
+    open() {
+      const req = {};
+      const db = {
+        objectStoreNames: { contains: (n) => stores.has(n) },
+        createObjectStore: (n) => { if (!stores.has(n)) stores.set(n, new Map()); return {}; },
+        transaction(storeName) {
+          const map = stores.get(storeName);
+          const tx = {};
+          tx.objectStore = () => ({
+            get(k) {
+              const r = {};
+              releaseIdbGet = () => {
+                r.result = map.has(k) ? JSON.parse(JSON.stringify(map.get(k))) : undefined;
+                if (r.onsuccess) r.onsuccess();
+                if (tx.oncomplete) tx.oncomplete();
+              };
+              return r;
+            },
+            put(val) { map.set(val.key, JSON.parse(JSON.stringify(val))); return {}; }
+          });
+          return tx;
+        }
+      };
+      Promise.resolve().then(() => { req.result = db; if (req.onupgradeneeded) req.onupgradeneeded(); if (req.onsuccess) req.onsuccess(); });
+      return req;
+    }
+  };
+
+  const tabStore = new Map([["wechat_vn_save_v7", oldV27]]);
+  const tabB = await bootApp({ sharedStore: tabStore });
+  tabB.ctx.indexedDB = delayedIdb;
+  tabB.ctx.navigator = {};
+
+  let writesAfterStart = 0;
+  const origSet = tabB.ctx.localStorage.setItem;
+  tabB.ctx.localStorage.setItem = (k, v) => { if (k === "wechat_vn_save_v7") writesAfterStart++; return origSet(k, v); };
+
+  const savePromise = vm.runInContext(`(() => {
+    lastKnownDiskRaw = ${JSON.stringify(oldV27)};
+    gameState.saveRevision = 271;
+    gameState.migrationVersion = 27;
+    pendingInitMigration = true;
+    adoptedConcurrentMigration = false;
+    preMigrationAdoptedDiskRaw = null;
+    staleTabLocked = false;
+    return commitSaveInternal({ isInitMigration: true, initStartedAt: Date.now() });
+  })()`, tabB.ctx);
+
+  await new Promise((r) => setTimeout(r, 15));
+  assert(typeof releaseIdbGet === "function", "Expected delayed IDB get to be pending");
+
+  // Mid-await: Tab A finishes rev 272 and Tab B adopts it via storage/BroadcastChannel
+  tabStore.set("wechat_vn_save_v7", migrated272);
+  stores.get("meta").set("latest", { key: "latest", currentRaw: migrated272, runId: "run_r3_mid_await", saveRevision: 272, writerTabId: "tab_A", ts: Date.now() });
+  const extConflict = vm.runInContext(`checkExternalSaveConflict()`, tabB.ctx);
+  assert.strictEqual(extConflict, false, "Mid-await checkExternalSaveConflict must adopt rev 272 cleanly");
+
+  // Release Tab B's queued IDB callback
+  releaseIdbGet();
+  const commitResult = await savePromise;
+  assert.strictEqual(commitResult, true, "commitSaveInternal must return true (alreadyAdopted) without diskConflict");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, tabB.ctx), false, "Tab B must NOT be locked read-only");
+  assert.strictEqual(vm.runInContext(`gameState.saveRevision`, tabB.ctx), 272, "Tab B must stay at adopted rev 272");
+  assert.strictEqual(writesAfterStart, 0, "Tab B must perform 0 localStorage.setItem writes after mid-await adoption");
+});
+
+// =========================================================================
+// Behavior 97: v29-r4: Idempotent adoption when storage/BroadcastChannel adopts rev 272 between req.onsuccess and tx.oncomplete
+// =========================================================================
+registerTest("v29-r4: Duplicate adoption of identical rev 272 between IDB req.onsuccess and tx.oncomplete returns true without locking", async () => {
+  const oldV27 = JSON.stringify({
+    msgSeq: 200, runId: "run_r4_dup_adopt", saveRevision: 271, migrationVersion: 27, stage: 5, money: 7765, stress: 30,
+    chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
+    pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {},
+    chars: { xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] } }
+  });
+  const seedStore = new Map([["wechat_vn_save_v7", oldV27]]);
+  await bootApp({ sharedStore: seedStore });
+  const migrated272 = seedStore.get("wechat_vn_save_v7");
+  assert.strictEqual(JSON.parse(migrated272).saveRevision, 272);
+
+  // Mock IDB that pauses AFTER req.onsuccess (dec.adoptRaw = migrated272) and BEFORE tx.oncomplete
+  let releaseTxComplete = null;
+  const stores = new Map([["meta", new Map([["latest", { key: "latest", currentRaw: migrated272, runId: "run_r4_dup_adopt", saveRevision: 272, writerTabId: "tab_A", ts: Date.now() + 1000 }]])]]);
+  const splitIdb = {
+    open() {
+      const req = {};
+      const db = {
+        objectStoreNames: { contains: (n) => stores.has(n) },
+        createObjectStore: (n) => { if (!stores.has(n)) stores.set(n, new Map()); return {}; },
+        transaction(storeName) {
+          const map = stores.get(storeName);
+          const tx = {};
+          tx.objectStore = () => ({
+            get(k) {
+              const r = {};
+              Promise.resolve().then(() => {
+                r.result = map.has(k) ? JSON.parse(JSON.stringify(map.get(k))) : undefined;
+                if (r.onsuccess) r.onsuccess();
+                releaseTxComplete = () => { if (tx.oncomplete) tx.oncomplete(); };
+              });
+              return r;
+            },
+            put(val) { map.set(val.key, JSON.parse(JSON.stringify(val))); return {}; }
+          });
+          return tx;
+        }
+      };
+      Promise.resolve().then(() => { req.result = db; if (req.onupgradeneeded) req.onupgradeneeded(); if (req.onsuccess) req.onsuccess(); });
+      return req;
+    }
+  };
+
+  const tabStore = new Map([["wechat_vn_save_v7", oldV27]]);
+  const tabB = await bootApp({ sharedStore: tabStore });
+  tabB.ctx.indexedDB = splitIdb;
+  tabB.ctx.navigator = {};
+
+  const savePromise = vm.runInContext(`(() => {
+    lastKnownDiskRaw = ${JSON.stringify(oldV27)};
+    gameState.saveRevision = 271;
+    gameState.migrationVersion = 27;
+    pendingInitMigration = true;
+    adoptedConcurrentMigration = false;
+    preMigrationAdoptedDiskRaw = null;
+    staleTabLocked = false;
+    return commitSaveInternal({ isInitMigration: true, initStartedAt: Date.now() });
+  })()`, tabB.ctx);
+
+  await new Promise((r) => setTimeout(r, 15));
+  assert(typeof releaseTxComplete === "function", "Expected tx.oncomplete pause after req.onsuccess");
+
+  // Between req.onsuccess (dec.adoptRaw set) and tx.oncomplete, storage/BroadcastChannel adopts the same rev 272
+  tabStore.set("wechat_vn_save_v7", migrated272);
+  assert.strictEqual(vm.runInContext(`checkExternalSaveConflict()`, tabB.ctx), false);
+  assert.strictEqual(vm.runInContext(`adoptedConcurrentMigration`, tabB.ctx), true);
+  // Direct idempotent call to tryAdoptConcurrentMigration with same raw must also return true
+  assert.strictEqual(vm.runInContext(`tryAdoptConcurrentMigration(${JSON.stringify(migrated272)})`, tabB.ctx), true);
+
+  // Now finish tx.oncomplete -> dec.adoptRaw branch must return true without locking
+  releaseTxComplete();
+  const commitRes = await savePromise;
+  assert.strictEqual(commitRes, true, "commitSaveInternal must return true on idempotent dec.adoptRaw");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, tabB.ctx), false, "Tab B must NOT lock on duplicate adoption of rev 272");
+  assert.strictEqual(vm.runInContext(`gameState.saveRevision`, tabB.ctx), 272);
 });
 
 async function runTests() {

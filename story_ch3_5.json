@@ -553,8 +553,18 @@
           "gameTime": "周日 16:00",
           "messages": [
             {
-              "text": "提示：{{gf}}与家人均未加{{xt}}微信，评论区只有她的同行姐妹。",
-              "type": "notice"
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "刚把客厅收拾利索，采光绝了！我顺手发了条搬家朋友圈，茶几和沙发拍得超好看～"
+            },
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "对了，刚发完不到两分钟，有个昵称看着像大老板的「{{boss}}」居然给我点了个赞，哈哈，应该是我以前店里的VIP熟客吧？"
+            },
+            {
+              "type": "notice",
+              "text": "提示：{{gf}}与家人均未加{{xt}}微信，但{{boss}}已点赞该条搬家朋友圈。"
             }
           ],
           "chapter": 3,
@@ -618,62 +628,14 @@
               "sender": "xiaotao",
               "text": "对了，西装领带别在地铁上就扯了，穿着回来。",
               "type": "text"
-            },
-            {
-              "sender": "me",
-              "text": "……领带？为什么？",
-              "type": "text"
-            },
-            {
-              "sender": "xiaotao",
-              "text": "回家再告诉你。记住，进门先别换鞋，直接到客厅地毯上跪好。",
-              "type": "text"
-            },
-            {
-              "sender": "xiaotao",
-              "text": "回来了？先看个好玩的。",
-              "type": "text"
-            },
-            {
-              "sender": "xiaotao",
-              "type": "image",
-              "src": "media/xt_boss_chat_ss.jpg",
-              "placeholder": "[截图: 备注“{{bossTitle}}”私聊试探{{xt}}关于新合租室友的话]"
-            },
-            {
-              "sender": "xiaotao",
-              "text": "看你脸黑得跟锅底一样，姐给你出个主意：以后房租我只交一半，剩下的用居家专属服务抵。但进了这扇门——怎么按、听谁的，得按我的规矩来。",
-              "type": "text"
-            },
-            {
-              "sender": "xiaotao",
-              "stickerPool": "flirt_dom",
-              "type": "sticker"
             }
           ],
           "chapter": 3,
           "options": [
             {
-              "text": "行，按你说的办，我这就去切水果拖地。",
-              "effects": {
-                "stress": -10,
-                "xtAffection": 10
-              },
-              "setFlags": {
-                "xt_mode": "queen"
-              },
-              "next": "c3b_mon_xt_todo"
-            },
-            {
-              "text": "房租照常平摊，按摩按次算钱，家务一人一半。",
-              "effects": {
-                "stress": -4,
-                "xtAffection": 4
-              },
-              "setFlags": {
-                "xt_mode": "equal"
-              },
-              "next": "c3b_mon_xt_todo"
+              "text": "……领带？为什么？",
+              "sendText": "……领带？下班回家还戴着干嘛？",
+              "next": "c3b_mon_xt_rules_home"
             }
           ]
         },
@@ -687,7 +649,7 @@
           "messages": [
             {
               "sender": "xiaotao",
-              "text": "审计组今天进场了？你们组里是不是又在互相甩锅。",
+              "text": "刚刷到你老板{{bossTitle}}前两天发的朋友圈，说集团审计组进场了？你们组里是不是又在互相甩锅。",
               "type": "text"
             },
             {
@@ -844,7 +806,7 @@
           ],
           "options": [
             {
-              "text": "单膝跪在地毯上，小心托住脚踝褪下高跟鞋并替她揉捏脚背",
+              "text": "单膝跪在地毯上，小心托住脚踝褪下高跟鞋并替她揉捏脚背【确定结局：客厅女王 END-03】",
               "replyMessages": [
                 {
                   "sender": "xiaotao",
@@ -858,7 +820,7 @@
               "sendText": "站了一天累了吧，鞋我来帮你脱。"
             },
             {
-              "text": "鞋我可以帮你脱……你能不能别老提{{boss}}了。",
+              "text": "鞋我可以帮你脱……你能不能别老提{{boss}}了。【确定结局：客厅女王 END-03】",
               "replyMessages": [
                 {
                   "sender": "xiaotao",
@@ -866,7 +828,8 @@
                   "type": "text"
                 }
               ],
-              "next": "c5_end03_rules"
+              "next": "c5_end03_rules",
+              "sendText": "鞋我可以帮你脱……你能不能别老提{{boss}}了。"
             }
           ]
         },
@@ -882,11 +845,12 @@
           "chapter": 5,
           "options": [
             {
-              "text": "收到，房东大人。以后家里全听你的。",
+              "text": "收到，房东大人。以后家里全听你的。【确定结局：客厅女王 END-03】",
               "effects": {
                 "stress": -100
               },
-              "next": "c5_end03_todo"
+              "next": "c5_end03_todo",
+              "sendText": "收到，房东大人。以后家里全听你的。"
             }
           ]
         },
@@ -1021,6 +985,62 @@
             }
           ],
           "addAction": "act_c4_sat_xt_loyalty"
+        },
+        "c3b_mon_xt_rules_home": {
+          "chapter": 3,
+          "gameTime": "次周一 19:20",
+          "messages": [
+            {
+              "sender": "xiaotao",
+              "text": "回家再告诉你。记住，进门先别换鞋，直接到客厅地毯上跪好。",
+              "type": "text"
+            },
+            {
+              "sender": "xiaotao",
+              "text": "回来了？先看个好玩的。",
+              "type": "text"
+            },
+            {
+              "sender": "xiaotao",
+              "type": "image",
+              "src": "media/xt_boss_chat_ss.jpg",
+              "placeholder": "[截图: 备注“{{bossTitle}}”私聊试探{{xt}}关于新合租室友的话]"
+            },
+            {
+              "sender": "xiaotao",
+              "text": "看你脸黑得跟锅底一样，姐给你出个主意：以后房租我只交一半，剩下的用居家专属服务抵。但进了这扇门——怎么按、听谁的，得按我的规矩来。",
+              "type": "text"
+            },
+            {
+              "sender": "xiaotao",
+              "stickerPool": "flirt_dom",
+              "type": "sticker"
+            }
+          ],
+          "options": [
+            {
+              "text": "行，按你说的办，我这就去切水果拖地。",
+              "effects": {
+                "stress": -10,
+                "xtAffection": 10
+              },
+              "setFlags": {
+                "xt_mode": "queen"
+              },
+              "next": "c3b_mon_xt_todo"
+            },
+            {
+              "text": "房租照常平摊，按摩按次算钱，家务一人一半。",
+              "effects": {
+                "stress": -4,
+                "xtAffection": 4
+              },
+              "setFlags": {
+                "xt_mode": "equal"
+              },
+              "next": "c3b_mon_xt_todo"
+            }
+          ]
         }
       },
       "moments": [
@@ -1031,7 +1051,9 @@
           },
           "text": "终于逃离奇葩室友！新家采光绝了，阳光晒得人想一直赖在沙发上☀️",
           "time": "周日 16:00",
-          "likes": [],
+          "likes": [
+            "{{boss}}"
+          ],
           "images": [
             "media/xt_moments_movein.jpg"
           ],
@@ -1859,10 +1881,11 @@
           ],
           "options": [
             {
-              "text": "再给我一天考虑……",
+              "text": "再给我一天考虑……【确定结局：诊所归顺线 END-01】",
               "hijackText": "好，我都准备好了，这就放进托盘。",
               "audio": "media/bb_trigger_01.mp3",
-              "next": "c5_end01_todo"
+              "next": "c5_end01_todo",
+              "sendText": "再给我一天考虑……"
             }
           ]
         },
@@ -2047,8 +2070,14 @@
           "setFlags": {
             "boss_knows_xt": true
           },
-          "next": "c3b_mon_payroll",
-          "chapter": 3
+          "chapter": 3,
+          "options": [
+            {
+              "text": "收到，{{bossTitle}}，明天早会材料我都准备好了。",
+              "sendText": "收到，{{bossTitle}}，明天九点半早会的复盘表和审计材料我都准备好了。",
+              "next": "c3b_mon_payroll"
+            }
+          ]
         },
         "c3b_mon_boss_threat": {
           "stage": "3B",
@@ -2133,6 +2162,30 @@
             "stress": 4,
             "toast": "看着这条动态，你心里反而冷静了下来"
           }
+        },
+        {
+          "id": "lq_m_ch3b_audit",
+          "condition": {
+            "flag": "boss_threat_active"
+          },
+          "text": "集团财务审计组今日正式进驻华东区，全员配合核查去年渠道台账。身正不怕影子斜，年轻人正好借机会把流程规范做扎实。",
+          "time": "次周二 09:30",
+          "likes": [
+            "{{ayi}}",
+            "{{xt}}"
+          ],
+          "images": [],
+          "likeEffect": {
+            "affection": 2,
+            "stress": 3,
+            "toast": "你默默点了赞，心里盘算着周一听证会的应对"
+          },
+          "comments": [
+            {
+              "user": "{{ayi}}",
+              "text": "收到{{bossTitle}}，台账已按要求归档备查。"
+            }
+          ]
         }
       ]
     },
@@ -2244,7 +2297,7 @@
           ],
           "options": [
             {
-              "text": "将 {{boss}} 加入黑名单，下楼去见{{gf}}",
+              "text": "将 {{boss}} 加入黑名单，下楼去见{{gf}}【确定结局：纯爱反杀 END-05】",
               "effects": {
                 "stress": -30
               },
@@ -2656,8 +2709,9 @@
           ],
           "options": [
             {
-              "text": "好，我们三点准时到。",
-              "next": "c5_end02_todo"
+              "text": "好，我们三点准时到。【确定结局：双人脱敏线 END-02】",
+              "next": "c5_end02_todo",
+              "sendText": "好，我们三点准时到。"
             }
           ]
         },
@@ -3414,15 +3468,10 @@
           "recorderCard": {
             "durationSec": 25,
             "filename": "茶水间备份_原始录音.m4a",
-            "subtitle": "原始音频加密备份"
+            "subtitle": "原始音频加密备份",
+            "audioSrc": "media/ayi_boss_record.mp3",
+            "transcript": "坐吧。别紧张，就是随便聊聊。……去年那几个渠道的单子，流程上是有点瑕疵。不过你也知道，那时候催得急，都是口头说的。审计要是问起来，你就照实说，是经办人自己签字走的。谁签的字，谁负责嘛。……那些单子是谁经手的，系统里都有。你是个聪明人，履历干净比什么都重要。别人的事，别往自己身上揽。"
           }
-        },
-        {
-          "sender": "ayi",
-          "type": "voice",
-          "src": "media/ayi_boss_record.mp3",
-          "duration": 25,
-          "transcript": "坐吧。别紧张，就是随便聊聊。……去年那几个渠道的单子，流程上是有点瑕疵。不过你也知道，那时候催得急，都是口头说的。审计要是问起来，你就照实说，是经办人自己签字走的。谁签的字，谁负责嘛。……那些单子是谁经手的，系统里都有。你是个聪明人，履历干净比什么都重要。别人的事，别往自己身上揽。"
         }
       ],
       "next": "c3b_tue_bb_hijack",
@@ -5067,7 +5116,7 @@
     },
     "act_c5_end01_todo": {
       "title": "银色托盘 · 彻底交权",
-      "btnText": "奉上托盘",
+      "btnText": "奉上托盘 【确定结局 END-01】",
       "chapterNode": "c5_end01_todo",
       "mode": "cctv",
       "camId": "CAM-03 CLINIC ROOM B",
@@ -5380,7 +5429,7 @@
     },
     "act_c5_end02_todo": {
       "title": "双人同步深度校准",
-      "btnText": "进入诊室 B",
+      "btnText": "进入诊室 B 【确定结局 END-02】",
       "chapterNode": "c5_end02_todo",
       "mode": "cctv",
       "camId": "CAM-03 CLINIC DUAL",
@@ -5648,7 +5697,7 @@
       "defaultEffect": "purple_haze"
     },
     "act_c5_end03_todo": {
-      "btnText": "向女王报到",
+      "btnText": "向女王报到 【确定结局 END-03】",
       "camEvent": {
         "watermark": "CAM-05 HOME NIGHT VISION",
         "video": "media/cam_end_xt_queen.mp4",
@@ -5840,7 +5889,7 @@
     },
     "act_c5_end04_hx_yield": {
       "title": "808 包厢 · 隐秘秩序",
-      "btnText": "推开 808 门",
+      "btnText": "推开 808 门 【确定结局 END-04】",
       "chapterNode": "c5_end04_hx_yield",
       "mode": "cctv",
       "camId": "CAM-11 PRIVATE ROOM 808",
@@ -5940,7 +5989,7 @@
     },
     "act_c5_end05_todo": {
       "title": "黄昏街角 · 双向奔赴",
-      "btnText": "下楼拥抱她",
+      "btnText": "下楼拥抱她 【确定结局 END-05】",
       "chapterNode": "c5_end05_todo",
       "mode": "cctv",
       "camId": "CAM-10 STREET SUNSET",
@@ -6317,7 +6366,7 @@
     },
     "act_c5_end06_ayi_boss": {
       "title": "总监办公室 · 权力易主",
-      "btnText": "让她进来",
+      "btnText": "让她进来 【确定结局 END-06】",
       "chapterNode": "c5_end06_ayi_boss",
       "mode": "cctv",
       "camId": "CAM-11 DIRECTOR OFFICE",
@@ -6574,7 +6623,7 @@
           "text": "身后没有人追出来。晚风吹散了残留的檀香——周一的听证会，你要用清醒的头脑自己去打。"
         }
       ],
-      "next": "c4_mon_audit_hearing",
+      "next": "c4_sat_morning_hub",
       "stageMode": "pov",
       "location": "私人诊所侧门",
       "introCard": {
@@ -6645,14 +6694,14 @@
       "btnText": "验收{{ayi}}",
       "chapterNode": "c3a_sat_ayi_dom",
       "mode": "cctv",
-      "camId": "CAM-12 OFFICE NIGHT",
+      "camId": "CAM-08 CAFE BOOTH",
       "timeLabel": "周六 15:30",
       "camEvent": {
-        "watermark": "CAM-12 OFFICE NIGHT",
+        "watermark": "CAM-08 CAFE BOOTH",
         "frames": [
-          "media/cam_ayi_office_night_f1.webp"
+          "media/cam_hx_cafe_f1.webp"
         ],
-        "desc": "周六下午的包厢与办公区，你与{{ayi}}摊开底表，试探彼此的底线与筹码。"
+        "desc": "周六下午的咖啡馆磨砂玻璃包厢，你与{{ayi}}摊开底表，试探彼此的底线与筹码。"
       },
       "next": "c3a_sat_bb_deep",
       "conditionalVariants": [
@@ -8884,7 +8933,7 @@
     },
     "act_c5_end07_todo": {
       "title": "体面退场 · 各自安好",
-      "btnText": "锁上屏幕",
+      "btnText": "锁上屏幕 【确定结局 END-07】",
       "chapterNode": "c5_end07_neutral",
       "mode": "cctv",
       "camId": "CAM-16 OFFICE CORRIDOR",
@@ -9052,7 +9101,7 @@
     },
     "act_c5_end08_todo": {
       "title": "满盘皆输 · 社死出局",
-      "btnText": "走出大堂",
+      "btnText": "走出大堂 【确定结局 END-08】",
       "chapterNode": "c5_end08_bad_end",
       "mode": "cctv",
       "camId": "CAM-17 LOBBY",

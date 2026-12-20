@@ -132,7 +132,7 @@ body {
   border-radius: 9px; background-color: #FA5151; color: #FFFFFF; font-size: 10px; font-weight: 600;
   display: flex; align-items: center; justify-content: center;
 }
-.tab-dot { position: absolute; top: -2px; right: -4px; width: 8px; height: 8px; border-radius: 50%; background-color: #FA5151; }
+.tab-dot { position: absolute; top: -3px; right: -5px; width: 11px; height: 11px; border-radius: 50%; background-color: #FA5151; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.92); }
 
 /* ====== Tab 1：联系人列表 ====== */
 .list-container { flex: 1; overflow-y: auto; background-color: #FFFFFF; }

@@ -358,7 +358,7 @@ chk(hearing_branches and hearing_branches[0].get("condition", {}).get("flag") ==
 
 payroll = s35["characters"]["work_group"]["nodes"].get("c3b_mon_payroll", {})
 chk(payroll.get("gameTime") == "次周一 10:00" and payroll.get("effects", {}).get("money") == 4500 and payroll.get("next") == "c3b_mon_boss_threat", "Upgrade 3: c3b_mon_payroll (+¥4,500 at 次周一 10:00) -> c3b_mon_boss_threat")
-chk(s35["characters"]["linqing"]["nodes"]["c3a_sun_boss_dm"].get("next") == "c3b_mon_payroll", "Upgrade 3: c3a_sun_boss_dm wired into c3b_mon_payroll")
+chk(s35["characters"]["linqing"]["nodes"]["c3a_sun_boss_dm"].get("next") == "c3b_mon_payroll" or any(o.get("next") == "c3b_mon_payroll" for o in s35["characters"]["linqing"]["nodes"]["c3a_sun_boss_dm"].get("options", [])), "Upgrade 3: c3a_sun_boss_dm wired into c3b_mon_payroll")
 chk(all(s35["actions"][aid].get("allowOverdraft") is True for aid in ["act_c3c_fri_bb_offer", "act_c4_sat_bb_solo", "act_c4_sat_bb_couple"]), "Upgrade 3: {{bb}} actions enable allowOverdraft")
 chk("triggeredOverdraft" in app_src and "gameState.stress + 10" in app_src, "Upgrade 3: app.js recordTransaction supports negative balance overdraft +10 stress")
 
@@ -370,7 +370,7 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-chk("?v=30" in html_src and "?v=29" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=30 with Stage Layer DOM")
+chk("?v=31" in html_src and "?v=29" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=31 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -384,7 +384,7 @@ chk("const AudioManager =" in app_src and "function resolveMediaSrc(" in app_src
 chk("new Audio(opt.audio)" not in app_src, "Review Fix P0: Orphan new Audio(opt.audio) removed from selectChapterOption")
 chk("setFlags" not in s35["actions"]["act_c4_sat_bb_escape"] and "effects" not in s35["actions"]["act_c4_sat_bb_escape"], "Review Fix P1: act_c4_sat_bb_escape top-level setFlags/effects removed")
 chk("hasUpcomingChoices" in app_src, "Review Fix P1: cutsceneSkipBtn guarded against bypassing mandatory choices")
-chk(any(m.get("type") == "voice" and m.get("src") == "media/ayi_boss_record.mp3" for m in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "Review Fix Audio: ayi_boss_record.mp3 wired into act_c3b_tue_ayi_ally replyMessages")
+chk(any((m.get("type") == "voice" and m.get("src") == "media/ayi_boss_record.mp3") or (m.get("recorderCard", {}).get("audioSrc") == "media/ayi_boss_record.mp3") for m in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "Review Fix Audio: ayi_boss_record.mp3 wired into act_c3b_tue_ayi_ally replyMessages")
 chk(any(m.get("type") == "voice" and m.get("src") == "media/gf_end_cheer.mp3" for m in s35["characters"]["hexuan"]["nodes"]["c5_end05_pure_love"].get("messages", [])), "Review Fix Audio: gf_end_cheer.mp3 wired into c5_end05_pure_love")
 chk("audio" not in s35["actions"]["act_c3a_sat_bb_todo"].get("camEvent", {}), "Review Fix Audio: bb_trigger_01.mp3 back-to-back duplication removed from act_c3a_sat_bb_todo")
 chk("z-index: 30;" in style_css_src and style_css_src.count("@keyframes pulse-snap") == 1, "Review Fix CSS P0: .cutscene-skip-btn z-index raised to 30 & duplicate pulse-snap removed")
@@ -414,7 +414,7 @@ chk(
     "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "30";' in app_src and "SAVE_MIGRATION_VERSION = 30" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v30 Version & Load Guard: Unified v30 cache version, SAVE_MIGRATION_VERSION=30, gameReady save guard, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "31";' in app_src and "SAVE_MIGRATION_VERSION = 31" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v31 Version & Load Guard: Unified v31 cache version, SAVE_MIGRATION_VERSION=31, gameReady save guard, and persistent retry UI")
 chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
 chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
 
@@ -521,7 +521,7 @@ chk("if (adoptedConcurrentMigration && dec.adoptRaw === lastKnownDiskRaw) return
 chk("isNewRunInit" in app_src and "allowIgnorePreInit" in app_src, "v30 F01 (P1): Fresh new run with empty localStorage ignores stale pre-init IDB while keeping post-init live-tab protection")
 chk("const cfg = storyData.characters?.[id];" in app_src and "if (!cfg) continue;" in app_src, "v30 F02 (P1): getBlockingChatForActionBar ignores unconfigured chars not in storyData.characters")
 chk("function canStageChapterNodeProduceInput(" in app_src, "v30 F03 (P1): validateSavedAgainstStory verifies stageChapter can produce actionable input before allowing self-heal")
-chk("function resolveEffectiveChapterOption(" in app_src and "finishChapterStep(id, resolveEffectiveChapterOption(opt, gameState));" in app_src, "v30 F04 (P1): Validation and execution share unified resolveEffectiveChapterOption merge")
+chk("function resolveEffectiveChapterOption(" in app_src and "const resolvedOpt = resolveEffectiveChapterOption(opt, gameState);" in app_src and "finishChapterStep(id, resolvedOpt);" in app_src, "v30 F04 (P1): Validation and execution share unified resolveEffectiveChapterOption merge")
 chk("已有进度的存档仅含空壳会话记录" in app_src and "missingByEvidence" in app_src, "v30 F05 (P1): Progressed saves with empty-shell or stripped core chars lock as corrupted without overwrite")
 chk("章节日志 chapterRun.log 为空数组" in app_src and "Array.isArray(run.log) || run.log.length === 0" in app_src, "v30 F06 (P1): Empty chapterRun.log=[] rejected on first load instead of bypassing validation")
 chk("if (staleTabLocked || saveCorruptedLocked) return;" in app_src and "finalizeChapterRender" in app_src, "v30 F07 (P2): Ending card & archive write wait for saveGame() success and skip when staleTabLocked")
@@ -533,6 +533,16 @@ for good, msg in checks:
 
 
 # ====== 9. v23 Node.js Behavioral Regression Suite (F10 real denominator) ======
+chk("getAllEffectiveChapterOptionCandidates" in app_src and "isMergedOptionTargetValid" in app_src, "v31 G01 (P1): All conditionalVariants targets validated at load & runtime before mutation")
+chk("getAllowedEndingsForChapterNode" in app_src, "v31 G02 (P1): chapterRun.ending validated against Chapter 5 ending node whitelist")
+chk("hasCharRealHistory" in app_src and "非字符串正文" in app_src, "v31 G03 (P1): Core char real-history check & history.text string type guard present")
+chk("缺少发送方或非字符串正文" in app_src and "旧版章节日志对应节点" in app_src, "v31 G04 (P1): Strict chapterRun.log entry & node reachability checks reject on first load")
+chk("syncUnlockedMoments(true, { commitSave: false, updateDom: false })" in app_src, "v31 G05 (P2): Newly unlocked moments bundled into single atomic chapter save")
+chk("BB_HUB_DOCTOR_ACTIONS" in app_src and "!act.chapterNode" in app_src, "v31 G06 & Wade #13: Ch1-2 rejects stray chapterNode actions & doctor hub keeps sibling options")
+chk("rollbackChapterState" in app_src, "v31 G07 (P2): Chapter save failure rolls back state and restores clickable buttons")
+chk("openNdaAgreementModal" in app_src and "vnNdaPrevZone" in app_src and "vnNdaNextZone" in app_src, "v31 Wade #6: Interactive multi-page NDA modal with left/right flip and 3 signing options")
+chk(s35["actions"]["act_c3a_sat_ayi_dom"]["camEvent"]["frames"][0] == "media/cam_hx_cafe_f1.webp", "v31 Wade #5: Cafe booth scene uses media/cam_hx_cafe_f1.webp")
+chk("width: 11px; height: 11px;" in open(f"{BASE}/style.css", encoding="utf-8").read(), "v31 Wade #8: Moments tab red dot enlarged to 11px")
 beh_path = os.path.join(BASE, "test_v19_behavior.js")
 if os.path.isfile(beh_path):
     beh = subprocess.run(["node", beh_path], capture_output=True, text=True)
@@ -547,7 +557,7 @@ if os.path.isfile(beh_path):
         if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
             fail(f"v23 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
         else:
-            ok(f"v30 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            ok(f"v31 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
             for line in pass_lines:
                 print(f"       {line}")
 else:

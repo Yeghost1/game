@@ -1,7 +1,7 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "30";
-const SAVE_MIGRATION_VERSION = 30;
+const APP_ASSET_VERSION = "31";
+const SAVE_MIGRATION_VERSION = 31;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
@@ -857,6 +857,12 @@ function loadSavedDataDetailed() {
       if (chObj.history === undefined && (chObj.started || chObj.activeNode || (Array.isArray(chObj.doneNodes) && chObj.doneNodes.length > 0) || (Array.isArray(chObj.pendingOptions) && chObj.pendingOptions.length > 0) || parsed.chapterRun)) {
         return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid} 缺失 history 数组`) };
       }
+      if (Array.isArray(chObj.history) && chObj.history.some((m) => (
+        !m || typeof m !== "object" || Array.isArray(m)
+        || (m.text !== undefined && typeof m.text !== "string")
+      ))) {
+        return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid}.history 包含无效项或非字符串正文`) };
+      }
       if (Array.isArray(chObj.pendingOptions) && chObj.pendingOptions.some((o) => typeof o.text !== "string" || !o.text.trim())) {
         return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid}.pendingOptions 包含缺少文案的无效选项`) };
       }
@@ -880,10 +886,10 @@ function loadSavedDataDetailed() {
       }
       if (hasLog && parsed.chapterRun.log.some((entry) => (
         !entry || typeof entry !== "object" || Array.isArray(entry)
-        || (entry.sender !== undefined && typeof entry.sender !== "string")
-        || (entry.text !== undefined && typeof entry.text !== "string")
+        || typeof entry.sender !== "string" || !entry.sender.trim()
+        || typeof entry.text !== "string" || !entry.text.trim()
       ))) {
-        return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 包含无效项或非字符串正文") };
+        return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 包含无效项、缺少发送方或非字符串正文") };
       }
       if (hasLog && !hasValidId && !parsed.chapterRun.ending) {
         return { status: "corrupted", data: null, raw, error: new Error("旧版章节日志缺失有效节点 ID") };
@@ -1074,9 +1080,27 @@ function resolveEffectiveChapterOption(opt, stateObj) {
   return matchedVar ? { ...opt, ...matchedVar } : opt;
 }
 
-function isChapterOptionTargetValid(opt, stateObj) {
-  const target = resolveEffectiveChapterOption(opt, stateObj);
-  if (!target) return false;
+function getAllEffectiveChapterOptionCandidates(opt) {
+  if (!opt || typeof opt !== "object") return [];
+  const list = [opt];
+  if (Array.isArray(opt.conditionalVariants)) {
+    opt.conditionalVariants.forEach((v) => {
+      if (v && typeof v === "object") list.push({ ...opt, ...v });
+    });
+  }
+  return list;
+}
+
+function getTargetFromMergedOption(target) {
+  if (!target || typeof target !== "object") return null;
+  if (typeof target.triggerEnding === "string" && target.triggerEnding) return { kind: "ending", value: target.triggerEnding };
+  if (typeof target.addAction === "string" && target.addAction) return { kind: "action", value: target.addAction };
+  if (typeof target.next === "string" && target.next) return { kind: "next", value: target.next };
+  return null;
+}
+
+function isMergedOptionTargetValid(target) {
+  if (!target || typeof target !== "object") return false;
   if (target.triggerEnding !== undefined && target.triggerEnding !== null) {
     return typeof target.triggerEnding === "string" && Boolean(storyData?.endings?.[target.triggerEnding]);
   }
@@ -1089,14 +1113,60 @@ function isChapterOptionTargetValid(opt, stateObj) {
   return false;
 }
 
-function getEffectiveChapterOptionTarget(opt, stateObj) {
-  const target = resolveEffectiveChapterOption(opt, stateObj);
-  if (!target) return null;
-  if (typeof target.triggerEnding === "string" && target.triggerEnding) return { kind: "ending", value: target.triggerEnding };
-  if (typeof target.addAction === "string" && target.addAction) return { kind: "action", value: target.addAction };
-  if (typeof target.next === "string" && target.next) return { kind: "next", value: target.next };
-  return null;
+function isChapterOptionTargetValid(opt, stateObj) {
+  return isMergedOptionTargetValid(resolveEffectiveChapterOption(opt, stateObj));
 }
+
+function getEffectiveChapterOptionTarget(opt, stateObj) {
+  return getTargetFromMergedOption(resolveEffectiveChapterOption(opt, stateObj));
+}
+
+function getAllowedEndingsForChapterNode(startNodeId) {
+  const allowed = new Set();
+  if (typeof startNodeId !== "string" || !startNodeId) return allowed;
+  const startEntry = chapterIndex.get(startNodeId);
+  if (!startEntry?.node || Number(startEntry.node.chapter || 0) !== 5) return allowed;
+  const collectActionEndings = (aid) => {
+    const act = storyData?.actions?.[aid];
+    if (!act) return;
+    if (typeof act.triggerEnding === "string" && act.triggerEnding) allowed.add(act.triggerEnding);
+    if (Array.isArray(act.conditionalVariants)) {
+      act.conditionalVariants.forEach((v) => { if (typeof v?.triggerEnding === "string" && v.triggerEnding) allowed.add(v.triggerEnding); });
+    }
+    if (Array.isArray(act.variants)) {
+      act.variants.forEach((v) => { if (typeof v?.triggerEnding === "string" && v.triggerEnding) allowed.add(v.triggerEnding); });
+    }
+  };
+  const queue = [startNodeId];
+  const visited = new Set();
+  while (queue.length) {
+    const nid = queue.shift();
+    if (!nid || visited.has(nid)) continue;
+    visited.add(nid);
+    const entry = chapterIndex.get(nid);
+    const node = entry?.node;
+    if (!node || Number(node.chapter || 0) !== 5) continue;
+    if (typeof node.triggerEnding === "string" && node.triggerEnding) allowed.add(node.triggerEnding);
+    if (typeof node.addAction === "string" && node.addAction) collectActionEndings(node.addAction);
+    if (typeof node.next === "string" && node.next) queue.push(node.next);
+    if (Array.isArray(node.branches)) {
+      node.branches.forEach((b) => { if (typeof b?.next === "string" && b.next) queue.push(b.next); });
+    }
+    if (Array.isArray(node.options)) {
+      node.options.forEach((o) => {
+        if (!o) return;
+        getAllEffectiveChapterOptionCandidates(o).forEach((cand) => {
+          if (typeof cand.triggerEnding === "string" && cand.triggerEnding) allowed.add(cand.triggerEnding);
+          if (typeof cand.addAction === "string" && cand.addAction) collectActionEndings(cand.addAction);
+          if (typeof cand.next === "string" && cand.next) queue.push(cand.next);
+        });
+      });
+    }
+  }
+  return allowed;
+}
+
+const BB_HUB_SIBLING_NODES = new Set(["c4_sat_bb_solo", "c4_sat_bb_couple", "c4_sat_bb_escape"]);
 
 function isChapterActionAllowedForState(actionId, stateObj) {
   const act = storyData?.actions?.[actionId];
@@ -1104,28 +1174,34 @@ function isChapterActionAllowedForState(actionId, stateObj) {
   const doneActions = Array.isArray(stateObj?.doneActions) ? stateObj.doneActions : [];
   if (!act.repeatable && doneActions.includes(actionId)) return false;
   if (!checkConditionForState(stateObj, act.condition)) return false;
-  if (stateObj?.chapterRun) {
-    if (stateObj.chapterRun.ending) return false;
-    const runId = stateObj.chapterRun.id;
-    if (!act.chapterNode || act.chapterNode !== runId) return false;
-    const entry = chapterIndex.get(runId);
-    const node = entry?.node;
-    if (!node) return false;
-    if (node.addAction === actionId) return true;
-    if (Array.isArray(node.options)) {
-      const matchingOpts = node.options.filter((o) => (
-        o && (o.addAction === actionId || (Array.isArray(o.conditionalVariants) && o.conditionalVariants.some((v) => v?.addAction === actionId)))
-      ));
-      if (!matchingOpts.length) return false;
-      return matchingOpts.some((o) => {
-        if (o.condition && !checkConditionForState(stateObj, o.condition, entry.charId || o.charId || null)) return false;
-        const eff = resolveEffectiveChapterOption(o, stateObj);
-        return eff?.addAction === actionId;
-      });
-    }
-    return false;
+  if (!stateObj?.chapterRun) {
+    // G06: Never allow Ch3-5 chapter actions (with chapterNode) when in Ch1-2 (no chapterRun)
+    return !act.chapterNode;
   }
-  return true;
+  if (stateObj.chapterRun.ending) return false;
+  const runId = stateObj.chapterRun.id;
+  if (!act.chapterNode) return false;
+  // #13: Allow uncompleted c4_sat_morning_hub sibling options while on a doctor clinic branch
+  const effectiveNodeId = (act.chapterNode === "c4_sat_morning_hub" && BB_HUB_SIBLING_NODES.has(runId))
+    ? "c4_sat_morning_hub"
+    : (act.chapterNode === runId ? runId : null);
+  if (!effectiveNodeId) return false;
+  const entry = chapterIndex.get(effectiveNodeId);
+  const node = entry?.node;
+  if (!node) return false;
+  if (node.addAction === actionId) return true;
+  if (Array.isArray(node.options)) {
+    const matchingOpts = node.options.filter((o) => (
+      o && (o.addAction === actionId || (Array.isArray(o.conditionalVariants) && o.conditionalVariants.some((v) => v?.addAction === actionId)))
+    ));
+    if (!matchingOpts.length) return false;
+    return matchingOpts.some((o) => {
+      if (o.condition && !checkConditionForState(stateObj, o.condition, entry.charId || o.charId || null)) return false;
+      const eff = resolveEffectiveChapterOption(o, stateObj);
+      return eff?.addAction === actionId;
+    });
+  }
+  return false;
 }
 
 function canStageChapterNodeProduceInput(startNodeId, stateObj) {
@@ -1237,14 +1313,18 @@ function validateSavedAgainstStory(saved) {
       || reached.length > 0
       || Boolean(fl.ch2_day4_started);
     if (hasMultiDayProgress) {
-      const savedCharKeys = Object.keys(saved.chars);
+      const hasCharRealHistory = (st) => Boolean(st && typeof st === "object" && (
+        (Array.isArray(st.history) && st.history.length > 0)
+        || (Array.isArray(st.doneNodes) && st.doneNodes.length > 0)
+        || st.started === true
+      ));
       const missingByEvidence = [];
-      if ((fl.lq_overtime || fl.lq_offer_accepted) && !saved.chars.linqing) missingByEvidence.push("linqing");
-      if ((fl.hx_cold_once || fl.hx_r3_pure || fl.ch2_pure_start || fl.pure_love_route) && !saved.chars.hexuan) missingByEvidence.push("hexuan");
-      if ((fl.ch2_day4_started || reached.some((n) => String(n).includes("xt"))) && !saved.chars.xiaotao) missingByEvidence.push("xiaotao");
-      if ((fl.bb_deposit_paid || fl.bb_trigger_planted) && !saved.chars.baibing) missingByEvidence.push("baibing");
+      if ((fl.lq_overtime || fl.lq_offer_accepted) && !hasCharRealHistory(saved.chars.linqing)) missingByEvidence.push("linqing");
+      if ((fl.hx_cold_once || fl.hx_r3_pure || fl.ch2_pure_start || fl.pure_love_route) && !hasCharRealHistory(saved.chars.hexuan)) missingByEvidence.push("hexuan");
+      if ((fl.ch2_day4_started || reached.some((n) => String(n).includes("xt"))) && !hasCharRealHistory(saved.chars.xiaotao)) missingByEvidence.push("xiaotao");
+      if ((fl.bb_deposit_paid || fl.bb_trigger_planted) && !hasCharRealHistory(saved.chars.baibing)) missingByEvidence.push("baibing");
       if (missingByEvidence.length >= 2) {
-        return { ok: false, reason: `已有进度的存档缺失对应核心会话记录 (${missingByEvidence.join(", ")})` };
+        return { ok: false, reason: `已有进度的存档缺失对应核心会话历史 (${missingByEvidence.join(", ")})` };
       }
     }
   }
@@ -1254,9 +1334,22 @@ function validateSavedAgainstStory(saved) {
     if (!storyData?.endings?.[run.ending]) {
       return { ok: false, reason: `未知的结局编号 (${run.ending})` };
     }
+    if (run.id) {
+      const allowedEndings = getAllowedEndingsForChapterNode(run.id);
+      if (!allowedEndings.has(run.ending)) {
+        return { ok: false, reason: `存档结局 (${run.ending}) 与当前章节节点 (${run.id}) 不匹配` };
+      }
+    } else if (!hasLegacyChapterLog) {
+      return { ok: false, reason: `终局存档 (${run.ending}) 缺少合法的终章节点` };
+    }
   }
   if (run.id && !chapterIndex.has(run.id) && !run.ending) {
     return { ok: false, reason: `未知的章节节点 (${run.id})` };
+  }
+  if (!run.ending && hasLegacyChapterLog) {
+    if (!run.id || !chapterIndex.has(run.id) || !canStageChapterNodeProduceInput(run.id, saved)) {
+      return { ok: false, reason: `旧版章节日志对应节点 (${run.id || "空"}) 无法生成合法推进入口` };
+    }
   }
   if (!run.ending && !hasLegacyChapterLog) {
     const curMoney = Number(saved.money ?? storyData?.initialMoney ?? 8000);
@@ -1288,18 +1381,21 @@ function validateSavedAgainstStory(saved) {
           if (o.triggerEnding !== undefined && o.triggerEnding !== null && (typeof o.triggerEnding !== "string" || !storyData?.endings?.[o.triggerEnding])) {
             return { ok: false, reason: `章节待选指向不存在的结局 (${o.triggerEnding})` };
           }
-          if (!isChapterOptionTargetValid(o, saved)) {
-            return { ok: false, reason: `会话 ${cid} 包含无有效去向的章节待选` };
-          }
-          if (entry?.node && Array.isArray(entry.node.options)) {
-            const effTarget = getEffectiveChapterOptionTarget(o, saved);
-            const targetMatchesNode = effTarget && (
-              (effTarget.kind === "next" && expected.nexts.has(effTarget.value))
-              || (effTarget.kind === "action" && expected.actions.has(effTarget.value))
-              || (effTarget.kind === "ending" && expected.endings.has(effTarget.value))
-            );
-            if (!targetMatchesNode) {
-              return { ok: false, reason: `会话 ${cid} 的章节待选目标与当前节点 (${run.id}) 不匹配` };
+          const allCandidates = getAllEffectiveChapterOptionCandidates(o);
+          for (const cand of allCandidates) {
+            if (!isMergedOptionTargetValid(cand)) {
+              return { ok: false, reason: `会话 ${cid} 包含无有效去向的章节待选或条件变体` };
+            }
+            if (entry?.node && Array.isArray(entry.node.options)) {
+              const effTarget = getTargetFromMergedOption(cand);
+              const targetMatchesNode = effTarget && (
+                (effTarget.kind === "next" && expected.nexts.has(effTarget.value))
+                || (effTarget.kind === "action" && expected.actions.has(effTarget.value))
+                || (effTarget.kind === "ending" && expected.endings.has(effTarget.value))
+              );
+              if (!targetMatchesNode) {
+                return { ok: false, reason: `会话 ${cid} 的章节待选或条件变体目标与当前节点 (${run.id}) 不匹配` };
+              }
             }
           }
         }
@@ -2630,12 +2726,179 @@ function finishCutscene() {
   if (act.finishToast) showToast(formatTextWithTime(act.finishToast));
 }
 
+function buildNdaDocumentPages() {
+  const me = formatTextWithTime("{{me}}");
+  const bbTitle = formatTextWithTime("{{bbTitle}}");
+  const bb = formatTextWithTime("{{bb}}");
+  const docNo = "BB-NDA-2026-04";
+  return [
+    {
+      title: "《私人情绪管理补充保密协议》",
+      sub: `协议编号：${docNo} · 第 1 页 / 共 4 页`,
+      html: `
+        <p><strong>甲方（机构方）：</strong>${bbTitle}（${bb}）私人情绪与行为脱敏工作室</p>
+        <p><strong>乙方（受训方）：</strong>${me}</p>
+        <p><strong>第一条【场域与内容保密】</strong></p>
+        <p>乙方确认自愿进入甲方诊室接受第一阶段及后续进阶课程。凡在诊室门内进行的评估记录、语音引导、节拍指令、呼吸锚点与个人反馈，均属双方绝对私密事项，乙方不得以录音、录屏、转述或书面形式向任何第三方披露。</p>
+      `
+    },
+    {
+      title: "费用返还与行为规范条款",
+      sub: `协议编号：${docNo} · 第 2 页 / 共 4 页`,
+      html: `
+        <p><strong>第二条【预缴费用清零确认】</strong></p>
+        <p>乙方此前预缴之人民币 2,000 元行为履约保证金，已按四次到诊节点分批全额返还（每次 ¥500，合计 ¥2,000），双方互无未结费用争议。</p>
+        <p><strong>第三条【通讯静默与声音锚点】</strong></p>
+        <p>进入诊室后，乙方须按约定将随身通讯设备调至静音并交由甲方暂管；对于甲方设定的特定倒数、响指与语音提示，乙方理解其仅用于辅助情绪降噪与深度放松。</p>
+      `
+    },
+    {
+      title: "第三方隔离与进阶课程条款",
+      sub: `协议编号：${docNo} · 第 3 页 / 共 4 页`,
+      html: `
+        <p><strong>第四条【第三方知情限制】</strong></p>
+        <p>未经甲方书面同意，乙方不得将诊室地址、诊疗方式或协议原文告知伴侣、直系亲属、同事及上级主管。如因乙方主动泄露导致第三方介入，甲方有权立即中止情绪托管支持。</p>
+        <p><strong>第五条【进阶方案准入】</strong></p>
+        <p>本协议签署生效后，乙方即取得下周进阶课程（含单人深度脱敏及双人联合方案）的预约资格，具体行程由甲方另行通知。</p>
+      `
+    },
+    {
+      title: "补充保密协议 · 签署确认页",
+      sub: `协议编号：${docNo} · 第 4 页 / 共 4 页（末页）`,
+      html: `
+        <p>本人（<strong>${me}</strong>）已逐页完整阅览本协议全部五条内容，确认 2,000 元预缴金已全部返还清零，并自愿遵守上述全部保密及进阶课程约定。</p>
+        <div class="vn-nda-seal">
+          <div>
+            <div>甲方签章：${bb}</div>
+            <div>乙方签名：<strong>${me}</strong></div>
+            <div>签署状态：待确认落笔</div>
+          </div>
+          <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="28" fill="none" stroke="#c62828" stroke-width="2.2" stroke-dasharray="3 1.5"/>
+            <circle cx="32" cy="32" r="22" fill="none" stroke="#c62828" stroke-width="1"/>
+            <text x="32" y="29" text-anchor="middle" fill="#c62828" font-size="9" font-weight="700">情绪管理</text>
+            <text x="32" y="41" text-anchor="middle" fill="#c62828" font-size="8" font-weight="700">保密专用章</text>
+          </svg>
+        </div>
+      `
+    }
+  ];
+}
+
+function openNdaAgreementModal(options = {}) {
+  const { readOnly = false, onSigned = null } = options;
+  const pages = buildNdaDocumentPages();
+  let pageIdx = 0;
+  let mask = document.getElementById("vn-nda-modal");
+  if (!mask) {
+    mask = document.createElement("div");
+    mask.id = "vn-nda-modal";
+    mask.className = "vn-modal-mask";
+    document.body.appendChild(mask);
+  }
+  const renderPage = () => {
+    const p = pages[pageIdx];
+    const isLast = pageIdx === pages.length - 1;
+    mask.innerHTML = "";
+    const card = document.createElement("div");
+    card.className = "vn-nda-card";
+    const header = document.createElement("div");
+    header.className = "vn-nda-header";
+    header.innerHTML = `<span>📄 私人情绪管理补充保密协议</span><span>${pageIdx + 1} / ${pages.length}</span>`;
+    const stage = document.createElement("div");
+    stage.className = "vn-nda-page-stage";
+    stage.id = "vnNdaStage";
+    stage.dataset.page = String(pageIdx);
+    const prevZone = document.createElement("button");
+    prevZone.type = "button";
+    prevZone.className = "vn-nda-nav-zone vn-nda-nav-prev";
+    prevZone.id = "vnNdaPrevZone";
+    if (prevZone.setAttribute) prevZone.setAttribute("aria-label", "上一页");
+    prevZone.onclick = () => { if (pageIdx > 0) { pageIdx -= 1; renderPage(); } };
+    const nextZone = document.createElement("button");
+    nextZone.type = "button";
+    nextZone.className = "vn-nda-nav-zone vn-nda-nav-next";
+    nextZone.id = "vnNdaNextZone";
+    if (nextZone.setAttribute) nextZone.setAttribute("aria-label", "下一页");
+    nextZone.onclick = () => { if (pageIdx < pages.length - 1) { pageIdx += 1; renderPage(); } };
+    const titleEl = document.createElement("div");
+    titleEl.className = "vn-nda-doc-title";
+    titleEl.textContent = p.title;
+    const subEl = document.createElement("div");
+    subEl.className = "vn-nda-doc-sub";
+    subEl.textContent = p.sub;
+    const bodyEl = document.createElement("div");
+    bodyEl.className = "vn-nda-doc-body";
+    bodyEl.innerHTML = p.html;
+    stage.appendChild(prevZone);
+    stage.appendChild(nextZone);
+    stage.appendChild(titleEl);
+    stage.appendChild(subEl);
+    stage.appendChild(bodyEl);
+    const hint = document.createElement("div");
+    hint.className = "vn-nda-nav-hint";
+    hint.innerHTML = `<span>${pageIdx > 0 ? "◀ 点击左侧翻上一页" : "已是首页"}</span><span>${!isLast ? "点击右侧翻下一页 ▶" : "已翻至末页"}</span>`;
+    const actionsEl = document.createElement("div");
+    actionsEl.className = "vn-nda-sign-actions";
+    actionsEl.id = "vnNdaSignActions";
+    card.appendChild(header);
+    card.appendChild(stage);
+    card.appendChild(hint);
+    card.appendChild(actionsEl);
+    mask.appendChild(card);
+    if (actionsEl) {
+      if (isLast && !readOnly) {
+        const labels = [
+          "确认签署（我已逐页阅读全部条款）",
+          "确认签署（落笔签名并按捺指印）",
+          "确认签署（接受补充保密协议生效）"
+        ];
+        labels.forEach((lbl) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "vn-nda-sign-btn";
+          btn.textContent = lbl;
+          btn.onclick = () => {
+            mask.classList.add("hidden");
+            if (typeof onSigned === "function") onSigned();
+          };
+          actionsEl.appendChild(btn);
+        });
+      } else if (readOnly) {
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "vn-btn vn-btn-secondary";
+        closeBtn.textContent = "关闭预览";
+        closeBtn.onclick = () => mask.classList.add("hidden");
+        actionsEl.appendChild(closeBtn);
+      }
+    }
+  };
+  renderPage();
+  mask.classList.remove("hidden");
+}
+
+function tryOpenNdaBeforeFinish() {
+  if (activeCutscene && activeCutscene.act?.ndaModal && !activeCutscene._ndaSigned) {
+    openNdaAgreementModal({
+      readOnly: false,
+      onSigned: () => {
+        if (activeCutscene) activeCutscene._ndaSigned = true;
+        finishCutscene();
+      }
+    });
+    return true;
+  }
+  return false;
+}
+
 cutsceneStage.addEventListener("click", (e) => {
   if (e.target.id === "cutsceneSkipBtn" || e.target.closest("#stageChoices")) return;
   if (!activeCutscene || activeCutscene.inIntro) return;
   const curStep = activeCutscene.steps[activeCutscene.index];
   if (curStep?.choices && curStep.choices.length > 0) return;
-  if (curStep?.end) {
+  if (curStep?.end || activeCutscene.index >= activeCutscene.steps.length - 1) {
+    if (tryOpenNdaBeforeFinish()) return;
     finishCutscene();
     return;
   }
@@ -2654,6 +2917,7 @@ document.getElementById("cutsceneSkipBtn").addEventListener("click", (e) => {
     renderCutsceneLine();
     return;
   }
+  if (tryOpenNdaBeforeFinish()) return;
   finishCutscene();
 });
 
@@ -2737,9 +3001,17 @@ document.querySelectorAll(".tab-item").forEach((btn) => {
 });
 
 // ====== 朋友圈解锁、点赞情景结算与渲染 ======
-function syncUnlockedMoments(markUnread = true) {
+function syncUnlockedMoments(markUnread = true, opts = {}) {
+  const commitSave = opts.commitSave !== false;
+  const updateDom = opts.updateDom !== false;
   let newlyUnlocked = false;
-  const now = Date.now();
+  const now = isInitializing
+    ? Math.max(
+        Number(lastDelivery || 0),
+        ...Object.values(gameState.chars || {}).map((c) => Number(c?.updatedAt || 0)),
+        1700000000000
+      )
+    : Date.now();
   let offset = 0;
 
   Object.entries(storyData.characters || {}).forEach(([charId, cfg]) => {
@@ -2757,11 +3029,12 @@ function syncUnlockedMoments(markUnread = true) {
   if (newlyUnlocked) {
     if (markUnread && activeTab !== "moments") {
       gameState.hasUnreadMoment = true;
-      tabMomentsDot.classList.remove("hidden");
+      if (updateDom) tabMomentsDot.classList.remove("hidden");
     }
-    saveGame();
-    if (activeTab === "moments") renderGlobalMoments();
+    if (commitSave) saveGame();
+    if (updateDom && activeTab === "moments") renderGlobalMoments();
   }
+  return newlyUnlocked;
 }
 
 function isPlayerLikeEntry(u) {
@@ -3053,7 +3326,8 @@ function buildRecorderShotCard(meta = {}) {
   const mm = String(Math.floor(sec / 60)).padStart(2, "0");
   const ss = String(sec % 60).padStart(2, "0");
   const card = document.createElement("div");
-  card.className = "recorder-shot-card";
+  const hasAudio = Boolean(meta.audioSrc);
+  card.className = hasAudio ? "recorder-shot-card playable" : "recorder-shot-card";
   const heights = [6, 12, 18, 10, 22, 16, 24, 14, 20, 9, 17, 23, 13, 19, 11, 15, 8, 12];
   const waveHtml = heights.map((h) => `<span style="height:${h}px"></span>`).join("");
   card.innerHTML = `
@@ -3061,6 +3335,8 @@ function buildRecorderShotCard(meta = {}) {
     <div class="recorder-shot-time">${mm}:${ss}</div>
     <div class="recorder-shot-wave">${waveHtml}</div>
     <div class="recorder-shot-file">${formatTextWithTime(meta.filename || "茶水间备份_原始录音.m4a")}</div>
+    ${hasAudio ? `<div class="recorder-shot-play-row"><span class="rec-play-status">▶ 点击播放语音文件</span><span>${sec}"</span></div>` : ""}
+    ${meta.transcript ? `<div class="recorder-shot-transcript hidden">${formatTextWithTime(meta.transcript)}</div>` : ""}
   `;
   return card;
 }
@@ -3482,7 +3758,27 @@ function createMessageNode(item, charId, animate = false) {
       : null);
     if (recMeta) {
       const card = buildRecorderShotCard(recMeta);
-      card.addEventListener("click", () => openRecorderPreview(recMeta));
+      if (recMeta.audioSrc) {
+        card.addEventListener("click", () => {
+          const statusEl = card.querySelector(".rec-play-status");
+          const transEl = card.querySelector(".recorder-shot-transcript");
+          if (transEl) transEl.classList.remove("hidden");
+          if (card.classList.contains("playing")) {
+            stopCurrentVoice();
+            card.classList.remove("playing");
+            if (statusEl) statusEl.textContent = "▶ 点击播放语音文件";
+            return;
+          }
+          card.classList.add("playing");
+          if (statusEl) statusEl.textContent = "🔊 正在播放语音文件...";
+          AudioManager.playVoice(resolveMediaSrc(recMeta.audioSrc), () => {
+            card.classList.remove("playing");
+            if (statusEl) statusEl.textContent = "▶ 点击重播语音文件";
+          });
+        });
+      } else {
+        card.addEventListener("click", () => openRecorderPreview(recMeta));
+      }
       contentHost.appendChild(card);
     } else {
       const makeImgPh = () => {
@@ -3499,7 +3795,13 @@ function createMessageNode(item, charId, animate = false) {
         img.src = item.src;
         img.onload = () => scrollToBottom(false);
         img.onerror = () => img.replaceWith(makeImgPh());
-        img.addEventListener("click", () => openImagePreview(item.src));
+        img.addEventListener("click", () => {
+          if (item.src === "media/bb_nda_scan.jpg") {
+            openNdaAgreementModal({ readOnly: true });
+          } else {
+            openImagePreview(item.src);
+          }
+        });
         contentHost.appendChild(img);
       }
     }
@@ -5329,6 +5631,10 @@ function migrateLegacyHistoryEntries() {
         const toText = formatTextWithTime(opt.sendText);
         if (fromText && toText && fromText !== toText) {
           sendTextMap.set(fromText, toText);
+          const stripped = fromText.replace(/\s*【确定结局[^】]*】\s*/g, "").trim();
+          if (stripped && stripped !== toText) {
+            sendTextMap.set(stripped, toText);
+          }
         }
       });
     });
@@ -5784,6 +6090,8 @@ function stageChapter(id,resume=false) {
 let activeChatBatchMaxDelayMs = 0;
 function updateChapter(change) {
   const shouldDeferAsyncRender = !isInitializing && gameReady && (hasWebLocks() || hasIndexedDB());
+  const preSnapshot = (!isInitializing && gameReady) ? JSON.parse(JSON.stringify(gameState)) : null;
+  const preLastDelivery = lastDelivery;
   inChapterUpdate = true;
   deferChapterDomRender = shouldDeferAsyncRender;
   pendingChapterDomMsgs = [];
@@ -5798,6 +6106,8 @@ function updateChapter(change) {
       st.typingText = null;
     }
     change();
+    // G05: Compute newly unlocked moments & unread flag BEFORE the single saveGame() commit
+    syncUnlockedMoments(true, { commitSave: false, updateDom: false });
     queuedDomMsgs = pendingChapterDomMsgs.slice();
     batchDelayMs = activeChatBatchMaxDelayMs;
   } finally {
@@ -5806,8 +6116,26 @@ function updateChapter(change) {
     inChapterUpdate = false;
   }
 
+  const rollbackChapterState = () => {
+    if (!preSnapshot) return;
+    Object.keys(gameState).forEach((k) => { delete gameState[k]; });
+    Object.assign(gameState, preSnapshot);
+    lastDelivery = preLastDelivery;
+    if (!staleTabLocked && !saveCorruptedLocked) {
+      updateGameTimeUI();
+      renderActionBar();
+      renderChatList();
+      if (activeCharId && gameState.chars[activeCharId]) {
+        renderOptions(activeCharId);
+      }
+    }
+  };
+
   const finalizeChapterRender = (savedOk) => {
-    if (!savedOk || staleTabLocked || saveCorruptedLocked) return false;
+    if (!savedOk || staleTabLocked || saveCorruptedLocked) {
+      rollbackChapterState();
+      return false;
+    }
     if (queuedDomMsgs.length) {
       for (const entry of queuedDomMsgs) {
         if (activeCharId === entry.charId) {
@@ -5816,7 +6144,9 @@ function updateChapter(change) {
       }
     }
     updateGameTimeUI();
-    syncUnlockedMoments(true);
+    if (gameState.hasUnreadMoment && activeTab !== "moments") {
+      tabMomentsDot.classList.remove("hidden");
+    }
     renderGlobalMoments();
     renderActionBar();
     renderChatList();
@@ -5906,6 +6236,26 @@ function finishChapterStep(owner,entry) {
 let choosingChapter = false;
 async function selectChapterOption(id,opt) {
   if (choosingChapter || chapterCommitInFlight || !gameState.chars[id].pendingOptions.includes(opt)) return;
+  // G01: Re-validate resolved target against current node whitelist BEFORE mutating state or deducting money
+  const resolvedOpt = resolveEffectiveChapterOption(opt, gameState);
+  const runEntry = gameState.chapterRun?.id ? chapterIndex.get(gameState.chapterRun.id) : null;
+  if (!isMergedOptionTargetValid(resolvedOpt)) {
+    showToast("当前选项目标异常，已拦截");
+    return;
+  }
+  if (runEntry?.node && Array.isArray(runEntry.node.options)) {
+    const expected = collectExpectedChapterNodeTargets(runEntry);
+    const effTarget = getTargetFromMergedOption(resolvedOpt);
+    const targetAllowed = effTarget && (
+      (effTarget.kind === "next" && expected.nexts.has(effTarget.value))
+      || (effTarget.kind === "action" && expected.actions.has(effTarget.value))
+      || (effTarget.kind === "ending" && expected.endings.has(effTarget.value))
+    );
+    if (!targetAllowed) {
+      showToast("当前选项目标与章节节点不匹配，已拦截");
+      return;
+    }
+  }
   const neededMoney = getOptionMoneyCost(opt);
   const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || id === "baibing");
   if (neededMoney > 0 && gameState.money < neededMoney && !canOverdraft) {
@@ -5923,14 +6273,21 @@ async function selectChapterOption(id,opt) {
     }
     await updateChapter(()=>{
       deliverMessages(id,[{sender:"me",text}]);
-      finishChapterStep(id, resolveEffectiveChapterOption(opt, gameState));
+      finishChapterStep(id, resolvedOpt);
     });
   } finally { choosingChapter = false; }
 }
+const BB_HUB_DOCTOR_ACTIONS = new Set(["act_morning_1", "act_morning_2", "act_morning_4"]);
 function completeChapterAction(key,act) {
-  if (chapterCommitInFlight || !gameState.pendingActions.includes(key) || !isChapterActionAllowedForState(key, gameState)) return;
+  if (chapterCommitInFlight || !gameState.chapterRun || !act?.chapterNode || !chapterIndex.has(act.chapterNode)) return;
+  if (!gameState.pendingActions.includes(key) || !isChapterActionAllowedForState(key, gameState)) return;
   return updateChapter(()=>{
-    gameState.pendingActions = gameState.pendingActions.filter(id=>storyData.actions[id]?.chapterNode!==act.chapterNode);
+    if (BB_HUB_DOCTOR_ACTIONS.has(key)) {
+      // #13: Clicking a clinic/doctor option keeps the other uncompleted c4_sat_morning_hub options available
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== key);
+    } else {
+      gameState.pendingActions = gameState.pendingActions.filter(id=>storyData.actions[id]?.chapterNode!==act.chapterNode);
+    }
     gameState.doneActions.push(key);
     gameState.actionCounts[key] = (gameState.actionCounts[key] || 0)+1;
     finishChapterStep(chapterIndex.get(act.chapterNode).charId,act);
@@ -5953,6 +6310,7 @@ function restoreChapters() {
   const run = gameState.chapterRun;
   lastDelivery = Math.max(Date.now(),...Object.values(gameState.chars).map(st=>st.updatedAt || 0));
   if (!run) {
+    gameState.pendingActions = (gameState.pendingActions || []).filter((aid) => !storyData?.actions?.[aid]?.chapterNode);
     const xt = gameState.chars.xiaotao;
     if (gameState.flags.ch2_day4_started && !xt.pendingOptions.length && !xt.playing) {
       if (xt.doneNodes.includes("xt_ch2_r4") || xt.history.some(m=>m.text?.includes("找陌生人合租"))) {
@@ -6027,5 +6385,6 @@ window.VN_APP = {
   finishCutscene,
   jumpToNode,
   openChat,
-  closeChat
+  closeChat,
+  openNdaAgreementModal
 };

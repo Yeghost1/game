@@ -1,0 +1,101 @@
+{
+  "pr": {
+    "base": "main",
+    "head": "cursor/sync-integrated-game-d05c",
+    "state": "open",
+    "merged": false,
+    "head_sha": "fb5888c6a0a0f7f6d1359694d6f88d6f24df3400",
+    "base_sha": "fc37825e5580dd00cfebe8af98e4331d2a60b6db",
+    "draft": false
+  },
+  "main": {
+    "repository_full_name": "Yeghost1/game",
+    "base": "main",
+    "head": "fb5888c6a0a0f7f6d1359694d6f88d6f24df3400",
+    "status": "ahead",
+    "ahead_by": 7,
+    "behind_by": 0,
+    "total_commits": 7,
+    "too_large": null,
+    "base_commit": {
+      "sha": "fc37825e5580dd00cfebe8af98e4331d2a60b6db",
+      "url": "https://api.github.com/repos/Yeghost1/game/commits/fc37825e5580dd00cfebe8af98e4331d2a60b6db",
+      "html_url": "https://github.com/Yeghost1/game/commit/fc37825e5580dd00cfebe8af98e4331d2a60b6db"
+    },
+    "merge_base_commit": {
+      "sha": "fc37825e5580dd00cfebe8af98e4331d2a60b6db",
+      "url": "https://api.github.com/repos/Yeghost1/game/commits/fc37825e5580dd00cfebe8af98e4331d2a60b6db",
+      "html_url": "https://github.com/Yeghost1/game/commit/fc37825e5580dd00cfebe8af98e4331d2a60b6db"
+    }
+  },
+  "v21": {
+    "repository_full_name": "Yeghost1/game",
+    "base": "3eafe2aac7f2a269f5c4a1f414e78ad9a8a7d92c",
+    "head": "fb5888c6a0a0f7f6d1359694d6f88d6f24df3400",
+    "status": "ahead",
+    "ahead_by": 1,
+    "behind_by": 0,
+    "total_commits": 1,
+    "too_large": null,
+    "base_commit": {
+      "sha": "3eafe2aac7f2a269f5c4a1f414e78ad9a8a7d92c",
+      "url": "https://api.github.com/repos/Yeghost1/game/commits/3eafe2aac7f2a269f5c4a1f414e78ad9a8a7d92c",
+      "html_url": "https://github.com/Yeghost1/game/commit/3eafe2aac7f2a269f5c4a1f414e78ad9a8a7d92c"
+    },
+    "merge_base_commit": {
+      "sha": "3eafe2aac7f2a269f5c4a1f414e78ad9a8a7d92c",
+      "url": "https://api.github.com/repos/Yeghost1/game/commits/3eafe2aac7f2a269f5c4a1f414e78ad9a8a7d92c",
+      "html_url": "https://github.com/Yeghost1/game/commit/3eafe2aac7f2a269f5c4a1f414e78ad9a8a7d92c"
+    },
+    "files": [
+      {
+        "filename": "app.js",
+        "status": "modified",
+        "additions": 22,
+        "deletions": 13,
+        "changes": 35,
+        "previous_filename": null
+      },
+      {
+        "filename": "index.html",
+        "status": "modified",
+        "additions": 4,
+        "deletions": 4,
+        "changes": 8,
+        "previous_filename": null
+      },
+      {
+        "filename": "story.json",
+        "status": "modified",
+        "additions": 6,
+        "deletions": 8,
+        "changes": 14,
+        "previous_filename": null
+      },
+      {
+        "filename": "style.css",
+        "status": "modified",
+        "additions": 9,
+        "deletions": 1,
+        "changes": 10,
+        "previous_filename": null
+      },
+      {
+        "filename": "test_v19_behavior.js",
+        "status": "modified",
+        "additions": 184,
+        "deletions": 1,
+        "changes": 185,
+        "previous_filename": null
+      },
+      {
+        "filename": "verify_integration.py",
+        "status": "modified",
+        "additions": 20,
+        "deletions": 8,
+        "changes": 28,
+        "previous_filename": null
+      }
+    ]
+  }
+}

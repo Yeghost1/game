@@ -2,10 +2,10 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>微信</title>
-  <link rel="stylesheet" href="style.css?v=14" />
-  <link rel="stylesheet" href="ch3_5_addon.css?v=14">
+  <link rel="stylesheet" href="style.css?v=30" />
+  <link rel="stylesheet" href="ch3_5_addon.css?v=30">
   <link rel="icon" href="data:,">
 </head>
 <body>
@@ -138,10 +138,32 @@
     </main>
   </section>
 
-  <!-- 第四层：线下全屏演出层 -->
+  <!-- 第四层：线下全屏播片与场景表现层 (Stage Layer · STAGE_PRESENTATION_SPEC) -->
   <div class="cutscene-modal" id="cutsceneModal">
     <div class="cutscene-stage" id="cutsceneStage">
+      <!-- 0.6s 黑场时间地点转场卡 -->
+      <div class="stage-intro-card" id="stageIntroCard">
+        <div class="stage-intro-time" id="stageIntroTime">周五 19:30</div>
+        <div class="stage-intro-loc" id="stageIntroLoc">合租客厅</div>
+      </div>
+
+      <!-- 顶部滑落微信/来电打断横幅 (phone_buzz) -->
+      <div class="stage-notif-banner" id="stageNotifBanner">
+        <div class="stage-notif-app">微信 · 刚刚</div>
+        <div class="stage-notif-sender" id="stageNotifSender"></div>
+        <div class="stage-notif-body" id="stageNotifBody"></div>
+      </div>
+
+      <!-- 氛围特效覆盖层 -->
+      <div class="stage-fx-layer" id="stageFxLayer"></div>
+
+      <!-- 双模媒体画布 -->
       <div class="cutscene-media" id="cutsceneMedia"></div>
+
+      <!-- 纯 CSS 拟态手机界面层 (phone_ui: recorder / lockscreen / call) -->
+      <div class="stage-phone-ui hidden" id="stagePhoneUi"></div>
+
+      <!-- CCTV 水印层 -->
       <div class="cutscene-cctv hidden" id="cutsceneCctv">
         <div class="cctv-top">
           <span class="cctv-rec"><i class="rec-dot"></i>REC</span>
@@ -149,11 +171,26 @@
         </div>
         <div class="cctv-time" id="cctvTimeLabel">周五 20:30</div>
       </div>
+
+      <!-- 顶部模式签与开发占位签 -->
+      <div class="stage-top-bar">
+        <span class="stage-mode-tag hidden" id="stageModeTag">POV · 沉浸现场</span>
+        <span class="stage-asset-tag hidden" id="stageAssetTag"></span>
+      </div>
+
       <button class="cutscene-skip-btn" id="cutsceneSkipBtn">跳过</button>
-      <div class="cutscene-dialogue" id="cutsceneDialogue">
-        <div class="cutscene-speaker" id="cutsceneSpeaker"></div>
-        <div class="cutscene-text" id="cutsceneText"></div>
-        <div class="cutscene-hint" id="cutsceneHint">轻触屏幕继续 ▸</div>
+
+      <!-- 底部毛玻璃字幕框 + 居中交互选项 -->
+      <div class="stage-interactive-area" id="stageInteractiveArea">
+        <div class="stage-choices" id="stageChoices"></div>
+        <div class="cutscene-dialogue" id="cutsceneDialogue">
+          <div class="cutscene-speaker" id="cutsceneSpeaker"></div>
+          <div class="cutscene-text" id="cutsceneText"></div>
+          <div class="cutscene-footer">
+            <span class="stage-progress" id="stageProgress">1 / 1</span>
+            <span class="cutscene-hint" id="cutsceneHint">轻触屏幕继续 ▸</span>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -183,7 +220,7 @@
   <!-- 轻量状态提示条 -->
   <div class="toast" id="toast"></div>
 
-  <script src="ch3_5_engine.js?v=14"></script>
-  <script src="app.js?v=14"></script>
+  <script src="ch3_5_engine.js?v=30"></script>
+  <script src="app.js?v=30"></script>
 </body>
 </html>

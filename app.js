@@ -1,5 +1,10 @@
 const DEBUG_HOUR = null;
-const SAVE_KEY = "wechat_vn_save_v6";
+const SAVE_KEY = "wechat_vn_save_v7";
+const APP_ASSET_VERSION = "30";
+const SAVE_MIGRATION_VERSION = 30;
+let gameReady = false;
+let extraChaptersFailed = false;
+let DEBUG_SHOW_HINTS = false;
 const MONEY_SHOCK_WINDOW_MS = 60 * 1000;
 const MONEY_SHOCK_THRESHOLD = 1500;
 
@@ -33,7 +38,19 @@ const cctvTimeLabel = document.getElementById("cctvTimeLabel");
 const cutsceneSpeaker = document.getElementById("cutsceneSpeaker");
 const cutsceneText = document.getElementById("cutsceneText");
 const cutsceneHint = document.getElementById("cutsceneHint");
+const stageIntroCard = document.getElementById("stageIntroCard");
+const stageIntroTime = document.getElementById("stageIntroTime");
+const stageIntroLoc = document.getElementById("stageIntroLoc");
+const stageNotifBanner = document.getElementById("stageNotifBanner");
+const stageNotifSender = document.getElementById("stageNotifSender");
+const stageNotifBody = document.getElementById("stageNotifBody");
+const stagePhoneUi = document.getElementById("stagePhoneUi");
+const stageModeTag = document.getElementById("stageModeTag");
+const stageAssetTag = document.getElementById("stageAssetTag");
+const stageChoicesEl = document.getElementById("stageChoices");
+const stageProgressEl = document.getElementById("stageProgress");
 const toastEl = document.getElementById("toast");
+const stageTimers = { intro: null, override: null, recorder: null, notif: null, voice: null };
 
 let storyData = {};
 let activeTab = "contacts";
@@ -60,6 +77,12 @@ const gameState = {
   likedMoments: {},
   likeRewarded: {},
   hasUnreadMoment: false,
+  timelineRank: 0,
+  reachedNodes: [],
+  receiptKeys: {},
+  migrationVersion: SAVE_MIGRATION_VERSION,
+  runId: null,
+  saveRevision: 0,
   chars: {}
 };
 const triggerTimers = {};
@@ -73,6 +96,17 @@ function showToast(text) {
   if (!toastTimer) playNextToast();
 }
 
+function clearPendingToasts() {
+  toastQueue = [];
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+  if (toastEl && toastEl.classList) {
+    toastEl.classList.remove("show");
+  }
+}
+
 function playNextToast() {
   if (!toastQueue.length) { toastTimer = null; return; }
   toastEl.textContent = toastQueue.shift();
@@ -84,49 +118,1281 @@ function playNextToast() {
 }
 
 // ====== 自动存档与读档 ======
+const SAVE_LOCK_NAME = `${SAVE_KEY}_lock`;
+const SAVE_SYNC_CHANNEL = `${SAVE_KEY}_sync`;
+const SAVE_SYNC_DB_NAME = "wechat_vn_sync_v7";
+const SAVE_SYNC_STORE_NAME = "meta";
+const SAVE_SYNC_META_KEY = "latest";
+const TAB_INSTANCE_ID = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 let inChapterUpdate = false;
-function saveGame() {
-  if (inChapterUpdate) return;
-  try {
-    const payload = {
-      msgSeq,
-      names: gameState.names,
-      chapterRun: gameState.chapterRun,
-      stage: gameState.stage,
-      gameTime: gameState.gameTime,
-      stress: gameState.stress,
-      money: gameState.money,
-      flags: gameState.flags,
-      endings: gameState.endings,
-      pendingActions: gameState.pendingActions,
-      doneActions: gameState.doneActions,
-      actionCounts: gameState.actionCounts,
-      transactions: gameState.transactions,
-      momentUnlockTimes: gameState.momentUnlockTimes,
-      likedMoments: gameState.likedMoments,
-      likeRewarded: gameState.likeRewarded,
-      hasUnreadMoment: gameState.hasUnreadMoment,
-      chars: gameState.chars
-    };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-  } catch (err) {
-    console.warn("存档失败:", err);
-  }
+let deferChapterDomRender = false;
+let pendingChapterDomMsgs = [];
+let chapterCommitInFlight = false;
+let baseStoryCharIds = [];
+let saveCorruptedLocked = false;
+let corruptedSaveRaw = null;
+let corruptDetectedAt = 0;
+let staleTabLocked = false;
+let hasPersistedSave = false;
+let lastKnownDiskRaw = null;
+let saveLockQueue = Promise.resolve(true);
+let saveSyncChannel = null;
+let saveSyncDbPromise = null;
+let isInitializing = false;
+let pageInitStartedAt = 0;
+let pendingInitMigration = false;
+let adoptedConcurrentMigration = false;
+let preMigrationAdoptedDiskRaw = null;
+
+function hasWebLocks() {
+  return typeof navigator !== "undefined" && Boolean(navigator.locks) && typeof navigator.locks.request === "function";
 }
 
-function loadSavedData() {
+function hasIndexedDB() {
+  return typeof indexedDB !== "undefined" && Boolean(indexedDB) && typeof indexedDB.open === "function";
+}
+
+function openSaveSyncDb() {
+  if (!hasIndexedDB()) return Promise.resolve(null);
+  if (saveSyncDbPromise) return saveSyncDbPromise;
+  saveSyncDbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(SAVE_SYNC_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        try {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(SAVE_SYNC_STORE_NAME)) {
+            db.createObjectStore(SAVE_SYNC_STORE_NAME, { keyPath: "key" });
+          }
+        } catch {}
+      };
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => { saveSyncDbPromise = null; resolve(null); };
+      req.onblocked = () => { saveSyncDbPromise = null; resolve(null); };
+    } catch {
+      saveSyncDbPromise = null;
+      resolve(null);
+    }
+  });
+  return saveSyncDbPromise;
+}
+
+async function idbReadSyncMeta() {
+  const db = await openSaveSyncDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(SAVE_SYNC_STORE_NAME, "readonly");
+      const store = tx.objectStore(SAVE_SYNC_STORE_NAME);
+      const req = store.get(SAVE_SYNC_META_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbWriteSyncMeta(record) {
+  const db = await openSaveSyncDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
+    try {
+      const tx = db.transaction(SAVE_SYNC_STORE_NAME, "readwrite");
+      const store = tx.objectStore(SAVE_SYNC_STORE_NAME);
+      if (record === null) {
+        store.delete(SAVE_SYNC_META_KEY);
+      } else {
+        store.put({ ...record, key: SAVE_SYNC_META_KEY });
+      }
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+async function idbAtomicUpdate(decideFn) {
+  const db = await openSaveSyncDb();
+  if (!db) return { ok: false, noDb: true, decision: null };
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
+    let decision = null;
+    try {
+      const tx = db.transaction(SAVE_SYNC_STORE_NAME, "readwrite");
+      const store = tx.objectStore(SAVE_SYNC_STORE_NAME);
+      const req = store.get(SAVE_SYNC_META_KEY);
+      req.onsuccess = () => {
+        const prevMeta = req.result || null;
+        try {
+          decision = decideFn(prevMeta);
+        } catch (err) {
+          decision = { action: "abort", error: err };
+          try { if (typeof tx.abort === "function") tx.abort(); } catch {}
+          finish({ ok: false, aborted: true, error: err, decision });
+          return;
+        }
+        if (decision && decision.action === "put") {
+          store.put({ ...decision.record, key: SAVE_SYNC_META_KEY });
+        } else if (decision && decision.action === "delete") {
+          store.delete(SAVE_SYNC_META_KEY);
+        }
+      };
+      req.onerror = () => finish({ ok: false, error: req.error, decision });
+      tx.oncomplete = () => finish({ ok: true, decision });
+      tx.onerror = () => finish({ ok: false, error: tx.error, decision });
+      tx.onabort = () => finish({ ok: false, aborted: true, decision });
+    } catch (err) {
+      finish({ ok: false, error: err, decision });
+    }
+  });
+}
+
+function broadcastSaveSync(type, runId, saveRevision) {
+  if (!saveSyncChannel) return;
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch (err) {
-    console.warn("读取存档失败:", err);
+    saveSyncChannel.postMessage({ type, tabId: TAB_INSTANCE_ID, runId: runId || null, saveRevision: Number(saveRevision || 0), ts: Date.now() });
+  } catch {}
+}
+
+function withSaveLock(fn) {
+  const exec = () => {
+    if (hasWebLocks()) {
+      return navigator.locks.request(SAVE_LOCK_NAME, { mode: "exclusive" }, async () => fn());
+    }
+    return Promise.resolve().then(() => fn());
+  };
+  saveLockQueue = saveLockQueue.then(exec, exec);
+  return saveLockQueue;
+}
+
+function getIdbSyncConflictReason(meta, opts = {}) {
+  if (!meta) return null;
+  const ignorePreInitBefore = Number(opts?.ignorePreInitBefore || 0);
+  if (ignorePreInitBefore > 0 && meta.writerTabId !== TAB_INSTANCE_ID && Number(meta.ts || 0) < ignorePreInitBefore) {
+    return null;
+  }
+  if (meta.currentRaw === null) {
+    if (hasPersistedSave) {
+      return "另一个标签页已清空存档或开启了新周目，本次操作未写入。当前旧页面已切换为只读保护。";
+    }
+    return null;
+  }
+  if (meta.runId && gameState.runId && meta.runId !== gameState.runId) {
+    return "另一个标签页已开启新的周目，本次操作未写入。当前旧页面已切换为只读保护，不会覆盖你的新周目存档。";
+  }
+  if (Number(meta.saveRevision || 0) > Number(gameState.saveRevision || 0) || (lastKnownDiskRaw !== null && meta.currentRaw !== lastKnownDiskRaw)) {
+    return Number(meta.saveRevision || 0) > Number(gameState.saveRevision || 0)
+      ? "另一个标签页已抢先保存了更新的游戏进度，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。"
+      : "另一个标签页已抢先修改了本地存档，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。";
+  }
+  return null;
+}
+
+function checkIdbSyncConflict(meta, opts = {}) {
+  const reason = getIdbSyncConflictReason(meta, opts);
+  if (!reason) return false;
+  if (typeof meta?.currentRaw === "string" && tryAdoptConcurrentMigration(meta.currentRaw, { requireLiveDiskMatch: true })) {
+    return false;
+  }
+  staleTabLocked = true;
+  showStaleTabModal(reason);
+  return true;
+}
+
+function stripSyncMetaForMigrationCompare(obj) {
+  if (!obj || typeof obj !== "object") return obj;
+  const copy = { ...obj };
+  delete copy.saveRevision;
+  delete copy.migrationVersion;
+  return copy;
+}
+
+function canAdoptConcurrentMigration(candidateRaw) {
+  if (!candidateRaw || typeof candidateRaw !== "string") return null;
+  // Only adopt when this tab is still on an older migration version or currently running init migration
+  if (!pendingInitMigration && Number(gameState.migrationVersion || 0) >= SAVE_MIGRATION_VERSION) return null;
+  try {
+    const latest = JSON.parse(candidateRaw);
+    if (!latest || typeof latest !== "object" || Array.isArray(latest)) return null;
+    if (!gameState.runId || latest.runId !== gameState.runId) return null;
+    if (Number(latest.migrationVersion || 0) < SAVE_MIGRATION_VERSION) return null;
+    const localPayload = buildSavePayload(latest.saveRevision);
+    if (stableStringify(stripSyncMetaForMigrationCompare(latest)) !== stableStringify(stripSyncMetaForMigrationCompare(localPayload))) {
+      return null;
+    }
+    return latest;
+  } catch {
     return null;
   }
 }
 
+function tryAdoptConcurrentMigration(candidateRaw, opts = {}) {
+  if (adoptedConcurrentMigration && candidateRaw && candidateRaw === lastKnownDiskRaw) return true;
+  const latest = canAdoptConcurrentMigration(candidateRaw);
+  if (!latest) return false;
+  if (opts && opts.requireLiveDiskMatch) {
+    let liveDiskRaw = null;
+    try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch { return false; }
+    if (liveDiskRaw !== candidateRaw || liveDiskRaw === lastKnownDiskRaw) return false;
+  }
+  preMigrationAdoptedDiskRaw = lastKnownDiskRaw;
+  gameState.saveRevision = Number(latest.saveRevision || 0);
+  gameState.migrationVersion = Number(latest.migrationVersion || SAVE_MIGRATION_VERSION);
+  lastKnownDiskRaw = candidateRaw;
+  hasPersistedSave = true;
+  pendingInitMigration = false;
+  adoptedConcurrentMigration = true;
+  return true;
+}
+
+async function syncBaselineToIdb(rawStr, runId, saveRevision, initStartedAt) {
+  if (!hasIndexedDB() || saveCorruptedLocked || staleTabLocked) return;
+  const baselineCutoff = Number(initStartedAt || pageInitStartedAt || 0);
+  await withSaveLock(async () => {
+    if (saveCorruptedLocked || staleTabLocked) return;
+    await idbAtomicUpdate((existing) => {
+      let liveDiskRaw = null;
+      try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch { return { action: "noop" }; }
+      if (liveDiskRaw !== rawStr) return { action: "noop" };
+      if (existing && existing.writerTabId && existing.writerTabId !== TAB_INSTANCE_ID && Number(existing.ts || 0) >= baselineCutoff && existing.currentRaw !== rawStr) {
+        return { action: "noop" };
+      }
+      return {
+        action: "put",
+        record: {
+          currentRaw: rawStr,
+          runId: runId || null,
+          saveRevision: Number(saveRevision || 0),
+          writerTabId: TAB_INSTANCE_ID,
+          ts: Date.now()
+        }
+      };
+    });
+  });
+}
+
+function generateRunId() {
+  return `run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function lockBackgroundInert(activeModal) {
+  try {
+    if (document.activeElement && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
+    const bodyChildren = Array.from(document.body?.children || []);
+    bodyChildren.forEach((el) => {
+      if (!el || el === activeModal) return;
+      el.inert = true;
+      if (typeof el.setAttribute === "function") el.setAttribute("aria-hidden", "true");
+    });
+    const endingMask = document.getElementById("vn-ending-modal");
+    if (endingMask && endingMask !== activeModal) {
+      endingMask.inert = true;
+      endingMask.classList?.add("hidden");
+    }
+    const corruptMask = document.getElementById("vn-corrupt-save-modal");
+    if (corruptMask && corruptMask !== activeModal) {
+      corruptMask.inert = true;
+      corruptMask.classList?.add("hidden");
+    }
+  } catch {}
+}
+
+let staleFocusTrapInstalled = false;
+
+function showStaleTabModal(reasonText) {
+  clearPendingToasts();
+  let mask = document.getElementById("vn-stale-tab-modal");
+  if (!mask) {
+    mask = document.createElement("div");
+    mask.id = "vn-stale-tab-modal";
+    mask.className = "vn-modal-mask";
+    document.body.appendChild(mask);
+  }
+  mask.inert = false;
+  if (typeof mask.removeAttribute === "function") mask.removeAttribute("aria-hidden");
+  mask.innerHTML = `
+    <div class="vn-name-card" role="dialog" aria-modal="true">
+      <h3>检测到其他标签页已更新存档</h3>
+      <p>${reasonText || "另一个标签页已开启新周目或保存了更新进度。为防止旧页面覆盖最新存档，当前页面已切换为只读保护状态。"}</p>
+      <div class="vn-name-actions">
+        <button class="vn-btn vn-btn-primary" id="vnStaleReloadBtn">重新加载最新进度</button>
+      </div>
+    </div>`;
+  mask.classList.remove("hidden");
+  lockBackgroundInert(mask);
+  const btn = document.getElementById("vnStaleReloadBtn");
+  if (btn) {
+    btn.onclick = () => location.reload();
+    if (typeof btn.focus === "function") btn.focus();
+  }
+  if (!staleFocusTrapInstalled && typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    staleFocusTrapInstalled = true;
+    document.addEventListener("keydown", (e) => {
+      if (!staleTabLocked) return;
+      const reloadBtn = document.getElementById("vnStaleReloadBtn");
+      if (e.key === "Tab") {
+        e.preventDefault();
+        if (reloadBtn && typeof reloadBtn.focus === "function") reloadBtn.focus();
+      } else if (e.key === "Enter" || e.key === " ") {
+        if (document.activeElement !== reloadBtn) {
+          e.preventDefault();
+          if (reloadBtn && typeof reloadBtn.focus === "function") reloadBtn.focus();
+        }
+      }
+    }, true);
+  }
+}
+
+function checkExternalSaveConflict() {
+  if (staleTabLocked) return true;
+  if (saveCorruptedLocked) {
+    let curRaw = null;
+    try { curRaw = localStorage.getItem(SAVE_KEY); } catch { return true; }
+    if (curRaw !== corruptedSaveRaw) {
+      staleTabLocked = true;
+      showStaleTabModal("另一个标签页已清空旧坏档或开启了新周目。当前页面已锁定，避免误删最新存档。");
+    }
+    return true;
+  }
+  let diskRaw = null;
+  try {
+    diskRaw = localStorage.getItem(SAVE_KEY);
+  } catch {
+    return false;
+  }
+  if (diskRaw === null) {
+    if (hasPersistedSave) {
+      staleTabLocked = true;
+      showStaleTabModal("另一个标签页已清空存档或开启了新周目。当前旧页面已锁定写入，避免覆盖新周目。");
+      return true;
+    }
+    return false;
+  }
+  try {
+    const disk = JSON.parse(diskRaw);
+    if (!disk || typeof disk !== "object" || Array.isArray(disk) || !disk.chars || typeof disk.chars !== "object" || Array.isArray(disk.chars)) {
+      staleTabLocked = true;
+      showStaleTabModal("检测到本地存档已被其他页面变更为异常结构，当前页面已暂停写入以保护数据。");
+      return true;
+    }
+    const diskRunId = disk.runId || null;
+    const diskRev = Number(disk.saveRevision || 0);
+    if (diskRunId && gameState.runId && diskRunId !== gameState.runId) {
+      staleTabLocked = true;
+      showStaleTabModal("另一个标签页已开启新的周目。当前旧页面已切换为只读保护，不会覆盖你的新周目存档。");
+      return true;
+    }
+    if (lastKnownDiskRaw !== null && diskRaw === lastKnownDiskRaw) {
+      preMigrationAdoptedDiskRaw = null;
+    }
+    if (diskRev > Number(gameState.saveRevision || 0) || (lastKnownDiskRaw !== null && diskRaw !== lastKnownDiskRaw)) {
+      if (adoptedConcurrentMigration && preMigrationAdoptedDiskRaw !== null && diskRaw === preMigrationAdoptedDiskRaw) return false;
+      if (tryAdoptConcurrentMigration(diskRaw)) return false;
+      staleTabLocked = true;
+      showStaleTabModal(
+        diskRev > Number(gameState.saveRevision || 0)
+          ? "另一个标签页已抢先保存了更新的游戏进度，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。"
+          : "检测到另一个标签页已修改本地存档。当前页面已切换为只读保护，请刷新同步最新存档。"
+      );
+      return true;
+    }
+  } catch {
+    // Disk save is non-JSON; do not overwrite it from another tab either
+    staleTabLocked = true;
+    showStaleTabModal("检测到本地存档已被其他页面变更，当前页面已暂停写入以保护数据。");
+    return true;
+  }
+  return false;
+}
+
+function stableStringify(val) {
+  if (val === null || typeof val !== "object") return JSON.stringify(val);
+  if (Array.isArray(val)) return "[" + val.map(stableStringify).join(",") + "]";
+  const keys = Object.keys(val).sort();
+  const parts = [];
+  for (const k of keys) {
+    if (val[k] === undefined) continue;
+    parts.push(JSON.stringify(k) + ":" + stableStringify(val[k]));
+  }
+  return "{" + parts.join(",") + "}";
+}
+
+function buildSavePayload(revisionOverride) {
+  return {
+    msgSeq,
+    runId: gameState.runId,
+    saveRevision: revisionOverride !== undefined ? revisionOverride : gameState.saveRevision,
+    names: gameState.names,
+    chapterRun: gameState.chapterRun,
+    stage: gameState.stage,
+    gameTime: gameState.gameTime,
+    stress: gameState.stress,
+    money: gameState.money,
+    flags: gameState.flags,
+    endings: gameState.endings,
+    pendingActions: gameState.pendingActions,
+    doneActions: gameState.doneActions,
+    actionCounts: gameState.actionCounts,
+    transactions: gameState.transactions,
+    momentUnlockTimes: gameState.momentUnlockTimes,
+    likedMoments: gameState.likedMoments,
+    likeRewarded: gameState.likeRewarded,
+    hasUnreadMoment: gameState.hasUnreadMoment,
+    timelineRank: gameState.timelineRank || 0,
+    reachedNodes: gameState.reachedNodes || [],
+    receiptKeys: gameState.receiptKeys || {},
+    migrationVersion: gameState.migrationVersion || SAVE_MIGRATION_VERSION,
+    chars: gameState.chars
+  };
+}
+
+function commitSaveSync() {
+  if (!gameReady || saveCorruptedLocked || staleTabLocked) return false;
+  if (checkExternalSaveConflict()) return false;
+  const prevRunId = gameState.runId;
+  const prevRev = Number(gameState.saveRevision || 0);
+  try {
+    if (!gameState.runId) gameState.runId = generateRunId();
+    const nextRev = prevRev + 1;
+    const payload = buildSavePayload(nextRev);
+    const serialized = JSON.stringify(payload);
+    localStorage.setItem(SAVE_KEY, serialized);
+    gameState.saveRevision = nextRev;
+    lastKnownDiskRaw = serialized;
+    preMigrationAdoptedDiskRaw = null;
+    hasPersistedSave = true;
+    broadcastSaveSync("saved", gameState.runId, nextRev);
+    return true;
+  } catch (err) {
+    gameState.runId = prevRunId;
+    gameState.saveRevision = prevRev;
+    console.warn("存档失败:", err);
+    if (!saveGame._lastWarnAt || Date.now() - saveGame._lastWarnAt > 8000) {
+      saveGame._lastWarnAt = Date.now();
+      showToast("存档写入失败，请检查浏览器存储空间或隐私模式");
+    }
+    return false;
+  }
+}
+
+async function commitSaveInternal(opts = {}) {
+  if (!gameReady || saveCorruptedLocked || staleTabLocked) return false;
+  const isInitMigration = Boolean(opts && opts.isInitMigration);
+  const isNewRunInit = Boolean(opts && opts.isNewRunInit);
+  if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) return true;
+  const initStartedAt = Number(opts?.initStartedAt || pageInitStartedAt || 0);
+  const prevRunId = gameState.runId;
+  const prevRev = Number(gameState.saveRevision || 0);
+
+  if (hasIndexedDB()) {
+    // E01/E04: Single atomic readwrite IDB transaction (read + verify + conditional put)
+    // Guarantees strict cross-tab serialization even under plain HTTP without navigator.locks.
+    const txRes = await idbAtomicUpdate((prevMeta) => {
+      if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) {
+        return { action: "noop", alreadyAdopted: true };
+      }
+      const curRev = Number(gameState.saveRevision || 0);
+      const curRunId = gameState.runId;
+      let liveDiskRaw = null;
+      try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch {}
+
+      if (isInitMigration) {
+        if (liveDiskRaw && liveDiskRaw !== lastKnownDiskRaw && canAdoptConcurrentMigration(liveDiskRaw)) {
+          return { action: "noop", adoptRaw: liveDiskRaw, requireLiveDiskMatch: true };
+        }
+        // Only adopt an IDB migration snapshot when it was written AFTER this tab began init
+        // (distinguishing live dual-tab migration from stale pre-init IDB after backup restore).
+        const idbLiveConcurrent = prevMeta
+          && prevMeta.writerTabId !== TAB_INSTANCE_ID
+          && Number(prevMeta.ts || 0) >= initStartedAt
+          && typeof prevMeta.currentRaw === "string"
+          && prevMeta.currentRaw !== lastKnownDiskRaw;
+        if (idbLiveConcurrent && canAdoptConcurrentMigration(prevMeta.currentRaw)) {
+          return { action: "noop", adoptRaw: prevMeta.currentRaw, requireLiveDiskMatch: false };
+        }
+      }
+
+      const allowIgnorePreInit = isInitMigration
+        || (isNewRunInit && liveDiskRaw === null && !hasPersistedSave && lastKnownDiskRaw === null);
+      const idbConflictReason = getIdbSyncConflictReason(prevMeta, {
+        ignorePreInitBefore: allowIgnorePreInit ? initStartedAt : 0
+      });
+      if (idbConflictReason) {
+        return { action: "noop", conflictReason: idbConflictReason };
+      }
+
+      // Check localStorage disk baseline synchronously inside the atomic transaction
+      if (liveDiskRaw === null) {
+        if (hasPersistedSave) {
+          return { action: "noop", diskConflict: true };
+        }
+      } else if (lastKnownDiskRaw !== null && liveDiskRaw !== lastKnownDiskRaw) {
+        const isAdoptedIpcLag = adoptedConcurrentMigration
+          && preMigrationAdoptedDiskRaw !== null
+          && liveDiskRaw === preMigrationAdoptedDiskRaw
+          && prevMeta
+          && prevMeta.currentRaw === lastKnownDiskRaw;
+        if (!isAdoptedIpcLag) {
+          return { action: "noop", diskConflict: true };
+        }
+      } else {
+        try {
+          const disk = JSON.parse(liveDiskRaw);
+          if (!disk || typeof disk !== "object" || Array.isArray(disk) || !disk.chars || typeof disk.chars !== "object" || Array.isArray(disk.chars)) {
+            return { action: "noop", diskConflict: true };
+          }
+          if ((disk.runId && curRunId && disk.runId !== curRunId) || Number(disk.saveRevision || 0) > curRev) {
+            return { action: "noop", diskConflict: true };
+          }
+        } catch {
+          return { action: "noop", diskConflict: true };
+        }
+      }
+
+      const nextRunId = curRunId || generateRunId();
+      const nextRev = curRev + 1;
+      const savedRunId = gameState.runId;
+      gameState.runId = nextRunId;
+      let serialized;
+      try {
+        const payload = buildSavePayload(nextRev);
+        serialized = JSON.stringify(payload);
+      } finally {
+        gameState.runId = savedRunId;
+      }
+      return {
+        action: "put",
+        record: {
+          currentRaw: serialized,
+          runId: nextRunId,
+          saveRevision: nextRev,
+          writerTabId: TAB_INSTANCE_ID,
+          ts: Date.now()
+        },
+        prevMeta,
+        nextRunId,
+        nextRev,
+        serialized
+      };
+    });
+
+    if (txRes.ok && txRes.decision) {
+      const dec = txRes.decision;
+      if (dec.alreadyAdopted) return true;
+      if (dec.adoptRaw) {
+        if (adoptedConcurrentMigration && dec.adoptRaw === lastKnownDiskRaw) return true;
+        if (tryAdoptConcurrentMigration(dec.adoptRaw, { requireLiveDiskMatch: dec.requireLiveDiskMatch })) {
+          return true;
+        }
+        staleTabLocked = true;
+        showStaleTabModal("另一个标签页已抢先保存了更新的游戏进度，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。");
+        return false;
+      }
+      if (dec.conflictReason) {
+        staleTabLocked = true;
+        showStaleTabModal(dec.conflictReason);
+        return false;
+      }
+      if (dec.diskConflict) {
+        if (isInitMigration && adoptedConcurrentMigration) {
+          let curDisk = null;
+          try { curDisk = localStorage.getItem(SAVE_KEY); } catch {}
+          if (curDisk === lastKnownDiskRaw || (preMigrationAdoptedDiskRaw !== null && curDisk === preMigrationAdoptedDiskRaw)) {
+            return true;
+          }
+        }
+        checkExternalSaveConflict();
+        if (!staleTabLocked) {
+          staleTabLocked = true;
+          showStaleTabModal("检测到另一个标签页已修改本地存档，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。");
+        }
+        return false;
+      }
+      if (dec.action === "put") {
+        try {
+          localStorage.setItem(SAVE_KEY, dec.serialized);
+          gameState.runId = dec.nextRunId;
+          gameState.saveRevision = dec.nextRev;
+          lastKnownDiskRaw = dec.serialized;
+          preMigrationAdoptedDiskRaw = null;
+          hasPersistedSave = true;
+          broadcastSaveSync("saved", dec.nextRunId, dec.nextRev);
+          return true;
+        } catch (err) {
+          gameState.runId = prevRunId;
+          gameState.saveRevision = prevRev;
+          // Roll back IDB record atomically only if it still holds our failed write
+          await idbAtomicUpdate((curMeta) => {
+            if (!curMeta || curMeta.writerTabId !== TAB_INSTANCE_ID || curMeta.currentRaw !== dec.serialized) {
+              return { action: "noop" };
+            }
+            if (dec.prevMeta) {
+              return { action: "put", record: dec.prevMeta };
+            }
+            return {
+              action: "put",
+              record: {
+                currentRaw: lastKnownDiskRaw,
+                runId: prevRunId || null,
+                saveRevision: prevRev,
+                writerTabId: TAB_INSTANCE_ID,
+                ts: Date.now()
+              }
+            };
+          });
+          console.warn("存档失败:", err);
+          if (!saveGame._lastWarnAt || Date.now() - saveGame._lastWarnAt > 8000) {
+            saveGame._lastWarnAt = Date.now();
+            showToast("存档写入失败，请检查浏览器存储空间或隐私模式");
+          }
+          return false;
+        }
+      }
+    }
+    if (!txRes.noDb) {
+      console.warn("IndexedDB 同步事务失败:", txRes.error);
+      return false;
+    }
+  }
+
+  // Fallback when IndexedDB is unavailable (e.g., private mode or minimal mock)
+  if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) return true;
+  if (isInitMigration) {
+    let liveDiskRaw = null;
+    try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch {}
+    if (liveDiskRaw && liveDiskRaw !== lastKnownDiskRaw && tryAdoptConcurrentMigration(liveDiskRaw, { requireLiveDiskMatch: true })) return true;
+  }
+  if (checkExternalSaveConflict()) return false;
+  if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) return true;
+
+  const liveFallbackRev = Number(gameState.saveRevision || 0);
+  const liveFallbackRunId = gameState.runId;
+  try {
+    if (!gameState.runId) gameState.runId = generateRunId();
+    const nextRev = liveFallbackRev + 1;
+    const payload = buildSavePayload(nextRev);
+    const serialized = JSON.stringify(payload);
+    localStorage.setItem(SAVE_KEY, serialized);
+    gameState.saveRevision = nextRev;
+    lastKnownDiskRaw = serialized;
+    preMigrationAdoptedDiskRaw = null;
+    hasPersistedSave = true;
+    broadcastSaveSync("saved", gameState.runId, nextRev);
+    return true;
+  } catch (err) {
+    gameState.runId = liveFallbackRunId;
+    gameState.saveRevision = liveFallbackRev;
+    console.warn("存档失败:", err);
+    if (!saveGame._lastWarnAt || Date.now() - saveGame._lastWarnAt > 8000) {
+      saveGame._lastWarnAt = Date.now();
+      showToast("存档写入失败，请检查浏览器存储空间或隐私模式");
+    }
+    return false;
+  }
+}
+
+function saveGame(opts) {
+  if (!gameReady || inChapterUpdate || saveCorruptedLocked || staleTabLocked) return Promise.resolve(false);
+  if (opts?.isInitMigration && adoptedConcurrentMigration) return Promise.resolve(true);
+  if (hasWebLocks() || hasIndexedDB()) {
+    return withSaveLock(() => commitSaveInternal(opts));
+  }
+  return Promise.resolve(commitSaveSync());
+}
+
+function loadSavedDataDetailed() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(SAVE_KEY);
+  } catch (err) {
+    console.warn("读取存档存储失败:", err);
+    return { status: "read_error", data: null, raw: null, error: err };
+  }
+  if (raw === null) return { status: "empty", data: null, raw: null, error: null };
+  if (typeof raw === "string" && raw.trim() === "") {
+    return { status: "corrupted", data: null, raw, error: new Error("存档内容为空字符串") };
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { status: "corrupted", data: null, raw, error: new Error("存档根结构无效") };
+    }
+    if (!parsed.chars || typeof parsed.chars !== "object" || Array.isArray(parsed.chars)) {
+      return { status: "corrupted", data: null, raw, error: new Error("存档缺少有效的会话数据(chars)") };
+    }
+    const arrayTopKeys = ["pendingActions", "doneActions", "transactions", "endings", "reachedNodes"];
+    for (const k of arrayTopKeys) {
+      if (parsed[k] !== undefined && !Array.isArray(parsed[k])) {
+        return { status: "corrupted", data: null, raw, error: new Error(`存档字段 ${k} 结构损坏`) };
+      }
+    }
+    if (Array.isArray(parsed.transactions)) {
+      if (parsed.transactions.some((tx) => !tx || typeof tx !== "object" || Array.isArray(tx))) {
+        return { status: "corrupted", data: null, raw, error: new Error("交易流水 transactions 包含无效项") };
+      }
+    }
+    for (const [cid, chObj] of Object.entries(parsed.chars)) {
+      if (!chObj || typeof chObj !== "object" || Array.isArray(chObj)) {
+        return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid} 数据结构无效`) };
+      }
+      for (const arrKey of ["history", "doneNodes", "pendingOptions", "pendingTriggers"]) {
+        if (chObj[arrKey] !== undefined && !Array.isArray(chObj[arrKey])) {
+          return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid}.${arrKey} 结构损坏`) };
+        }
+      }
+      for (const objArrKey of ["history", "pendingOptions", "pendingTriggers"]) {
+        if (Array.isArray(chObj[objArrKey]) && chObj[objArrKey].some((el) => !el || typeof el !== "object" || Array.isArray(el))) {
+          return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid}.${objArrKey} 包含空值或非对象项`) };
+        }
+      }
+      if (chObj.history === undefined && (chObj.started || chObj.activeNode || (Array.isArray(chObj.doneNodes) && chObj.doneNodes.length > 0) || (Array.isArray(chObj.pendingOptions) && chObj.pendingOptions.length > 0) || parsed.chapterRun)) {
+        return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid} 缺失 history 数组`) };
+      }
+      if (Array.isArray(chObj.pendingOptions) && chObj.pendingOptions.some((o) => typeof o.text !== "string" || !o.text.trim())) {
+        return { status: "corrupted", data: null, raw, error: new Error(`会话 ${cid}.pendingOptions 包含缺少文案的无效选项`) };
+      }
+    }
+    if (parsed.chapterRun !== undefined && parsed.chapterRun !== null) {
+      if (typeof parsed.chapterRun !== "object" || Array.isArray(parsed.chapterRun)) {
+        return { status: "corrupted", data: null, raw, error: new Error("章节状态 chapterRun 结构无效") };
+      }
+      const hasValidId = typeof parsed.chapterRun.id === "string" && parsed.chapterRun.id.trim().length > 0;
+      if (parsed.chapterRun.log !== undefined) {
+        if (!Array.isArray(parsed.chapterRun.log)) {
+          return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 结构损坏") };
+        }
+        if (parsed.chapterRun.log.length === 0) {
+          return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 为空数组，结构异常") };
+        }
+      }
+      const hasLog = Array.isArray(parsed.chapterRun.log) && parsed.chapterRun.log.length > 0;
+      if (Object.keys(parsed.chapterRun).length === 0 || (!hasValidId && !hasLog)) {
+        return { status: "corrupted", data: null, raw, error: new Error("章节状态 chapterRun 缺少有效节点或记录") };
+      }
+      if (hasLog && parsed.chapterRun.log.some((entry) => (
+        !entry || typeof entry !== "object" || Array.isArray(entry)
+        || (entry.sender !== undefined && typeof entry.sender !== "string")
+        || (entry.text !== undefined && typeof entry.text !== "string")
+      ))) {
+        return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 包含无效项或非字符串正文") };
+      }
+      if (hasLog && !hasValidId && !parsed.chapterRun.ending) {
+        return { status: "corrupted", data: null, raw, error: new Error("旧版章节日志缺失有效节点 ID") };
+      }
+      if (parsed.chapterRun.id !== undefined && !hasValidId) {
+        return { status: "corrupted", data: null, raw, error: new Error("章节节点 ID 无效") };
+      }
+      if (parsed.chapterRun.ending !== undefined && parsed.chapterRun.ending !== null && (typeof parsed.chapterRun.ending !== "string" || !parsed.chapterRun.ending.trim())) {
+        return { status: "corrupted", data: null, raw, error: new Error("章节结局编号格式无效") };
+      }
+      if (hasValidId && Object.keys(parsed.chars).length === 0 && !hasLog) {
+        return { status: "corrupted", data: null, raw, error: new Error("章节存档缺失全部会话记录") };
+      }
+    }
+    const hasLegacyChapterLog = Boolean(parsed.chapterRun && Array.isArray(parsed.chapterRun.log) && parsed.chapterRun.log.length > 0);
+    if (!hasLegacyChapterLog) {
+      const hasProgressEvidence = (Array.isArray(parsed.doneActions) && parsed.doneActions.length > 0)
+        || (Array.isArray(parsed.pendingActions) && parsed.pendingActions.length > 0)
+        || (Array.isArray(parsed.transactions) && parsed.transactions.some((tx) => tx && tx.id !== "tx_init"))
+        || (Array.isArray(parsed.reachedNodes) && parsed.reachedNodes.length > 0)
+        || Number(parsed.stage || 1) > 1
+        || Number(parsed.saveRevision || 0) > 0
+        || (parsed.flags && typeof parsed.flags === "object" && Object.keys(parsed.flags).some((k) => Boolean(parsed.flags[k])));
+      if (hasProgressEvidence) {
+        const charValues = Object.values(parsed.chars);
+        if (charValues.length === 0) {
+          return { status: "corrupted", data: null, raw, error: new Error("已有进度的存档缺失全部会话记录(chars)") };
+        }
+        const hasStrongProgressEvidence = (Array.isArray(parsed.doneActions) && parsed.doneActions.length > 0)
+          || (Array.isArray(parsed.reachedNodes) && parsed.reachedNodes.length > 0)
+          || Number(parsed.stage || 1) >= 3;
+        const hasAnyRealCharProgress = charValues.some((c) => c && (
+          (Array.isArray(c.history) && c.history.length > 0)
+          || (Array.isArray(c.doneNodes) && c.doneNodes.length > 0)
+          || c.started === true
+        ));
+        if (hasStrongProgressEvidence && !hasAnyRealCharProgress) {
+          return { status: "corrupted", data: null, raw, error: new Error("已有进度的存档仅含空壳会话记录，缺少对话历史") };
+        }
+        const hasEmptyShellChar = charValues.some((c) => c && c.history === undefined && c.started === undefined && c.unlocked === undefined);
+        if (hasEmptyShellChar) {
+          return { status: "corrupted", data: null, raw, error: new Error("已有进度的存档包含空壳会话对象") };
+        }
+      }
+    }
+    return { status: "ok", data: parsed, raw, error: null };
+  } catch (err) {
+    console.warn("解析存档失败:", err);
+    return { status: "corrupted", data: null, raw, error: err };
+  }
+}
+
+function loadSavedData() {
+  const res = loadSavedDataDetailed();
+  return res.status === "ok" ? res.data : null;
+}
+
+function showCorruptedSaveModal(raw, errMsg) {
+  let mask = document.getElementById("vn-corrupt-save-modal");
+  if (!mask) {
+    mask = document.createElement("div");
+    mask.id = "vn-corrupt-save-modal";
+    mask.className = "vn-modal-mask";
+    document.body.appendChild(mask);
+  }
+  const exactRaw = String(raw ?? "");
+  const safeErr = String(errMsg || "JSON 损坏").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  mask.innerHTML = `
+    <div class="vn-name-card">
+      <h3>本地存档解析异常（已暂停写入以保护原档）</h3>
+      <p>检测到存档无法正常解析（${safeErr}）。原始存档已保留，不会被自动覆盖。你可以复制或下载原始备份（完整保留换行符），或确认清空后重开。</p>
+      <textarea id="vnCorruptRawBox" readonly style="width:100%;box-sizing:border-box;height:96px;font-size:11px;margin:8px 0 10px;padding:6px;border-radius:6px;background:#101216;color:#e8eaed;border:1px solid #303644;"></textarea>
+      <div class="vn-name-actions" style="margin-bottom:8px;">
+        <button class="vn-btn vn-btn-secondary" id="vnCorruptCopyBtn">复制原串</button>
+        <button class="vn-btn vn-btn-secondary" id="vnCorruptDownloadBtn">下载原始备份 (.json)</button>
+      </div>
+      <div class="vn-name-actions">
+        <button class="vn-btn vn-btn-secondary" id="vnCorruptRetryBtn">重新加载</button>
+        <button class="vn-btn vn-btn-primary" id="vnCorruptResetBtn">确认清空并开新局</button>
+      </div>
+    </div>`;
+  const rawBox = document.getElementById("vnCorruptRawBox");
+  if (rawBox) rawBox.value = exactRaw;
+  mask.classList.remove("hidden");
+  const copyBtn = document.getElementById("vnCorruptCopyBtn");
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(exactRaw);
+          showToast("已按原样复制原始存档");
+          return;
+        }
+      } catch {}
+      showToast("无法访问系统剪贴板，请点击“下载原始备份 (.json)”保留原始字节");
+    };
+  }
+  const downloadBtn = document.getElementById("vnCorruptDownloadBtn");
+  if (downloadBtn) {
+    downloadBtn.onclick = () => {
+      try {
+        const blob = new Blob([exactRaw], { type: "application/octet-stream" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "wechat_vn_save_backup.json";
+        if (document.body && typeof document.body.appendChild === "function") {
+          document.body.appendChild(a);
+          a.click();
+          if (typeof a.remove === "function") a.remove();
+        } else {
+          a.click();
+        }
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1000);
+        showToast("已导出原始存档备份文件");
+      } catch {
+        showToast("导出备份失败，请尝试复制原串");
+      }
+    };
+  }
+  const retryBtn = document.getElementById("vnCorruptRetryBtn");
+  if (retryBtn) retryBtn.onclick = () => location.reload();
+  const resetBtn = document.getElementById("vnCorruptResetBtn");
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      const doCorruptReset = async () => {
+        if (staleTabLocked) {
+          showStaleTabModal("另一个标签页已更新存档。当前页面已禁止清空，避免误删最新存档。");
+          return false;
+        }
+        const cutoff = Math.max(Number(corruptDetectedAt || 0), Number(pageInitStartedAt || 0));
+        if (hasIndexedDB()) {
+          const txRes = await idbAtomicUpdate((meta) => {
+            if (meta && meta.writerTabId !== TAB_INSTANCE_ID && Number(meta.ts || 0) >= cutoff && meta.currentRaw !== corruptedSaveRaw) {
+              return { action: "noop", conflict: true };
+            }
+            let curRaw = null;
+            try { curRaw = localStorage.getItem(SAVE_KEY); } catch {}
+            if (curRaw !== corruptedSaveRaw) {
+              return { action: "noop", conflict: true };
+            }
+            return {
+              action: "put",
+              record: { currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() }
+            };
+          });
+          if (txRes.ok && txRes.decision?.conflict) {
+            staleTabLocked = true;
+            mask.classList.add("hidden");
+            showStaleTabModal("另一个标签页已清空旧坏档或开启了新周目。当前页面已禁止清空，避免误删最新存档。");
+            return false;
+          }
+        } else {
+          let curRaw = null;
+          try { curRaw = localStorage.getItem(SAVE_KEY); } catch {}
+          if (curRaw !== corruptedSaveRaw) {
+            staleTabLocked = true;
+            mask.classList.add("hidden");
+            showStaleTabModal("另一个标签页已清空旧坏档或开启了新周目。当前页面已禁止清空，避免误删最新存档。");
+            return false;
+          }
+        }
+        saveCorruptedLocked = false;
+        corruptedSaveRaw = null;
+        staleTabLocked = false;
+        hasPersistedSave = false;
+        lastKnownDiskRaw = null;
+        localStorage.removeItem(SAVE_KEY);
+        broadcastSaveSync("reset", null, 0);
+        mask.classList.add("hidden");
+        location.reload();
+        return true;
+      };
+      if (hasWebLocks() || hasIndexedDB()) {
+        withSaveLock(doCorruptReset);
+      } else {
+        doCorruptReset();
+      }
+    };
+  }
+}
+
+function resolveEffectiveChapterOption(opt, stateObj) {
+  if (!opt || typeof opt !== "object") return null;
+  const matchedVar = Array.isArray(opt.conditionalVariants) && opt.conditionalVariants.length
+    ? opt.conditionalVariants.find((v) => !v?.condition || checkConditionForState(stateObj, v.condition))
+    : null;
+  return matchedVar ? { ...opt, ...matchedVar } : opt;
+}
+
+function isChapterOptionTargetValid(opt, stateObj) {
+  const target = resolveEffectiveChapterOption(opt, stateObj);
+  if (!target) return false;
+  if (target.triggerEnding !== undefined && target.triggerEnding !== null) {
+    return typeof target.triggerEnding === "string" && Boolean(storyData?.endings?.[target.triggerEnding]);
+  }
+  if (target.addAction !== undefined && target.addAction !== null) {
+    return typeof target.addAction === "string" && Boolean(storyData?.actions?.[target.addAction]);
+  }
+  if (target.next !== undefined && target.next !== null) {
+    return typeof target.next === "string" && chapterIndex.has(target.next);
+  }
+  return false;
+}
+
+function getEffectiveChapterOptionTarget(opt, stateObj) {
+  const target = resolveEffectiveChapterOption(opt, stateObj);
+  if (!target) return null;
+  if (typeof target.triggerEnding === "string" && target.triggerEnding) return { kind: "ending", value: target.triggerEnding };
+  if (typeof target.addAction === "string" && target.addAction) return { kind: "action", value: target.addAction };
+  if (typeof target.next === "string" && target.next) return { kind: "next", value: target.next };
+  return null;
+}
+
+function isChapterActionAllowedForState(actionId, stateObj) {
+  const act = storyData?.actions?.[actionId];
+  if (!act) return false;
+  const doneActions = Array.isArray(stateObj?.doneActions) ? stateObj.doneActions : [];
+  if (!act.repeatable && doneActions.includes(actionId)) return false;
+  if (!checkConditionForState(stateObj, act.condition)) return false;
+  if (stateObj?.chapterRun) {
+    if (stateObj.chapterRun.ending) return false;
+    const runId = stateObj.chapterRun.id;
+    if (!act.chapterNode || act.chapterNode !== runId) return false;
+    const entry = chapterIndex.get(runId);
+    const node = entry?.node;
+    if (!node) return false;
+    if (node.addAction === actionId) return true;
+    if (Array.isArray(node.options)) {
+      const matchingOpts = node.options.filter((o) => (
+        o && (o.addAction === actionId || (Array.isArray(o.conditionalVariants) && o.conditionalVariants.some((v) => v?.addAction === actionId)))
+      ));
+      if (!matchingOpts.length) return false;
+      return matchingOpts.some((o) => {
+        if (o.condition && !checkConditionForState(stateObj, o.condition, entry.charId || o.charId || null)) return false;
+        const eff = resolveEffectiveChapterOption(o, stateObj);
+        return eff?.addAction === actionId;
+      });
+    }
+    return false;
+  }
+  return true;
+}
+
+function canStageChapterNodeProduceInput(startNodeId, stateObj) {
+  const curMoney = Number(stateObj?.money ?? storyData?.initialMoney ?? 8000);
+  const visited = new Set();
+  let curId = startNodeId;
+  while (curId && !visited.has(curId)) {
+    visited.add(curId);
+    const entry = chapterIndex.get(curId);
+    const node = entry?.node;
+    if (!node) return false;
+    if (node.addAction) {
+      return isChapterActionAllowedForState(node.addAction, {
+        ...stateObj,
+        chapterRun: { ...(stateObj?.chapterRun || {}), id: curId, ending: null }
+      });
+    }
+    if (Array.isArray(node.options)) {
+      if (entry.charId) {
+        return node.options.some((o) => {
+          if (!o || !checkConditionForState(stateObj, o.condition, entry.charId)) return false;
+          const needed = getOptionMoneyCost(o);
+          const canOverdraft = Boolean(o.allowOverdraft || o.effects?.allowOverdraft || entry.charId === "baibing");
+          if (needed > 0 && curMoney < needed && !canOverdraft) return false;
+          return isChapterOptionTargetValid(o, stateObj);
+        });
+      }
+      const simState = { ...stateObj, chapterRun: { ...(stateObj?.chapterRun || {}), id: curId, ending: null } };
+      return node.options.some((opt) => {
+        if (!opt) return false;
+        if (opt.condition && !checkConditionForState(stateObj, opt.condition, opt.charId || null)) return false;
+        if (opt.charId) {
+          const needed = getOptionMoneyCost(opt);
+          const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || opt.charId === "baibing");
+          if (needed > 0 && curMoney < needed && !canOverdraft) return false;
+          return isChapterOptionTargetValid(opt, stateObj);
+        }
+        if (opt.addAction) {
+          return isChapterActionAllowedForState(opt.addAction, simState);
+        }
+        return false;
+      });
+    }
+    if (node.resolveChapter5 && typeof VN_CH35?.resolveChapter5Node === "function") {
+      curId = VN_CH35.resolveChapter5Node(stateObj?.flags || {}, stateObj?.chapterRun || {});
+    } else {
+      curId = node.branches?.find((b) => !b?.condition || checkConditionForState(stateObj, b.condition))?.next || node.next;
+    }
+  }
+  return false;
+}
+
+function collectExpectedChapterNodeTargets(entry) {
+  const owners = new Set();
+  const nexts = new Set();
+  const actions = new Set();
+  const endings = new Set();
+  const visitedNext = new Set();
+  const addNextWithPassthrough = (nid) => {
+    if (typeof nid !== "string" || !nid || visitedNext.has(nid)) return;
+    visitedNext.add(nid);
+    nexts.add(nid);
+    const targetEntry = chapterIndex.get(nid);
+    const targetNode = targetEntry?.node;
+    // Allow legacy saves targeting the destination directly past a 0-input branch/gate node
+    if (targetNode && !targetNode.addAction && !Array.isArray(targetNode.options)) {
+      if (typeof targetNode.next === "string" && targetNode.next) addNextWithPassthrough(targetNode.next);
+      if (Array.isArray(targetNode.branches)) {
+        targetNode.branches.forEach((b) => { if (typeof b?.next === "string" && b.next) addNextWithPassthrough(b.next); });
+      }
+    }
+  };
+  const addTarget = (obj) => {
+    if (!obj || typeof obj !== "object") return;
+    if (typeof obj.next === "string" && obj.next) addNextWithPassthrough(obj.next);
+    if (typeof obj.addAction === "string" && obj.addAction) actions.add(obj.addAction);
+    if (typeof obj.triggerEnding === "string" && obj.triggerEnding) endings.add(obj.triggerEnding);
+    if (Array.isArray(obj.conditionalVariants)) {
+      obj.conditionalVariants.forEach((v) => addTarget(v));
+    }
+  };
+  const node = entry?.node;
+  if (node) {
+    if (typeof node.addAction === "string" && node.addAction) actions.add(node.addAction);
+    if (Array.isArray(node.options)) {
+      if (entry.charId) {
+        owners.add(entry.charId);
+        node.options.forEach((o) => addTarget(o));
+      } else {
+        node.options.forEach((o) => {
+          if (o?.charId) owners.add(o.charId);
+          addTarget(o);
+        });
+      }
+    }
+  }
+  return { owners, nexts, actions, endings };
+}
+
+function validateSavedAgainstStory(saved) {
+  if (!saved) return { ok: true };
+  const hasLegacyChapterLog = Boolean(saved.chapterRun && Array.isArray(saved.chapterRun.log) && saved.chapterRun.log.length > 0);
+  if (!hasLegacyChapterLog && saved.chars && typeof saved.chars === "object") {
+    const doneActs = Array.isArray(saved.doneActions) ? saved.doneActions : [];
+    const reached = Array.isArray(saved.reachedNodes) ? saved.reachedNodes : [];
+    const fl = (saved.flags && typeof saved.flags === "object") ? saved.flags : {};
+    const hasMultiDayProgress = Number(saved.stage || 1) >= 4
+      || doneActs.length >= 2
+      || reached.length > 0
+      || Boolean(fl.ch2_day4_started);
+    if (hasMultiDayProgress) {
+      const savedCharKeys = Object.keys(saved.chars);
+      const missingByEvidence = [];
+      if ((fl.lq_overtime || fl.lq_offer_accepted) && !saved.chars.linqing) missingByEvidence.push("linqing");
+      if ((fl.hx_cold_once || fl.hx_r3_pure || fl.ch2_pure_start || fl.pure_love_route) && !saved.chars.hexuan) missingByEvidence.push("hexuan");
+      if ((fl.ch2_day4_started || reached.some((n) => String(n).includes("xt"))) && !saved.chars.xiaotao) missingByEvidence.push("xiaotao");
+      if ((fl.bb_deposit_paid || fl.bb_trigger_planted) && !saved.chars.baibing) missingByEvidence.push("baibing");
+      if (missingByEvidence.length >= 2) {
+        return { ok: false, reason: `已有进度的存档缺失对应核心会话记录 (${missingByEvidence.join(", ")})` };
+      }
+    }
+  }
+  if (!saved.chapterRun) return { ok: true };
+  const run = saved.chapterRun;
+  if (run.ending) {
+    if (!storyData?.endings?.[run.ending]) {
+      return { ok: false, reason: `未知的结局编号 (${run.ending})` };
+    }
+  }
+  if (run.id && !chapterIndex.has(run.id) && !run.ending) {
+    return { ok: false, reason: `未知的章节节点 (${run.id})` };
+  }
+  if (!run.ending && !hasLegacyChapterLog) {
+    const curMoney = Number(saved.money ?? storyData?.initialMoney ?? 8000);
+    const doneActions = Array.isArray(saved.doneActions) ? saved.doneActions : [];
+    const entry = run.id ? chapterIndex.get(run.id) : null;
+    const expected = collectExpectedChapterNodeTargets(entry);
+    const charsWithOpts = Object.entries(saved.chars || {}).filter(([, st]) => Array.isArray(st?.pendingOptions) && st.pendingOptions.length > 0);
+    if (charsWithOpts.length > 0) {
+      for (const [cid, st] of charsWithOpts) {
+        if (st.unlocked === false) {
+          return { ok: false, reason: `章节待选位于未解锁会话 (${cid})，界面不可达` };
+        }
+        if (entry?.node) {
+          if (expected.owners.size === 0) {
+            return { ok: false, reason: `当前节点 (${run.id}) 不应存在阻塞待办的聊天待选 (${cid})` };
+          }
+          if (!expected.owners.has(cid)) {
+            return { ok: false, reason: `章节待选归属会话 (${cid}) 与当前节点 (${run.id}) 不匹配` };
+          }
+        }
+        for (const o of st.pendingOptions) {
+          if (!o || typeof o !== "object") continue;
+          if (o.next !== undefined && o.next !== null && (typeof o.next !== "string" || !chapterIndex.has(o.next))) {
+            return { ok: false, reason: `章节待选指向不存在的节点 (${o.next})` };
+          }
+          if (o.addAction !== undefined && o.addAction !== null && (typeof o.addAction !== "string" || !storyData?.actions?.[o.addAction])) {
+            return { ok: false, reason: `章节待选指向不存在的行动 (${o.addAction})` };
+          }
+          if (o.triggerEnding !== undefined && o.triggerEnding !== null && (typeof o.triggerEnding !== "string" || !storyData?.endings?.[o.triggerEnding])) {
+            return { ok: false, reason: `章节待选指向不存在的结局 (${o.triggerEnding})` };
+          }
+          if (!isChapterOptionTargetValid(o, saved)) {
+            return { ok: false, reason: `会话 ${cid} 包含无有效去向的章节待选` };
+          }
+          if (entry?.node && Array.isArray(entry.node.options)) {
+            const effTarget = getEffectiveChapterOptionTarget(o, saved);
+            const targetMatchesNode = effTarget && (
+              (effTarget.kind === "next" && expected.nexts.has(effTarget.value))
+              || (effTarget.kind === "action" && expected.actions.has(effTarget.value))
+              || (effTarget.kind === "ending" && expected.endings.has(effTarget.value))
+            );
+            if (!targetMatchesNode) {
+              return { ok: false, reason: `会话 ${cid} 的章节待选目标与当前节点 (${run.id}) 不匹配` };
+            }
+          }
+        }
+      }
+      const anyActionable = charsWithOpts.some(([cid, st]) => st.unlocked !== false && st.pendingOptions.some((o) => {
+        if (!o || !checkConditionForState(saved, o.condition, cid)) return false;
+        const needed = getOptionMoneyCost(o);
+        const canOverdraft = Boolean(o.allowOverdraft || o.effects?.allowOverdraft || cid === "baibing");
+        if (needed > 0 && curMoney < needed && !canOverdraft) return false;
+        if (!isChapterOptionTargetValid(o, saved)) return false;
+        return true;
+      }));
+      if (!anyActionable) {
+        return { ok: false, reason: "章节待选条件全部失效或余额不足，无可用推进入口" };
+      }
+    }
+
+    const matchingActions = (saved.pendingActions || []).filter((aid) => storyData.actions?.[aid]?.chapterNode === run.id);
+    const executableActions = (saved.pendingActions || []).filter((aid) => isChapterActionAllowedForState(aid, saved));
+    if (matchingActions.length > 0 && executableActions.length === 0 && !canStageChapterNodeProduceInput(run.id, saved)) {
+      return { ok: false, reason: "当前节点的待办行动已标记完成或条件不满足，无可用推进入口" };
+    }
+    if (entry?.node?.addAction && !matchingActions.includes(entry.node.addAction) && doneActions.includes(entry.node.addAction)) {
+      const act = storyData.actions?.[entry.node.addAction];
+      if (act && !act.repeatable) {
+        return { ok: false, reason: `当前节点唯一待办 (${entry.node.addAction}) 已完成但未推进` };
+      }
+    }
+    if (charsWithOpts.length === 0 && executableActions.length === 0 && run.id && !canStageChapterNodeProduceInput(run.id, saved)) {
+      return { ok: false, reason: `当前节点 (${run.id}) 的全部可推进选项或待办均已完成或条件失效，无可用推进入口` };
+    }
+  }
+  return { ok: true };
+}
+
 function resetGame() {
-  localStorage.removeItem(SAVE_KEY);
-  location.reload();
+  if (staleTabLocked || checkExternalSaveConflict()) {
+    return false;
+  }
+  const finalizeReset = () => {
+    saveCorruptedLocked = false;
+    corruptedSaveRaw = null;
+    staleTabLocked = false;
+    hasPersistedSave = false;
+    lastKnownDiskRaw = null;
+    localStorage.removeItem(SAVE_KEY);
+    broadcastSaveSync("reset", null, 0);
+    location.reload();
+    return true;
+  };
+  if (hasWebLocks() || hasIndexedDB()) {
+    withSaveLock(async () => {
+      if (staleTabLocked) return false;
+      if (hasIndexedDB()) {
+        const cutoff = Number(pageInitStartedAt || 0);
+        const txRes = await idbAtomicUpdate((meta) => {
+          const idbReason = getIdbSyncConflictReason(meta, { ignorePreInitBefore: cutoff });
+          if (idbReason) {
+            return { action: "noop", conflictReason: idbReason };
+          }
+          let liveDiskRaw = null;
+          try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch {}
+          if (liveDiskRaw === null) {
+            if (hasPersistedSave) return { action: "noop", diskConflict: true };
+          } else if (lastKnownDiskRaw !== null && liveDiskRaw !== lastKnownDiskRaw) {
+            return { action: "noop", diskConflict: true };
+          }
+          return {
+            action: "put",
+            record: { currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() }
+          };
+        });
+        if (txRes.ok && txRes.decision?.conflictReason) {
+          staleTabLocked = true;
+          showStaleTabModal(txRes.decision.conflictReason);
+          return false;
+        }
+        if (txRes.ok && txRes.decision?.diskConflict) {
+          checkExternalSaveConflict();
+          if (!staleTabLocked) {
+            staleTabLocked = true;
+            showStaleTabModal("检测到另一个标签页已修改本地存档，本次清空已取消。当前页面已切换为只读保护。");
+          }
+          return false;
+        }
+      } else if (checkExternalSaveConflict()) {
+        return false;
+      }
+      return finalizeReset();
+    });
+    return true;
+  }
+  return finalizeReset();
 }
 
 // ====== 双轨时间与主题 ======
@@ -150,13 +1416,56 @@ function getGameClockShort() {
 }
 
 function updateGameTimeUI() {
-  if (gameTimeBadge) gameTimeBadge.textContent = gameState.chapterRun?.chapter
-    ? "第" + gameState.chapterRun.chapter + "章 · " + gameState.gameTime : gameState.gameTime;
+  const ch = gameState.chapterRun?.chapter;
+  if (gameTimeBadge) gameTimeBadge.textContent = Number.isFinite(ch)
+    ? "第" + ch + "章 · " + gameState.gameTime : gameState.gameTime;
+}
+
+function resolveClinicDynamicText(str) {
+  if (!str || (!str.includes("{{bbC") && !str.includes("{{bbNda") && !str.includes("{{bbTue"))) return str;
+  const done = Number(gameState.actionCounts?.act_baibing_clinic || 0);
+  const nextVisit = Math.min(4, done + 1);
+  const paid = Boolean(gameState.flags?.bb_deposit_paid);
+  const ndaSigned = Boolean(gameState.flags?.bb_nda_signed);
+  const tueInviteLine = paid
+    ? "今晚十点诊室的灯依然为你留着，按时过来拿你的 500 元确定性返现吧。"
+    : "之前你尚未预缴常规疗程押金；若今晚愿意先补缴押金开启确定性训练，诊室的灯依然为你留着。";
+  const inviteLine = !paid
+    ? "之前你一直未预缴常规疗程押金，本周的返现打卡名额已满；下周若决定正式开启疗程，再提前和我预约吧。"
+    : (done >= 3
+      ? "今晚来拿回最后 500 元，顺便聊聊下一阶段更深层的放松方式。"
+      : `今晚来继续第 ${nextVisit} 次常规训练并按约返还 500 元，顺便聊聊下一阶段更深层的放松方式。`);
+  const ndaLine = !paid
+    ? "若后续决定正式进入私人情绪管理疗程，到时需要签署一份《私人情绪管理补充保密协议》，保护你我双方的隐私边界。"
+    : (done >= 3
+      ? "今晚是第四次常规打卡。结束前，需要你顺手签一份《私人情绪管理补充保密协议》，保护你我双方的隐私边界。"
+      : `今晚是你的第 ${nextVisit} 次常规打卡（集满 4 次可结清全部 ¥2000 预缴押金，并签署《私人情绪管理补充保密协议》）。`);
+  const bookBtn = !paid
+    ? "【预约周四晚诊所体验】（压力-12）"
+    : (done >= 3
+      ? "【预约周四晚诊所，拿回最后¥500】（压力-12，完成第一阶段锚定）"
+      : `【预约周四晚诊所，返还¥500】（第 ${nextVisit}/4 次，压力-12）`);
+  const ch3Summary = done >= 4
+    ? "前四次的预缴押金已经全部按约返还清零了。"
+    : (paid
+      ? `前两章你完成了 ${done} 次常规打卡，已按约返还 ¥${done * 500}，未履约的剩余 ¥${Math.max(0, (4 - done) * 500)} 押金按约视作放弃，常规阶段到此结清。`
+      : "常规观察阶段已经告一段落。");
+  const ndaSignDesc = ndaSigned
+    ? "右下角是他周四签的名字。"
+    : "右下角的签名栏还空着，旁边压着一支未拔帽的钢笔。";
+  return str
+    .replaceAll("{{bbTueInviteLine}}", tueInviteLine)
+    .replaceAll("{{bbClinicInviteLine}}", inviteLine)
+    .replaceAll("{{bbClinicNdaLine}}", ndaLine)
+    .replaceAll("{{bbClinicBookBtn}}", bookBtn)
+    .replaceAll("{{bbCh3DepositSummary}}", ch3Summary)
+    .replaceAll("{{bbNdaSignDesc}}", ndaSignDesc);
 }
 
 function formatTextWithTime(text = "") {
   const { timeStr, periodText } = getRealTimeInfo();
-  return VN_CH35.renderTemplate(text, gameState, () => timeStr)
+  const expanded = resolveClinicDynamicText(String(text || ""));
+  return VN_CH35.renderTemplate(expanded, gameState, () => timeStr)
     .replaceAll("{{realTime}}", timeStr)
     .replaceAll("{{time}}", getGameClockShort())
     .replaceAll("{{gameTime}}", gameState.gameTime)
@@ -198,31 +1507,52 @@ function checkMoneyShock() {
   }
 }
 
-function recordTransaction(delta, title, note = "", isReal = true) {
+function recordTransaction(delta, title, note = "", isReal = true, opts = {}) {
   const num = Number(delta || 0);
   if (num === 0) return;
 
-  gameState.money = Math.max(0, gameState.money + num);
+  const allowOverdraft = Boolean(opts && opts.allowOverdraft);
+  const rawNext = gameState.money + num;
+  const nextMoney = (num >= 0 || allowOverdraft)
+    ? rawNext
+    : Math.max(Math.min(0, gameState.money), rawNext);
+  const triggeredOverdraft = allowOverdraft && num < 0 && nextMoney < 0;
+  gameState.money = nextMoney;
+
+  if (triggeredOverdraft) {
+    gameState.stress = Math.min(100, gameState.stress + 10);
+  }
+
   gameState.transactions.unshift({
     id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     title,
-    note,
+    note: triggeredOverdraft ? (note ? `${note} · 信用卡透支` : "信用卡透支") : note,
     amount: Math.abs(num),
     type: num > 0 ? "in" : "out",
     time: gameState.gameTime,
     ts: Date.now(),
     isReal,
+    overdraft: triggeredOverdraft,
     shocked: false,
     balanceAfter: gameState.money
   });
   renderWallet();
   saveGame();
 
+  if (triggeredOverdraft) {
+    showToast(`信用卡透支消费（余额 -¥${Math.abs(gameState.money).toFixed(2)}，压力 +10）`);
+  }
   if (isReal) checkMoneyShock();
 }
 
+function formatMoneyText(val) {
+  const n = Number(val || 0);
+  return n < 0 ? `-¥${Math.abs(n).toFixed(2)}` : `¥${n.toFixed(2)}`;
+}
+
 function renderWallet() {
-  walletAmountEl.textContent = `¥${gameState.money.toFixed(2)}`;
+  walletAmountEl.textContent = formatMoneyText(gameState.money);
+  walletAmountEl.classList.toggle("overdraft", gameState.money < 0);
 
   let totalIn = 0;
   let totalOut = 0;
@@ -242,43 +1572,251 @@ function renderWallet() {
   ledgerListEl.innerHTML = gameState.transactions.map((tx) => `
     <div class="ledger-item">
       <div class="ledger-left">
-        <div class="ledger-title">${tx.title}</div>
-        <div class="ledger-meta">${tx.time}${tx.note ? ` · ${tx.note}` : ""}</div>
+        <div class="ledger-title">${formatTextWithTime(tx.title)}${tx.overdraft ? '<span class="ledger-overdraft-tag">透支 +10压</span>' : ""}</div>
+        <div class="ledger-meta">${formatTextWithTime(tx.time)}${tx.note ? ` · ${formatTextWithTime(tx.note)}` : ""}</div>
       </div>
       <div class="ledger-right">
         <div class="ledger-amount ${tx.type}">${tx.type === "in" ? "+" : "-"}¥${tx.amount.toFixed(2)}</div>
-        <div class="ledger-balance">余额 ¥${tx.balanceAfter.toFixed(2)}</div>
+        <div class="ledger-balance">余额 ${formatMoneyText(tx.balanceAfter)}</div>
       </div>
     </div>
   `).join("");
 }
 
 // ====== 条件判定 ======
-function checkCondition(cond, charId) {
+function checkConditionForState(stateObj, cond, charId) {
   if (!cond) return true;
-  if (cond.minDepth && (gameState.flags.bb_hypno_depth || 0) < cond.minDepth) return false;
-  if (cond.minResentment && (gameState.flags.ayi_resentment || 0) < cond.minResentment) return false;
+  const s = stateObj || {};
+  const flags = s.flags || {};
+  const chars = s.chars || {};
+  const doneActions = Array.isArray(s.doneActions) ? s.doneActions : [];
+  if (cond.minDepth && (flags.bb_hypno_depth || 0) < cond.minDepth) return false;
+  if (cond.minResentment && (flags.ayi_resentment || 0) < cond.minResentment) return false;
   const targetId = cond.charId || charId;
-  const st = gameState.chars[targetId];
+  const st = chars[targetId];
   const aff = st?.affection ?? 50;
-  if (cond.minStage !== undefined && gameState.stage < cond.minStage) return false;
-  if (cond.minStress !== undefined && gameState.stress < cond.minStress) return false;
-  if (cond.maxStress !== undefined && gameState.stress > cond.maxStress) return false;
-  if (cond.minMoney !== undefined && gameState.money < cond.minMoney) return false;
-  if (cond.maxMoney !== undefined && gameState.money > cond.maxMoney) return false;
+  const stage = s.stage ?? 1;
+  const stress = s.stress ?? 30;
+  const money = s.money ?? (storyData?.initialMoney ?? 8000);
+  if (cond.minStage !== undefined && stage < cond.minStage) return false;
+  if (cond.minStress !== undefined && stress < cond.minStress) return false;
+  if (cond.maxStress !== undefined && stress > cond.maxStress) return false;
+  if (cond.minMoney !== undefined && money < cond.minMoney) return false;
+  if (cond.maxMoney !== undefined && money > cond.maxMoney) return false;
   if (cond.minAffection !== undefined && aff < cond.minAffection) return false;
   if (cond.maxAffection !== undefined && aff > cond.maxAffection) return false;
-  if (cond.flag && !gameState.flags[cond.flag]) return false;
-  if (cond.flag2 && !gameState.flags[cond.flag2]) return false;
-  if (cond.notFlag && gameState.flags[cond.notFlag]) return false;
+  if (cond.flag && !flags[cond.flag]) return false;
+  if (cond.flag2 && !flags[cond.flag2]) return false;
+  if (cond.notFlag && flags[cond.notFlag]) return false;
+  if (cond.notFlag2 && flags[cond.notFlag2]) return false;
+  if (cond.flagEquals) {
+    for (const [k, v] of Object.entries(cond.flagEquals)) {
+      if (flags[k] !== v) return false;
+    }
+  }
+  if (cond.flagNotEquals) {
+    for (const [k, v] of Object.entries(cond.flagNotEquals)) {
+      if (flags[k] === v) return false;
+    }
+  }
+  if (cond.minFlag) {
+    for (const [k, v] of Object.entries(cond.minFlag)) {
+      if ((flags[k] || 0) < v) return false;
+    }
+  }
+  if (cond.maxFlag) {
+    for (const [k, v] of Object.entries(cond.maxFlag)) {
+      if ((flags[k] || 0) > v) return false;
+    }
+  }
+  if (cond.compareFlags) {
+    const l = flags[cond.compareFlags.left] || 0;
+    const r = flags[cond.compareFlags.right] || 0;
+    const op = cond.compareFlags.op;
+    if (op === ">" && !(l > r)) return false;
+    if (op === ">=" && !(l >= r)) return false;
+    if (op === "<" && !(l < r)) return false;
+    if (op === "<=" && !(l <= r)) return false;
+    if (op === "==" && !(l === r)) return false;
+  }
+  if (cond.minCh2Day !== undefined) {
+    let curDay = 1;
+    if (s.chapterRun) {
+      curDay = 99;
+    } else {
+      if (doneActions.includes("act_thursday_start")) curDay = 4;
+      else if (doneActions.includes("act_wednesday_start")) curDay = 3;
+      else if (doneActions.includes("act_tuesday_start")) curDay = 2;
+      else if (doneActions.includes("act_monday_lunch") || doneActions.includes("act_monday_pure")) curDay = 1;
+      const gt = String(s.gameTime || "");
+      if (gt.startsWith("周四")) curDay = Math.max(curDay, 4);
+      else if (gt.startsWith("周三")) curDay = Math.max(curDay, 3);
+      else if (gt.startsWith("周二")) curDay = Math.max(curDay, 2);
+    }
+    if (curDay < cond.minCh2Day) return false;
+  }
+  if (cond.minTimeline !== undefined && (s.timelineRank || 0) < cond.minTimeline) return false;
+  if (Array.isArray(cond.reachedAnyNode) && cond.reachedAnyNode.length) {
+    const reached = s.reachedNodes || [];
+    if (!cond.reachedAnyNode.some((nid) => reached.includes(nid))) return false;
+  }
+  if (cond.endingEquals && s.chapterRun?.ending !== cond.endingEquals) return false;
+  if (Array.isArray(cond.endingIn) && !cond.endingIn.includes(s.chapterRun?.ending)) return false;
   if (cond.doneNode && !st?.doneNodes?.includes(cond.doneNode)) return false;
-  if (cond.doneAction && !gameState.doneActions.includes(cond.doneAction)) return false;
+  if (cond.doneAction && !doneActions.includes(cond.doneAction)) return false;
   return true;
+}
+
+function checkCondition(cond, charId) {
+  return checkConditionForState(gameState, cond, charId);
+}
+
+function getTransferIdempotencyKey(charId, itemOrInfo = {}) {
+  const amt = Number(itemOrInfo.amount || 0);
+  const note = String(itemOrInfo.note || "");
+  if (charId === "linqing" && amt === 800 && (itemOrInfo.nodeId === "lq_01_overtime" || /加班|辛苦费/.test(note))) {
+    return "transfer_linqing_lq_01_overtime_800";
+  }
+  return `transfer_${charId}_${itemOrInfo.nodeId || "legacy"}_${amt}_${note}`;
+}
+
+function hasTransferReceipt(charId, nodeId, amount, note = "") {
+  const amt = Number(amount || 0);
+  const key = getTransferIdempotencyKey(charId, { nodeId, amount: amt, note });
+  if (gameState.receiptKeys?.[key]) return true;
+  if (charId === "linqing" && amt === 800 && (nodeId === "lq_01_overtime" || !nodeId || /加班|辛苦费/.test(note || ""))) {
+    const inTx = (gameState.transactions || []).some(
+      (tx) => (tx.type === "in" || !tx.type) && Number(tx.amount) === 800 && /加班|辛苦费|转账/.test(`${tx.title || ""}${tx.note || ""}`)
+    );
+    if (inTx) return true;
+    const inHist = (gameState.chars?.linqing?.history || []).some(
+      (h) => h && h.type === "transfer" && !h.voided && h.accepted && Number(h.amount) === 800
+    );
+    if (inHist) return true;
+  }
+  return false;
+}
+
+function formatSavedText(str) {
+  if (!str || typeof str !== "string") return "";
+  return typeof VN_CH35 !== "undefined" && typeof VN_CH35.renderTemplate === "function"
+    ? VN_CH35.renderTemplate(str, gameState)
+    : str;
+}
+
+function getChapterNodeTimelineRank(nodeId) {
+  if (!nodeId || typeof nodeId !== "string") return 0;
+  if (nodeId.startsWith("c3a_fri")) return 10;
+  if (nodeId.startsWith("c3a_sat")) return 20;
+  if (nodeId.startsWith("c3a_sun")) return 30;
+  if (nodeId.startsWith("c3b_mon")) return 40;
+  if (nodeId.startsWith("c3b_tue")) return 50;
+  if (nodeId.startsWith("c3b_wed")) return 60;
+  if (nodeId.startsWith("c3c_thu_xt")) return 71;
+  if (nodeId.startsWith("c3c_thu")) return 70;
+  if (nodeId.startsWith("c3c_fri")) return 80;
+  if (nodeId.startsWith("c4_sat_bb_escape") || nodeId.startsWith("c4_sat_bb_solo")) return 95;
+  if (nodeId.startsWith("c4_sat_pure")) return 94;
+  if (nodeId.startsWith("c4_sat_resort")) return 93;
+  if (nodeId.startsWith("c4_sat_ayi")) return 92;
+  if (nodeId.startsWith("c4_sat")) return 90;
+  if (nodeId.startsWith("c4_mon") || nodeId.startsWith("c4_hearing") || nodeId === "c4_route_resolver") return 100;
+  if (nodeId.startsWith("c5_")) return 110;
+  return 0;
+}
+
+function parseCh35StoryTimeToMinutes(timeStr, chapterHint = 3) {
+  if (!timeStr || typeof timeStr !== "string") return null;
+  const m = timeStr.match(/(次周[一二三四五六日]|周[一二三四五六日])\s*(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const dayLabel = m[1];
+  const hh = parseInt(m[2], 10);
+  const mm = parseInt(m[3], 10);
+  let dayIdx = null;
+  if (dayLabel === "次周一") dayIdx = 3;
+  else if (dayLabel === "次周二") dayIdx = 4;
+  else if (dayLabel === "次周三") dayIdx = 5;
+  else if (dayLabel === "次周四") dayIdx = 6;
+  else if (dayLabel === "次周五") dayIdx = 7;
+  else if (dayLabel === "周五") dayIdx = 0;
+  else if (dayLabel === "周六") dayIdx = chapterHint >= 4 ? 8 : 1;
+  else if (dayLabel === "周日") dayIdx = chapterHint >= 4 ? 9 : 2;
+  else if (dayLabel === "周一") dayIdx = 10;
+  if (dayIdx === null) return null;
+  return dayIdx * 1440 + hh * 60 + mm;
+}
+
+function getCurrentCh35TimeMinutes() {
+  const rank = gameState.timelineRank || 0;
+  const ch = Number.isFinite(gameState.chapterRun?.chapter)
+    ? gameState.chapterRun.chapter
+    : (rank >= 110 ? 5 : (rank >= 90 ? 4 : 3));
+  return parseCh35StoryTimeToMinutes(gameState.gameTime, ch);
+}
+
+function parseCh12StoryTimeToMinutes(timeStr) {
+  if (!timeStr || typeof timeStr !== "string") return null;
+  const m = timeStr.match(/(周[一二三四五六日])\s*(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const dayMap = { "周五": 0, "周六": 1, "周日": 2, "周一": 3, "周二": 4, "周三": 5, "周四": 6 };
+  const dayIdx = dayMap[m[1]];
+  if (dayIdx === undefined) return null;
+  return dayIdx * 1440 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10);
+}
+
+function isMomentUnlocked(post, charId) {
+  if (!post) return false;
+  if (!post.condition) return true;
+  if (!checkCondition(post.condition, charId)) return false;
+  // V08: Post-ending epilogue moments bound to endingEquals or endingIn unlock as soon as that ending is reached
+  const matchesEnding = Boolean(
+    (post.condition.endingEquals && gameState.chapterRun?.ending === post.condition.endingEquals) ||
+    (Array.isArray(post.condition.endingIn) && post.condition.endingIn.includes(gameState.chapterRun?.ending))
+  );
+  if (matchesEnding) return true;
+  // F5 / V18: Enforce exact Ch3-5 week/day/minute gating
+  if (post.condition.minTimeline !== undefined && post.time) {
+    const postChapterHint = post.condition.minTimeline >= 90 ? 4 : 3;
+    const postMin = parseCh35StoryTimeToMinutes(post.time, postChapterHint);
+    const curMin = getCurrentCh35TimeMinutes();
+    if (postMin !== null && curMin !== null && curMin < postMin) {
+      return false;
+    }
+  }
+  // V18 & C06: Enforce Ch1 & Ch2 intra-day story clock gating for all conditioned moments when still in Ch1-2
+  if (!gameState.chapterRun && post.condition && post.condition.minTimeline === undefined && post.time) {
+    const postMin = parseCh12StoryTimeToMinutes(post.time);
+    const curMin = parseCh12StoryTimeToMinutes(gameState.gameTime);
+    if (postMin !== null && curMin !== null && curMin < postMin) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function refreshCurrentChapterHubActions() {
+  const run = gameState.chapterRun;
+  if (!run?.id || run.ending) return;
+  const entry = chapterIndex.get(run.id);
+  if (!entry || entry.charId || !Array.isArray(entry.node?.options)) return;
+  const anyDone = entry.node.options.some((o) => o.addAction && gameState.doneActions.includes(o.addAction));
+  if (anyDone) return;
+  let added = false;
+  for (const opt of entry.node.options) {
+    if (opt.addAction && !opt.charId && checkCondition(opt.condition)) {
+      if (!gameState.pendingActions.includes(opt.addAction)) {
+        addPendingAction(opt.addAction);
+        added = true;
+      }
+    }
+  }
+  if (added) saveGame();
 }
 
 function syncWorldState(notify = true) {
   syncUnlockedChats(notify);
   syncUnlockedMoments(notify);
+  refreshCurrentChapterHubActions();
   renderActionBar();
   flushAllTriggers();
 }
@@ -292,66 +1830,499 @@ function addPendingAction(actionId) {
 
   gameState.pendingActions.push(actionId);
   saveGame();
-  renderActionBar();
-  if (!inChapterUpdate) showToast(`新增待办：${formatTextWithTime(act.title)}`);
+  if (!inChapterUpdate) {
+    renderActionBar();
+    showToast(`新增待办：${formatTextWithTime(act.title)}`);
+  }
+}
+
+function isChapterTransitionOption(opt) {
+  return Boolean(opt && opt.next && (chapterIndex.has(opt.next) || /^c[3-5][a-z]?_/.test(opt.next)));
+}
+
+function isOnlyChapterTransitionOptions(st) {
+  if (!st || !Array.isArray(st.pendingOptions) || !st.pendingOptions.length) return false;
+  return st.pendingOptions.every((opt) => isChapterTransitionOption(opt));
+}
+
+function getBlockingChatForActionBar(excludeCharId = null, opts = {}) {
+  const ignoreChapterTransition = Boolean(opts.ignoreChapterTransition);
+  for (const [id, st] of Object.entries(gameState.chars || {})) {
+    if (!st || !st.unlocked || id === excludeCharId) continue;
+    const cfg = storyData.characters?.[id];
+    if (!cfg) continue;
+    const name = formatTextWithTime(cfg.name || id);
+    if (st.playing) return { id, name, kind: "playing", shortTag: "输入中", reason: "正在输入消息" };
+    const skipChapterTrans = ignoreChapterTransition && !gameState.chapterRun && isOnlyChapterTransitionOptions(st);
+    if ((st.unread || 0) > 0 && st.history && st.history.length > 0) {
+      if (!skipChapterTrans) return { id, name, kind: "unread", shortTag: "待读", reason: "有未读消息" };
+    }
+    if (st.pendingOptions && st.pendingOptions.length > 0) {
+      if (skipChapterTrans) continue;
+      return { id, name, kind: "pending", shortTag: "待回复", reason: "有未选分支" };
+    }
+  }
+  return null;
+}
+
+function highlightBlockingChat(charId) {
+  if (!charId || typeof chatListEl === "undefined" || !chatListEl) return;
+  const el = chatListEl.querySelector(`.chat-item[data-char-id="${charId}"]`);
+  if (!el) return;
+  if (typeof el.scrollIntoView === "function") {
+    try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
+  }
+  el.classList.remove("blocker-highlight");
+  void el.offsetWidth;
+  el.classList.add("blocker-highlight");
+  setTimeout(() => el.classList.remove("blocker-highlight"), 3200);
 }
 
 function renderActionBar() {
-  const visible = gameState.pendingActions.filter((id) => {
-    const act = storyData.actions?.[id];
-    if (!act) return false;
-    if (gameState.chapterRun && !act.chapterNode) return false;
-    if (!act.repeatable && gameState.doneActions.includes(id)) return false;
-    return checkCondition(act.condition);
-  });
+  const visible = gameState.pendingActions.filter((id) => isChapterActionAllowedForState(id, gameState));
 
   if (!visible.length) {
+    if (gameState.chapterRun?.ending) {
+      actionBarEl.classList.remove("hidden");
+      actionBarEl.innerHTML = `
+        <div class="action-card">
+          <div class="action-info">
+            <div class="action-title">本周目已达成结局（${gameState.chapterRun.ending}）</div>
+            <div class="action-meta">可继续浏览朋友圈与聊天记录，随时重新打开结局档案</div>
+          </div>
+          <button class="action-go-btn" id="reopenEndingBtn">查看结局档案</button>
+        </div>`;
+      const reopenBtn = document.getElementById("reopenEndingBtn");
+      if (reopenBtn) reopenBtn.onclick = () => showChapterEnding();
+      return;
+    }
     actionBarEl.classList.add("hidden");
     actionBarEl.innerHTML = "";
     return;
   }
 
+  const blocker = getBlockingChatForActionBar(null, { ignoreChapterTransition: true });
   actionBarEl.classList.remove("hidden");
   actionBarEl.innerHTML = visible.map((id) => {
     const act = storyData.actions[id];
+    const label = formatTextWithTime(act.btnText || "赴约");
+    const lockedCls = blocker ? " locked" : "";
+    const btnText = blocker ? `🔒 ${label}` : label;
     return `
       <div class="action-card">
         <div class="action-info">
           <div class="action-title">${formatTextWithTime(act.title)}</div>
-          <div class="action-meta">${act.timeLabel || ""}${act.location ? ` · ${act.location}` : ""}</div>
+          <div class="action-meta">${act.timeLabel || ""}${act.location ? ` · ${act.location}` : ""}${id === "act_xiaotao_massage" && (gameState.flags.xt_massage_credits || 0) > 1 ? ` · 剩余 ${gameState.flags.xt_massage_credits} 次已付预约` : ""}${id === "act_baibing_clinic" && (gameState.flags.bb_clinic_credits || 0) > 1 ? ` · 剩余 ${gameState.flags.bb_clinic_credits} 次已预约` : ""}${blocker ? ` · ${blocker.shortTag || "待处理"}「${blocker.name}」` : ""}</div>
         </div>
-        <button class="action-go-btn" data-action-id="${id}">${formatTextWithTime(act.btnText || "赴约")}</button>
+        <button class="action-go-btn${lockedCls}" data-action-id="${id}">${btnText}</button>
       </div>
     `;
   }).join("");
 
   actionBarEl.querySelectorAll(".action-go-btn").forEach((btn) => {
-    btn.addEventListener("click", () => startCutscene(btn.dataset.actionId));
+    btn.addEventListener("click", () => {
+      const curBlocker = getBlockingChatForActionBar(null, { ignoreChapterTransition: true });
+      if (curBlocker) {
+        btn.classList.remove("shake");
+        void btn.offsetWidth;
+        btn.classList.add("shake");
+        showToast(`请先前往「${curBlocker.name}」${curBlocker.shortTag || "处理"}（${curBlocker.reason}）`);
+        highlightBlockingChat(curBlocker.id);
+        return;
+      }
+      startCutscene(btn.dataset.actionId);
+    });
   });
+}
+
+// ====== Stage Presentation Layer (STAGE_PRESENTATION_SPEC) ======
+function splitTextToScreens(rawText, maxChars = 120) {
+  const text = String(rawText || "").trim();
+  if (!text || text.length <= maxChars) return [text];
+  const chunks = [];
+  let rest = text;
+  while (rest.length > maxChars) {
+    let cut = -1;
+    const windowStr = rest.slice(0, maxChars);
+    for (let i = windowStr.length - 1; i >= Math.floor(maxChars * 0.45); i--) {
+      if ("。！？…」；\n".includes(windowStr[i])) {
+        cut = i + 1;
+        break;
+      }
+    }
+    if (cut < 0) {
+      for (let i = windowStr.length - 1; i >= Math.floor(maxChars * 0.5); i--) {
+        if ("，、 ".includes(windowStr[i])) {
+          cut = i + 1;
+          break;
+        }
+      }
+    }
+    if (cut < 0) cut = maxChars;
+    const openIdx = rest.slice(0, cut).lastIndexOf("{{");
+    const closeIdx = rest.slice(0, cut).lastIndexOf("}}");
+    if (openIdx > closeIdx) cut = openIdx > 0 ? openIdx : rest.indexOf("}}", openIdx) + 2;
+    chunks.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) chunks.push(rest);
+  return chunks.filter(Boolean);
+}
+
+function clearStageTimers() {
+  if (stageTimers.intro) { clearTimeout(stageTimers.intro); stageTimers.intro = null; }
+  if (stageTimers.override) { clearInterval(stageTimers.override); stageTimers.override = null; }
+  if (stageTimers.recorder) { clearInterval(stageTimers.recorder); stageTimers.recorder = null; }
+  if (stageTimers.notif) { clearTimeout(stageTimers.notif); stageTimers.notif = null; }
+}
+
+const chapterMedia = new Set(["media/avatar_aunt.png", "media/avatar_ayi.png", "media/avatar_baibing.png", "media/avatar_group_audit.png", "media/avatar_group_bb_dual.png", "media/avatar_group_family.png", "media/avatar_group_media.png", "media/avatar_group_therapy.png", "media/avatar_group_work.png", "media/avatar_hexuan.png", "media/avatar_linqing.png", "media/avatar_mom.png", "media/avatar_player.png", "media/avatar_xiaotao.png", "media/avatar_xiaowang.png", "media/ayi_audit_draft.jpg", "media/ayi_bar_vent.jpg", "media/ayi_counter_evidence_ss.jpg", "media/ayi_end08_exposed_ss.jpg", "media/ayi_end_door.jpg", "media/ayi_end_trash.jpg", "media/ayi_recall_rebate_ss.jpg", "media/ayi_record_28s_phone.jpg", "media/ayi_report_pack.jpg", "media/ayi_sat_ootd.jpg", "media/ayi_sat_outing.jpg", "media/ayi_self_audit_backup.jpg", "media/ayi_warn_moments_ss.jpg", "media/bb_4c_clinic_entrance.jpg", "media/bb_clinic_afterhours.jpg", "media/bb_clinic_card.jpg", "media/bb_end01a_tribute_tray.jpg", "media/bb_end01b_warm_care.jpg", "media/bb_end_dualchair.jpg", "media/bb_end_tray.jpg", "media/bb_nda_scan.jpg", "media/bb_tea_incense.jpg", "media/bb_tribute_envelope.jpg", "media/bb_tribute_receipt_3b.jpg", "media/boss_dinner_invite.jpg", "media/boss_dm_pure_ss.jpg", "media/boss_end_dinner.jpg", "media/boss_expense_proof.jpg", "media/boss_leak_pyq.jpg", "media/cam_ayi_backup_night_f1.webp", "media/cam_ayi_bar.mp4", "media/cam_ayi_bar2_f1.webp", "media/cam_ayi_bar_corridor_f1.webp", "media/cam_ayi_fri_burst_f1.webp", "media/cam_ayi_office_night_f1.webp", "media/cam_ayi_pantry_f1.webp", "media/cam_ayi_sat_outing_f1.webp", "media/cam_bb_3b_night_f1.webp", "media/cam_bb_4a_regress.mp4", "media/cam_bb_4a_regress_f1.webp", "media/cam_bb_4a_tribute.mp4", "media/cam_bb_4a_tribute_f1.webp", "media/cam_bb_4b_arrive_f1.webp", "media/cam_bb_4c_escape_f1.webp", "media/cam_bb_ch2_nda_f1.webp", "media/cam_bb_couple1_f1.webp", "media/cam_bb_deep1_f1.webp", "media/cam_bb_deep2_f1.webp", "media/cam_bb_s1.mp4", "media/cam_bb_s2.mp4", "media/cam_bb_s3.mp4", "media/cam_bb_s4.mp4", "media/cam_bb_solo_lock_f1.webp", "media/cam_end_ayi_06a.mp4", "media/cam_end_ayi_06a_f1.webp", "media/cam_end_ayi_06b.mp4", "media/cam_end_ayi_06b_f1.webp", "media/cam_end_ayi_07_f1.webp", "media/cam_end_ayi_08_f1.webp", "media/cam_end_ayi_office_f1.webp", "media/cam_end_bb_couple_f1.webp", "media/cam_end_bb_couple_pure_f1.webp", "media/cam_end_bb_couple_yield_f1.webp", "media/cam_end_bb_regress.mp4", "media/cam_end_bb_regress_f1.webp", "media/cam_end_bb_solo_f1.webp", "media/cam_end_bb_tribute_f1.webp", "media/cam_end_pure_love_f1.webp", "media/cam_end_xt_queen.mp4", "media/cam_end_yield_f1.webp", "media/cam_hx_cafe_f1.webp", "media/cam_hx_car_f1.webp", "media/cam_lunch_reunion.mp4", "media/cam_resort_corridor_f1.webp", "media/cam_resort_corridor_pure_f1.webp", "media/cam_xt_3a_bedroom_f1.webp", "media/cam_xt_4a_loyalty.mp4", "media/cam_xt_dragon.mp4", "media/cam_xt_foot.mp4", "media/cam_xt_living1.mp4", "media/cam_xt_living2.mp4", "media/cam_xt_movein_f1.webp", "media/cam_xt_oil.mp4", "media/cam_xt_thai.mp4", "media/cg_hexuan_pure.jpg", "media/cg_work_thu.jpg", "media/cg_work_tue.jpg", "media/cg_work_wed.jpg", "media/cover_ayi.jpg", "media/cover_baibing.jpg", "media/cover_global.jpg", "media/cover_hexuan.jpg", "media/cover_linqing.jpg", "media/cover_xiaotao.jpg", "media/gf_end_block.jpg", "media/gf_end_pen.jpg", "media/gf_sat_migraine.jpg", "media/gf_sick_leave_ss.jpg", "media/hx_interview_mirror.jpg", "media/moments_ay_ally_bar.jpg", "media/moments_ay_ch1.jpg", "media/moments_ay_ch2.jpg", "media/moments_ay_loyal.jpg", "media/moments_ay_m1.jpg", "media/moments_ay_sat_outing.jpg", "media/moments_ay_warning.jpg", "media/moments_bb_ch1.jpg", "media/moments_bb_ch3a.jpg", "media/moments_bb_ch4_closed.jpg", "media/moments_bb_control_group.jpg", "media/moments_bb_m1.jpg", "media/moments_bb_migratory.jpg", "media/moments_hx_ch2.jpg", "media/moments_hx_end05.jpg", "media/moments_hx_end07.jpg", "media/moments_hx_m1.jpg", "media/moments_hx_meet.jpg", "media/moments_lq_ch2.jpg", "media/moments_lq_m1.jpg", "media/moments_xt_ch1.jpg", "media/moments_xt_ch2.jpg", "media/moments_xt_m1.jpg", "media/stickers/ayi_eye_roll.png", "media/stickers/ayi_side_eye.png", "media/stickers/ayi_smirk.png", "media/stickers/ayi_toast.png", "media/stickers/bb_hush.png", "media/stickers/bb_nod.png", "media/stickers/bb_push_glasses.png", "media/stickers/bb_tea.png", "media/stickers/boss_01.png", "media/stickers/boss_02.png", "media/stickers/boss_03.png", "media/stickers/boss_04.png", "media/stickers/cold_01.png", "media/stickers/cold_02.png", "media/stickers/cold_03.png", "media/stickers/cute_01.png", "media/stickers/cute_02.png", "media/stickers/cute_03.png", "media/stickers/cute_04.png", "media/stickers/cute_05.png", "media/stickers/dom_01.png", "media/stickers/dom_02.png", "media/stickers/dom_03.png", "media/stickers/dom_04.png", "media/stickers/dom_05.png", "media/stickers/funny_01.png", "media/stickers/funny_02.png", "media/stickers/funny_03.png", "media/stickers/funny_04.png", "media/stickers/funny_05.png", "media/stickers/grp_family_hug.png", "media/stickers/grp_family_rose.png", "media/stickers/grp_react_shock.png", "media/stickers/grp_work_ok.png", "media/stickers/grp_work_panic.png", "media/stickers/hx_cheer.png", "media/stickers/hx_happy.png", "media/stickers/hx_pout.png", "media/stickers/hx_sus.png", "media/stickers/hx_wronged.png", "media/stickers/lq_angry.png", "media/stickers/lq_smirk.png", "media/stickers/lq_tea.png", "media/stickers/lq_thumb.png", "media/stickers/mom_01.png", "media/stickers/mom_02.png", "media/stickers/mom_03.png", "media/stickers/work_01.png", "media/stickers/work_02.png", "media/stickers/work_03.png", "media/stickers/work_04.png", "media/stickers/xt_laugh.png", "media/stickers/xt_pout.png", "media/stickers/xt_smug.png", "media/stickers/xt_taunt.png", "media/work_audit_notice_ss.jpg", "media/xt_boss_chat_ss.jpg", "media/xt_end_heels.jpg", "media/xt_luggage.jpg", "media/xt_moments_movein.jpg", "media/xt_resort_invite.jpg", "media/xt_spa_room.jpg", "media/ayi_boss_record.mp3", "media/bb_fri_invite.mp3", "media/bb_trigger_01.mp3", "media/gf_end_cheer.mp3", "media/voice_ayi_ch2_fwb.mp3", "media/voice_bb_ch1_followup.mp3", "media/voice_xt_3a_movein.mp3", "media/voice_xt_3a_queen_morning.mp3", "media/voice_xt_ch1_after.mp3", "media/voice_xt_ch1_invite.mp3", "media/xt_end_v1.mp3"]);
+
+function resolveMediaSrc(src) {
+  if (!src || typeof src !== "string") return undefined;
+  return chapterMedia.has(src) ? src : undefined;
+}
+
+const AudioManager = (() => {
+  let stageFadeTimer = null;
+  let stageFadingAudio = null;
+  let sfxAudio = null;
+
+  function stopVoice() {
+    if (activeVoice.audio) {
+      activeVoice.audio.pause();
+      try { activeVoice.audio.currentTime = 0; } catch {}
+    }
+    if (activeVoice.timer) clearTimeout(activeVoice.timer);
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (activeVoice.bubbleEl) activeVoice.bubbleEl.classList.remove("playing");
+    activeVoice = { audio: null, timer: null, bubbleEl: null };
+  }
+
+  function stopSfx() {
+    if (!sfxAudio) return;
+    const a = sfxAudio;
+    sfxAudio = null;
+    a.pause();
+    try { a.currentTime = 0; } catch {}
+  }
+
+  function stopStage(fadeMs = 0) {
+    if (stageFadeTimer) {
+      clearInterval(stageFadeTimer);
+      stageFadeTimer = null;
+      if (stageFadingAudio) {
+        stageFadingAudio.pause();
+        try { stageFadingAudio.currentTime = 0; stageFadingAudio.volume = 1; } catch {}
+        stageFadingAudio = null;
+      }
+    }
+    if (!stageTimers.voice) return;
+    const a = stageTimers.voice;
+    stageTimers.voice = null;
+    if (fadeMs > 0 && !a.paused) {
+      const totalSteps = Math.max(1, Math.round(fadeMs / 40));
+      let left = totalSteps;
+      const startVol = Number.isFinite(a.volume) ? a.volume : 1;
+      stageFadingAudio = a;
+      stageFadeTimer = setInterval(() => {
+        left -= 1;
+        if (left > 0) {
+          try { a.volume = Math.max(0, startVol * (left / totalSteps)); } catch {}
+        } else {
+          clearInterval(stageFadeTimer);
+          stageFadeTimer = null;
+          stageFadingAudio = null;
+          a.pause();
+          try { a.currentTime = 0; a.volume = 1; } catch {}
+        }
+      }, 40);
+    } else {
+      a.pause();
+      try { a.currentTime = 0; } catch {}
+    }
+  }
+
+  function stopNonCam(fadeMs = 0) {
+    stopVoice();
+    stopSfx();
+    stopStage(fadeMs);
+  }
+
+  function stopAll(fadeMs = 0) {
+    stopNonCam(fadeMs);
+    if (typeof VN_CH35 !== "undefined" && typeof VN_CH35.stopCamMedia === "function") {
+      VN_CH35.stopCamMedia(fadeMs);
+    }
+  }
+
+  function playStage(src) {
+    const resolved = resolveMediaSrc(src);
+    if (!resolved) return;
+    stopVoice();
+    stopSfx();
+    stopStage(0);
+    if (typeof VN_CH35 !== "undefined" && typeof VN_CH35.stopCamMedia === "function") {
+      VN_CH35.stopCamMedia(0);
+    }
+    const a = new Audio(resolved);
+    stageTimers.voice = a;
+    a.addEventListener("ended", () => {
+      if (stageTimers.voice === a) stageTimers.voice = null;
+    });
+    a.play().catch(() => {});
+  }
+
+  function playSfx(src) {
+    const resolved = resolveMediaSrc(src);
+    if (!resolved) return;
+    stopVoice();
+    stopSfx();
+    const a = new Audio(resolved);
+    sfxAudio = a;
+    a.addEventListener("ended", () => {
+      if (sfxAudio === a) sfxAudio = null;
+    });
+    a.play().catch(() => {});
+  }
+
+  function playVoice({ src, bubbleEl, duration = 5, transcript = "" }) {
+    if (activeVoice.bubbleEl === bubbleEl) { stopVoice(); return; }
+    stopAll(0);
+    bubbleEl.classList.add("playing");
+
+    const fallbackSpeak = () => {
+      if (transcript && "speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(formatTextWithTime(transcript));
+        utter.lang = "zh-CN";
+        utter.onend = stopVoice;
+        utter.onerror = stopVoice;
+        activeVoice = { audio: null, timer: setTimeout(stopVoice, Math.max(duration * 1000 + 2000, 5000)), bubbleEl };
+        window.speechSynthesis.speak(utter);
+      } else {
+        activeVoice = { audio: null, timer: setTimeout(stopVoice, duration * 1000), bubbleEl };
+      }
+    };
+
+    const resolved = resolveMediaSrc(src);
+    if (resolved) {
+      const audio = new Audio(resolved);
+      activeVoice = { audio, timer: null, bubbleEl };
+      audio.addEventListener("ended", stopVoice);
+      audio.play().catch(fallbackSpeak);
+    } else {
+      fallbackSpeak();
+    }
+  }
+
+  return { playVoice, stopVoice, playStage, stopStage, playSfx, stopSfx, stopNonCam, stopAll };
+})();
+window.AudioManager = AudioManager;
+
+function stopStageVoice(fadeMs = 0) {
+  AudioManager.stopStage(fadeMs);
+}
+
+function normalizeCutsceneSteps(act) {
+  const defaultMode = act.stageMode || (act.mode === "cctv" ? "cctv" : "pov");
+  const rawList = Array.isArray(act.steps) && act.steps.length
+    ? act.steps
+    : (act.lines || []).map((ln, i) => ({
+        id: `l${i + 1}`,
+        speaker: ln.speaker === "旁白" ? "" : (ln.speaker || ""),
+        text: ln.text || "",
+        condition: ln.condition,
+        effect: ln.effect || (i === 0 ? act.defaultEffect : undefined),
+        notif: ln.notif,
+        media: ln.media,
+        voice: ln.voice
+      }));
+
+  const normalized = [];
+  let inheritedMode = defaultMode;
+  let inheritedVariant = act.phoneVariant || null;
+  let inheritedMedia = null;
+
+  for (const raw of rawList) {
+    if (raw.condition && !checkCondition(raw.condition)) continue;
+    const stepMode = raw.stageMode || inheritedMode;
+    const phoneVariant = raw.phoneVariant || (stepMode === "phone_ui" ? (inheritedVariant || "recorder") : null);
+    inheritedMode = stepMode;
+    if (phoneVariant) inheritedVariant = phoneVariant;
+    if (raw.media) inheritedMedia = raw.media;
+
+    const pieces = splitTextToScreens(raw.text || "", 120);
+    pieces.forEach((piece, idx) => {
+      const isLast = idx === pieces.length - 1;
+      normalized.push({
+        ...raw,
+        id: idx === 0 ? (raw.id || `s_${normalized.length}`) : `${raw.id || "s"}_p${idx}`,
+        stageMode: stepMode,
+        phoneVariant,
+        media: idx === 0 ? (raw.media || inheritedMedia) : inheritedMedia,
+        voice: idx === 0 ? raw.voice : undefined,
+        text: piece,
+        choices: isLast ? raw.choices : undefined,
+        overrideChoices: isLast ? raw.overrideChoices : undefined,
+        end: isLast ? raw.end : undefined
+      });
+    });
+  }
+  return normalized;
+}
+
+function renderStagePhoneUi(step, act) {
+  if (stageTimers.recorder) { clearInterval(stageTimers.recorder); stageTimers.recorder = null; }
+  if (step.stageMode !== "phone_ui") {
+    stagePhoneUi.classList.add("hidden");
+    stagePhoneUi.innerHTML = "";
+    return;
+  }
+  stagePhoneUi.classList.remove("hidden");
+  const variant = step.phoneVariant || act.phoneVariant || "recorder";
+  if (variant === "recorder") {
+    const bars = Array.from({ length: 18 }, (_, i) =>
+      `<span class="phone-wave-bar" style="animation-delay:${(i * 0.08).toFixed(2)}s"></span>`
+    ).join("");
+    stagePhoneUi.innerHTML = `
+      <div class="phone-recorder-card">
+        <div class="phone-rec-badge">● 录音中 · 暗录模式</div>
+        <div class="phone-rec-timer" id="phoneRecTimer">00:06</div>
+        <div class="phone-waveform">${bars}</div>
+      </div>`;
+    let sec = 6;
+    stageTimers.recorder = setInterval(() => {
+      sec += 1;
+      const el = document.getElementById("phoneRecTimer");
+      if (el) el.textContent = "00:" + String(sec).padStart(2, "0");
+    }, 1000);
+  } else if (variant === "lockscreen") {
+    const items = (step.lockNotifs || [
+      { sender: "{{gf}}", body: "怎么一直不回消息？" },
+      { sender: "{{bossTitle}}", body: "周一材料今天务必发我。" }
+    ]).map((n) => `<div class="phone-lock-item"><b>${formatTextWithTime(n.sender)}</b>${formatTextWithTime(n.body)}</div>`).join("");
+    stagePhoneUi.innerHTML = `
+      <div class="phone-lockscreen-card">
+        <div class="phone-lock-time">${(act.timeLabel || gameState.gameTime).split(" ").pop() || "21:00"}</div>
+        <div class="phone-lock-notifs">${items}</div>
+      </div>`;
+  } else if (variant === "call") {
+    stagePhoneUi.innerHTML = `
+      <div class="phone-call-card">
+        <div class="phone-call-ring">📞</div>
+        <div class="phone-call-name">${formatTextWithTime(step.callName || "{{bossTitle}}")}</div>
+        <div class="phone-call-sub">${formatTextWithTime(step.callSub || "语音通话中 · 免提")}</div>
+      </div>`;
+  }
+}
+
+function mountStepMedia(step, act) {
+  const m = step.media;
+  if (!m) return;
+  cutsceneMedia.innerHTML = "";
+  const fallback = m.fallbackColor || act.bgStyle || "radial-gradient(circle at 50% 35%, #243447, #0b0f14)";
+  cutsceneMedia.style.background = fallback;
+
+  const missingTag = (path) => {
+    if (stageAssetTag) {
+      stageAssetTag.textContent = `占位 · ${path || "默认氛围底色"}`;
+      stageAssetTag.classList.toggle("hidden", !DEBUG_SHOW_HINTS);
+    }
+  };
+
+  const mp4Src = m.type === "mp4" ? resolveMediaSrc(m.src) : undefined;
+  if (mp4Src) {
+    VN_CH35.mountDualCam(cutsceneMedia, { video: mp4Src, desc: act.title }, gameState, () => getRealTimeInfo().timeStr);
+    if (stageAssetTag) stageAssetTag.classList.add("hidden");
+  } else if (m.type === "webp_frames" && Array.isArray(m.frames)) {
+    const valid = m.frames.map((src) => resolveMediaSrc(src)).filter(Boolean);
+    if (valid.length) {
+      VN_CH35.mountDualCam(cutsceneMedia, { frames: valid, motion: m.motion || "slow_zoom", desc: act.title }, gameState, () => getRealTimeInfo().timeStr);
+      if (stageAssetTag) stageAssetTag.classList.add("hidden");
+    } else {
+      missingTag(m.frames[0]);
+    }
+  } else {
+    missingTag(m.src || (m.frames && m.frames[0]));
+  }
 }
 
 function startCutscene(actionId) {
   const baseAct = storyData.actions?.[actionId];
   if (!baseAct) return;
-  if (baseAct.chapterNode && !baseAct.camEvent) return completeChapterAction(actionId,baseAct);
+  if (baseAct.chapterNode && (!gameState.pendingActions.includes(actionId) || !isChapterActionAllowedForState(actionId, gameState))) {
+    showToast("当前节点无法执行该待办");
+    renderActionBar();
+    return;
+  }
 
+  const condVar = Array.isArray(baseAct.conditionalVariants)
+    ? baseAct.conditionalVariants.find((v) => !v.condition || checkCondition(v.condition))
+    : null;
   const count = gameState.actionCounts[actionId] || 0;
-  const variant = Array.isArray(baseAct.variants) && baseAct.variants.length
+  const countVar = !condVar && Array.isArray(baseAct.variants) && baseAct.variants.length
     ? baseAct.variants[Math.min(count, baseAct.variants.length - 1)]
     : null;
+  const variant = condVar || countVar;
   const act = variant ? { ...baseAct, ...variant } : baseAct;
+  if (variant && variant.lines && !variant.steps) {
+    if (Array.isArray(baseAct.steps) && baseAct.steps.length && baseAct.stageMode === "phone_ui") {
+      const preludeSteps = baseAct.steps.map((s) => {
+        const copy = { ...s };
+        delete copy.end;
+        return copy;
+      });
+      const lineSteps = variant.lines.map((ln, i) => ({
+        id: `v_l${i + 1}`,
+        stageMode: "pov",
+        speaker: ln.speaker === "旁白" ? "" : (ln.speaker || ""),
+        text: ln.text || "",
+        condition: ln.condition,
+        effect: ln.effect,
+        notif: ln.notif,
+        media: ln.media,
+        voice: ln.voice
+      }));
+      act.steps = [...preludeSteps, ...lineSteps];
+    } else {
+      delete act.steps;
+    }
+  }
 
-  stopCurrentVoice();
-  activeCutscene = { actionId, act, index: 0 };
+  const steps = normalizeCutsceneSteps(act);
+  if (act.chapterNode && !act.camEvent && !steps.length) return completeChapterAction(actionId, act);
+
+  if (stageTimers.closeModal) {
+    clearTimeout(stageTimers.closeModal);
+    stageTimers.closeModal = null;
+  }
+  cutsceneModal.classList.remove("closing");
+
+  clearStageTimers();
+  AudioManager.stopAll(0);
+
+  activeCutscene = {
+    actionId,
+    act,
+    steps,
+    index: 0,
+    resistCount: 0,
+    bufferedEffects: [],
+    inIntro: false
+  };
 
   cutsceneMedia.innerHTML = "";
   cutsceneMedia.style.background = act.bgStyle || "radial-gradient(circle at 50% 35%, #243447, #0b0f14)";
 
   if (act.camEvent) {
-    const cam = {...act.camEvent};
-    for (const key of ["video","audio"]) if (!chapterMedia.has(cam[key])) delete cam[key];
-    cam.frames = cam.frames?.filter(src => chapterMedia.has(src));
-    VN_CH35.mountDualCam(cutsceneMedia,cam,gameState,()=>getRealTimeInfo().timeStr);
+    const cam = { ...act.camEvent };
+    for (const key of ["video", "audio"]) {
+      const resolved = resolveMediaSrc(cam[key]);
+      if (resolved) cam[key] = resolved;
+      else delete cam[key];
+    }
+    cam.frames = cam.frames?.map((src) => resolveMediaSrc(src)).filter(Boolean);
+    VN_CH35.mountDualCam(cutsceneMedia, cam, gameState, () => getRealTimeInfo().timeStr);
   } else if (act.mediaSrc && act.mediaType === "video") {
     const vid = document.createElement("video");
     vid.src = act.mediaSrc;
@@ -368,7 +2339,64 @@ function startCutscene(actionId) {
     cutsceneMedia.appendChild(img);
   }
 
-  if (act.mode === "cctv") {
+  cutsceneModal.classList.add("show");
+
+  const intro = act.introCard || ((act.stageMode === "pov" || act.stageMode === "phone_ui")
+    ? { time: act.timeLabel || gameState.gameTime, location: act.location || formatTextWithTime(act.title) }
+    : null);
+
+  if (intro && stageIntroCard) {
+    activeCutscene.inIntro = true;
+    stageIntroTime.textContent = formatTextWithTime(intro.time || gameState.gameTime);
+    stageIntroLoc.textContent = formatTextWithTime(intro.location || "");
+    stageIntroCard.classList.add("show");
+    stageTimers.intro = setTimeout(() => {
+      if (!activeCutscene) return;
+      activeCutscene.inIntro = false;
+      stageIntroCard.classList.remove("show");
+      renderCutsceneLine();
+    }, 600);
+  } else {
+    renderCutsceneLine();
+  }
+}
+
+function applyStageChoice(ch) {
+  if (!activeCutscene) return;
+  if (stageTimers.override) { clearInterval(stageTimers.override); stageTimers.override = null; }
+
+  activeCutscene.bufferedEffects.push(ch);
+
+  if (ch.next) {
+    const nextIdx = activeCutscene.steps.findIndex((s) => s.id === ch.next);
+    if (nextIdx >= 0) {
+      activeCutscene.index = nextIdx;
+      activeCutscene.resistCount = 0;
+      renderCutsceneLine();
+      return;
+    }
+  }
+  activeCutscene.index += 1;
+  activeCutscene.resistCount = 0;
+  renderCutsceneLine();
+}
+
+function renderCutsceneLine() {
+  if (!activeCutscene) return;
+  if (stageTimers.override) { clearInterval(stageTimers.override); stageTimers.override = null; }
+
+  const { act, steps, index } = activeCutscene;
+  const step = steps[index];
+  if (!step) {
+    finishCutscene();
+    return;
+  }
+
+  const stepMode = step.stageMode || act.stageMode || (act.mode === "cctv" ? "cctv" : "pov");
+  const fx = step.effect || (index === 0 ? act.defaultEffect : "none") || "none";
+  cutsceneStage.className = "cutscene-stage mode-" + stepMode + (fx && fx !== "none" ? " fx-" + fx : "");
+
+  if (stepMode === "cctv") {
     cutsceneCctv.classList.remove("hidden");
     cctvCamLabel.textContent = act.camId || "CAM-01";
     cctvTimeLabel.textContent = act.timeLabel || gameState.gameTime;
@@ -376,36 +2404,189 @@ function startCutscene(actionId) {
     cutsceneCctv.classList.add("hidden");
   }
 
-  renderCutsceneLine();
-  cutsceneModal.classList.add("show");
+  if (stageModeTag) {
+    const modeLabels = {
+      pov: "POV · 沉浸现场",
+      cctv: "CCTV · 监控回放",
+      phone_ui: "PHONE_UI · 拟态手机"
+    };
+    stageModeTag.textContent = modeLabels[stepMode] || "STAGE";
+    stageModeTag.classList.toggle("hidden", stepMode === "cctv");
+  }
+
+  if (step.media) mountStepMedia(step, act);
+  renderStagePhoneUi(step, act);
+
+  if (stageNotifBanner) {
+    if (stageTimers.notif) { clearTimeout(stageTimers.notif); stageTimers.notif = null; }
+    if (fx === "phone_buzz" && step.notif) {
+      stageNotifSender.textContent = formatTextWithTime(step.notif.sender || "");
+      stageNotifBody.textContent = formatTextWithTime(step.notif.body || "");
+      stageNotifBanner.classList.add("show");
+      stageTimers.notif = setTimeout(() => stageNotifBanner.classList.remove("show"), 3200);
+    } else {
+      stageNotifBanner.classList.remove("show");
+    }
+  }
+
+  if (step.voice) {
+    AudioManager.playStage(step.voice);
+  }
+
+  const spk = formatTextWithTime(step.speaker || "");
+  cutsceneSpeaker.textContent = spk;
+  cutsceneSpeaker.style.display = spk ? "block" : "none";
+  cutsceneText.textContent = formatTextWithTime(step.text || "");
+  cutsceneText.classList.toggle("narration", !spk);
+  cutsceneText.classList.remove("text-fade-in");
+  void cutsceneText.offsetWidth;
+  cutsceneText.classList.add("text-fade-in");
+  if (stageProgressEl) stageProgressEl.textContent = `${index + 1} / ${steps.length}`;
+
+  const skipBtn = document.getElementById("cutsceneSkipBtn");
+  if (skipBtn) {
+    const hasUpcomingChoices = steps.slice(index).some((s) => Array.isArray(s.choices) && s.choices.length > 0);
+    skipBtn.classList.toggle("hidden", hasUpcomingChoices);
+    skipBtn.disabled = hasUpcomingChoices;
+  }
+
+  stageChoicesEl.innerHTML = "";
+  if (Array.isArray(step.choices) && step.choices.length > 0) {
+    cutsceneHint.textContent = "请选择下方回应";
+    const ov = step.overrideChoices || null;
+    const depth = gameState.flags.bb_hypno_depth || 0;
+    const ovActive = ov && (ov.minDepth === undefined || depth >= ov.minDepth);
+
+    step.choices.forEach((ch, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isTarget = ovActive && ov.targetIndex === idx;
+      const isResist = ovActive && ov.targetIndex !== idx;
+      btn.className = "stage-choice-btn" + (isTarget ? " override-target" : "") + (isResist ? " resist-btn" : "");
+      const labelHtml = `<span class="choice-label-text">${formatTextWithTime(ch.label || "")}</span>`;
+      const hintHtml = DEBUG_SHOW_HINTS && ch.hint ? `<span class="stage-choice-hint">${formatTextWithTime(ch.hint)}</span>` : "";
+      const barHtml = isTarget ? `<div class="override-progress" id="overrideBar"></div>` : "";
+      btn.innerHTML = labelHtml + hintHtml + barHtml;
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const clicksNeeded = ovActive ? (ov.resistClicksNeeded || (ov.doubleClickToResist ? 2 : 0)) : 0;
+        if (isResist && clicksNeeded > 1) {
+          activeCutscene.resistCount += 1;
+          const remain = clicksNeeded - activeCutscene.resistCount;
+          if (remain > 0) {
+            btn.classList.remove("shake");
+            void btn.offsetWidth;
+            btn.classList.add("shake");
+            const lbl = btn.querySelector(".choice-label-text");
+            if (lbl) lbl.textContent = `${formatTextWithTime(ch.label || "")}（再连点 ${remain} 次挣脱）`;
+            return;
+          }
+        }
+        applyStageChoice(ch);
+      });
+      stageChoicesEl.appendChild(btn);
+    });
+
+    if (ovActive) {
+      const totalMs = (ov.countdownSec || 5) * 1000;
+      let elapsed = 0;
+      const bar = document.getElementById("overrideBar");
+      stageTimers.override = setInterval(() => {
+        elapsed += 100;
+        const pct = Math.max(0, 100 - (elapsed / totalMs) * 100);
+        if (bar) bar.style.width = pct + "%";
+        if (elapsed >= totalMs) {
+          clearInterval(stageTimers.override);
+          stageTimers.override = null;
+          showToast("呼吸倒计时结束，惯性选择了诱导项");
+          applyStageChoice(step.choices[ov.targetIndex]);
+        }
+      }, 100);
+    }
+  } else {
+    cutsceneHint.textContent = (step.end || index >= steps.length - 1) ? "轻触返回微信 ▸" : "轻触屏幕继续 ▸";
+  }
 }
 
-function renderCutsceneLine() {
-  if (!activeCutscene) return;
-  const { act, index } = activeCutscene;
-  const line = (act.lines || [])[index];
-  if (!line) {
-    finishCutscene();
-    return;
+function applyBufferedStageChoice(ch, act) {
+  if (!ch) return;
+  if (ch.setFlags) Object.assign(gameState.flags, ch.setFlags);
+  if (ch.incFlags) {
+    for (const [k, d] of Object.entries(ch.incFlags)) gameState.flags[k] = (gameState.flags[k] || 0) + d;
   }
-  cutsceneSpeaker.textContent = line.speaker || "";
-  cutsceneText.textContent = formatTextWithTime(line.text || "");
-  cutsceneHint.textContent = index < act.lines.length - 1 ? "轻触屏幕继续 ▸" : "轻触返回微信 ▸";
+  if (ch.effects?.flags) {
+    for (const [k, v] of Object.entries(ch.effects.flags)) {
+      if (typeof v === "string" && /^[+-]\d+$/.test(v)) gameState.flags[k] = (gameState.flags[k] || 0) + parseInt(v, 10);
+      else gameState.flags[k] = v;
+    }
+  }
+  const stressDelta = (ch.stressDelta || 0) + (ch.effects?.stress || 0);
+  if (stressDelta) gameState.stress = Math.max(0, Math.min(100, gameState.stress + stressDelta));
+  const moneyDelta = (ch.moneyDelta || 0) + (ch.effects?.money || 0);
+  if (moneyDelta) {
+    recordTransaction(moneyDelta, ch.ledgerTitle || act.title || "现场支出", act.timeLabel || "", false, {
+      allowOverdraft: Boolean(ch.allowOverdraft || act.allowOverdraft)
+    });
+  }
 }
 
 function finishCutscene() {
   if (!activeCutscene) return;
-  const { actionId, act } = activeCutscene;
+  const { actionId, act, bufferedEffects } = activeCutscene;
   activeCutscene = null;
 
-  VN_CH35.stopCamMedia();
-  cutsceneModal.classList.remove("show");
-  cutsceneMedia.innerHTML = "";
+  clearStageTimers();
+  AudioManager.stopAll(250);
+  if (stageIntroCard) stageIntroCard.classList.remove("show");
+  if (stageNotifBanner) stageNotifBanner.classList.remove("show");
+  if (stagePhoneUi) { stagePhoneUi.classList.add("hidden"); stagePhoneUi.innerHTML = ""; }
+  if (stageChoicesEl) stageChoicesEl.innerHTML = "";
+  if (cutsceneModal.classList.contains("show")) {
+    cutsceneModal.classList.remove("show");
+    cutsceneModal.classList.add("closing");
+    stageTimers.closeModal = setTimeout(() => {
+      stageTimers.closeModal = null;
+      cutsceneModal.classList.remove("closing");
+      if (!activeCutscene) cutsceneMedia.innerHTML = "";
+    }, 220);
+  } else {
+    cutsceneMedia.innerHTML = "";
+  }
 
-  if (act.chapterNode) return completeChapterAction(actionId,act);
-  gameState.pendingActions = gameState.pendingActions.filter((id) => id !== actionId);
+  for (const ch of bufferedEffects || []) applyBufferedStageChoice(ch, act);
+
+  if (act.aftermath?.advanceTime) {
+    gameState.gameTime = act.aftermath.advanceTime;
+    updateGameTimeUI();
+  }
+  if (act.aftermath?.moneyDelta) {
+    recordTransaction(act.aftermath.moneyDelta, act.title || "现场结算", "现场余波", false, {
+      allowOverdraft: Boolean(act.allowOverdraft)
+    });
+  }
+
+  if (act.chapterNode) return completeChapterAction(actionId, act);
   if (!gameState.doneActions.includes(actionId)) gameState.doneActions.push(actionId);
   gameState.actionCounts[actionId] = (gameState.actionCounts[actionId] || 0) + 1;
+  if (actionId === "act_xiaotao_massage") {
+    const curCredits = Math.max(1, Number(gameState.flags.xt_massage_credits || 1));
+    const leftCredits = curCredits - 1;
+    gameState.flags.xt_massage_credits = leftCredits;
+    if (leftCredits <= 0) {
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== actionId);
+    }
+  } else if (actionId === "act_baibing_clinic") {
+    const doneNow = Number(gameState.actionCounts[actionId] || 0);
+    const curCredits = Math.max(1, Number(gameState.flags.bb_clinic_credits || 1));
+    const leftCredits = Math.max(0, Math.min(4 - doneNow, curCredits - 1));
+    gameState.flags.bb_clinic_credits = leftCredits;
+    if (leftCredits <= 0 || doneNow >= 4) {
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== actionId);
+    }
+  } else {
+    gameState.pendingActions = gameState.pendingActions.filter((id) => id !== actionId);
+  }
 
   if (act.advanceTime) {
     gameState.gameTime = act.advanceTime;
@@ -416,30 +2597,63 @@ function finishCutscene() {
   }
 
   if (act.rewardMoney) {
-    recordTransaction(
-      Number(act.rewardMoney),
-      act.rewardTitle || `返还 · ${act.title}`,
-      act.rewardNote || "按约返还",
-      true
-    );
+    const receiptKey = actionId === "act_baibing_clinic"
+      ? `clinic_refund_${gameState.actionCounts[actionId]}`
+      : `${actionId}_reward_${gameState.actionCounts[actionId]}`;
+    gameState.receiptKeys = gameState.receiptKeys || {};
+    const allowClinicRefund = actionId !== "act_baibing_clinic" || gameState.actionCounts[actionId] <= 4;
+    if (allowClinicRefund && !gameState.receiptKeys[receiptKey]) {
+      gameState.receiptKeys[receiptKey] = true;
+      recordTransaction(
+        Number(act.rewardMoney),
+        act.rewardTitle || `返还 · ${act.title}`,
+        act.rewardNote || "按约返还",
+        true
+      );
+    }
+  }
+  if (actionId === "act_baibing_clinic") {
+    gameState.flags.bb_ch2_4th_booked = false;
+    if ((gameState.actionCounts[actionId] || 0) >= 4) {
+      gameState.flags.bb_ch2_complete = true;
+    }
   }
 
+  if (act.setFlags) Object.assign(gameState.flags, act.setFlags);
+  if (act.incFlags) {
+    for (const [k, d] of Object.entries(act.incFlags)) gameState.flags[k] = (gameState.flags[k] || 0) + d;
+  }
   applyEffectsObj(act.effects);
   triggerOtherConfig(act.triggerOther);
   saveGame();
   syncWorldState(true);
-  if (act.finishToast) showToast(act.finishToast);
+  if (act.finishToast) showToast(formatTextWithTime(act.finishToast));
 }
 
 cutsceneStage.addEventListener("click", (e) => {
-  if (e.target.id === "cutsceneSkipBtn") return;
-  if (!activeCutscene) return;
+  if (e.target.id === "cutsceneSkipBtn" || e.target.closest("#stageChoices")) return;
+  if (!activeCutscene || activeCutscene.inIntro) return;
+  const curStep = activeCutscene.steps[activeCutscene.index];
+  if (curStep?.choices && curStep.choices.length > 0) return;
+  if (curStep?.end) {
+    finishCutscene();
+    return;
+  }
   activeCutscene.index += 1;
   renderCutsceneLine();
 });
 
 document.getElementById("cutsceneSkipBtn").addEventListener("click", (e) => {
   e.stopPropagation();
+  if (!activeCutscene) return;
+  const nextChoiceIdx = activeCutscene.steps.findIndex(
+    (s, i) => i >= activeCutscene.index && Array.isArray(s.choices) && s.choices.length > 0
+  );
+  if (nextChoiceIdx >= 0) {
+    activeCutscene.index = nextChoiceIdx;
+    renderCutsceneLine();
+    return;
+  }
   finishCutscene();
 });
 
@@ -454,14 +2668,18 @@ function syncUnlockedChats(notify = true) {
       st.updatedAt = Date.now();
       st.unread = cfg.initialUnread ?? 1;
       if (cfg.unlockNotice) {
-        st.history.push({ id: `m_${msgSeq++}`, type: "notice", text: cfg.unlockNotice });
-        st.lastMsg = cfg.initialPreview || cfg.unlockNotice;
+        const noticeFormatted = formatTextWithTime(cfg.unlockNotice);
+        st.history.push({ id: `m_${msgSeq++}`, type: "notice", text: noticeFormatted });
+        st.lastMsg = formatTextWithTime(cfg.initialPreview || cfg.unlockNotice);
       }
       changed = true;
-      if (notify) showToast(`新群聊：${cfg.name}`);
-      if (cfg.autoPlayOnUnlock && cfg.startNode && !st.started) {
-        st.started = true;
-        setTimeout(() => playNode(id, cfg.startNode), 600);
+      if (notify) showToast(`新群聊：${formatTextWithTime(cfg.name)}`);
+      if (cfg.autoPlayOnUnlock && cfg.startNode && !st.started && !st.doneNodes.includes(cfg.startNode)) {
+        st.pendingTriggers = st.pendingTriggers || [];
+        if (!st.pendingTriggers.some((t) => t.nodeId === cfg.startNode)) {
+          st.pendingTriggers.push({ nodeId: cfg.startNode, allowBeforeStart: true, waitReply: false, delay: 600, autoUnlockStart: true, fireAt: Date.now() + 600 });
+        }
+        setTimeout(() => consumeScheduledTrigger(id, cfg.startNode), 600);
       }
     }
   });
@@ -471,10 +2689,27 @@ function syncUnlockedChats(notify = true) {
   }
 }
 
+function consumeScheduledTrigger(charId, nodeId) {
+  if (!gameReady || gameState.chapterRun) return;
+  const st = gameState.chars[charId];
+  if (!st || !st.unlocked) return;
+  if (st.doneNodes.includes(nodeId) || st.activeNode === nodeId || st.playing) {
+    st.pendingTriggers = (st.pendingTriggers || []).filter((t) => t.nodeId !== nodeId);
+    return;
+  }
+  const idx = (st.pendingTriggers || []).findIndex((t) => t.nodeId === nodeId);
+  if (idx < 0) return;
+  st.pendingTriggers.splice(idx, 1);
+  st.started = true;
+  saveGame();
+  playNode(charId, nodeId);
+}
+
 // ====== 底部三栏切换 ======
 const TAB_TITLES = { contacts: "联系人", moments: "朋友圈", wallet: "余额" };
 
 function switchTab(tabName) {
+  if (!gameReady) return;
   activeTab = tabName;
   listHeaderTitle.textContent = TAB_TITLES[tabName] || "微信";
 
@@ -487,9 +2722,10 @@ function switchTab(tabName) {
   document.getElementById("tabWallet").classList.toggle("active", tabName === "wallet");
 
   if (tabName === "moments") {
+    const wasUnread = Boolean(gameState.hasUnreadMoment);
     gameState.hasUnreadMoment = false;
     tabMomentsDot.classList.add("hidden");
-    saveGame();
+    if (wasUnread) saveGame();
     renderGlobalMoments();
   } else if (tabName === "wallet") {
     renderWallet();
@@ -511,7 +2747,7 @@ function syncUnlockedMoments(markUnread = true) {
     (cfg.moments || []).forEach((post, idx) => {
       if (!post.condition) return;
       const key = post.id || `${charId}_${idx}`;
-      if (checkCondition(post.condition, charId) && !gameState.momentUnlockTimes[key]) {
+      if (isMomentUnlocked(post, charId) && !gameState.momentUnlockTimes[key]) {
         gameState.momentUnlockTimes[key] = now + offset++;
         newlyUnlocked = true;
       }
@@ -528,15 +2764,47 @@ function syncUnlockedMoments(markUnread = true) {
   }
 }
 
-function handleMomentLike(post, postKey, charId) {
+function isPlayerLikeEntry(u) {
+  if (u === "我" || u === "{{me}}") return true;
+  if (typeof u === "string" && gameState.names?.me) {
+    return formatTextWithTime(u) === gameState.names.me;
+  }
+  return false;
+}
+
+async function handleMomentLike(post, postKey, charId) {
+  if (!isMomentUnlocked(post, charId) || staleTabLocked || saveCorruptedLocked) return;
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
-  const wasLiked = gameState.likedMoments[postKey] !== undefined
-    ? gameState.likedMoments[postKey]
-    : (post.likes || []).includes("我");
+  const hadLikedKey = Object.prototype.hasOwnProperty.call(gameState.likedMoments, postKey);
+  const prevLikedVal = gameState.likedMoments[postKey];
+  const wasLiked = prevLikedVal !== undefined
+    ? prevLikedVal
+    : (post.likes || []).some(isPlayerLikeEntry);
 
   const nowLiked = !wasLiked;
   gameState.likedMoments[postKey] = nowLiked;
+
+  if (gameState.chapterRun?.ending) {
+    const savedOk = await saveGame();
+    if (!savedOk || staleTabLocked) {
+      if (hadLikedKey) gameState.likedMoments[postKey] = prevLikedVal;
+      else delete gameState.likedMoments[postKey];
+    } else if (nowLiked) {
+      showToast("本周目已达成结局，点赞不再变动通关数值");
+    }
+    if (activeTab === "moments") renderGlobalMoments();
+    if (viewMoments.classList.contains("active") && momentsCharId) {
+      renderSingleMomentsFeed(momentsCharId);
+    }
+    return;
+  }
+
+  const prevRewarded = gameState.likeRewarded[postKey];
+  const prevAffection = st ? st.affection : 0;
+  const prevStress = gameState.stress;
+  const prevFlags = { ...gameState.flags };
+  let pendingToastText = "";
 
   if (nowLiked && !gameState.likeRewarded[postKey]) {
     gameState.likeRewarded[postKey] = true;
@@ -561,15 +2829,35 @@ function handleMomentLike(post, postKey, charId) {
         parts.push(`压力 ${effect.stress > 0 ? "+" : ""}${effect.stress}`);
       }
       if (effect.flag) gameState.flags[effect.flag] = true;
+      if (effect.setFlags) Object.assign(gameState.flags, effect.setFlags);
+      if (effect.incFlags) {
+        for (const [k, d] of Object.entries(effect.incFlags)) gameState.flags[k] = (gameState.flags[k] || 0) + d;
+      }
       if (effect.toast) {
-        showToast(effect.toast + (parts.length ? `（${parts.join("，")}）` : ""));
+        pendingToastText = formatTextWithTime(effect.toast) + (parts.length ? `（${parts.join("，")}）` : "");
       } else if (parts.length) {
-        showToast(`已点赞 · ${parts.join("，")}`);
+        pendingToastText = `已点赞 · ${parts.join("，")}`;
       }
     }
   }
 
-  saveGame();
+  const savedOk = await saveGame();
+  if (!savedOk || staleTabLocked) {
+    if (hadLikedKey) gameState.likedMoments[postKey] = prevLikedVal;
+    else delete gameState.likedMoments[postKey];
+    if (prevRewarded === undefined) delete gameState.likeRewarded[postKey];
+    else gameState.likeRewarded[postKey] = prevRewarded;
+    if (st) st.affection = prevAffection;
+    gameState.stress = prevStress;
+    gameState.flags = prevFlags;
+    if (activeTab === "moments") renderGlobalMoments();
+    if (viewMoments.classList.contains("active") && momentsCharId) {
+      renderSingleMomentsFeed(momentsCharId);
+    }
+    return;
+  }
+
+  if (pendingToastText) showToast(pendingToastText);
   syncWorldState(true);
   if (activeTab === "moments") renderGlobalMoments();
   if (viewMoments.classList.contains("active") && momentsCharId) {
@@ -584,9 +2872,9 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
 
   const isLiked = gameState.likedMoments[postKey] !== undefined
     ? gameState.likedMoments[postKey]
-    : (post.likes || []).includes("我");
+    : (post.likes || []).some(isPlayerLikeEntry);
 
-  const baseLikes = (post.likes || []).filter((u) => u !== "我");
+  const baseLikes = (post.likes || []).filter((u) => !isPlayerLikeEntry(u)).map((u) => formatTextWithTime(u));
   const displayLikes = isLiked ? [...baseLikes, "我"] : baseLikes;
 
   const imgsHtml = (post.images || []).map((src) => `<img src="${src}" alt="朋友圈图片" />`).join("");
@@ -599,7 +2887,7 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
     if (hasLikes) interactHtml += `<div class="moment-likes">♡ ${displayLikes.join("，")}</div>`;
     if (hasComments) {
       interactHtml += `<div class="moment-comments">` +
-        post.comments.map((c) => `<div class="moment-comment-item"><span class="moment-comment-user">${c.user}</span>：${c.text}</div>`).join("") +
+        post.comments.map((c) => `<div class="moment-comment-item"><span class="moment-comment-user">${formatTextWithTime(c.user)}</span>：${formatTextWithTime(c.text)}</div>`).join("") +
         `</div>`;
     }
     interactHtml += `</div>`;
@@ -608,11 +2896,11 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
   card.innerHTML = `
     <div class="moment-post-avatar" style="background-image: url('${cfg.avatar}')"></div>
     <div class="moment-post-body">
-      <div class="moment-post-author">${cfg.name}</div>
+      <div class="moment-post-author">${formatTextWithTime(cfg.name)}</div>
       <div class="moment-post-text">${formatTextWithTime(post.text)}</div>
       ${imgsHtml ? `<div class="moment-post-images">${imgsHtml}</div>` : ""}
       <div class="moment-post-meta">
-        <span>${post.displayTime || post.time || "刚刚"}</span>
+        <span>${formatTextWithTime(post.displayTime || post.time || "刚刚")}</span>
         <button class="moment-like-btn ${isLiked ? "liked" : ""}">${isLiked ? "♥ 已赞" : "♡ 赞"}</button>
       </div>
       ${interactHtml}
@@ -649,7 +2937,7 @@ function renderGlobalMoments() {
   Object.entries(storyData.characters || {}).forEach(([charId, cfg]) => {
     if (cfg.isGroup) return;
     (cfg.moments || []).forEach((post, idx) => {
-      if (!checkCondition(post.condition, charId)) return;
+      if (!isMomentUnlocked(post, charId)) return;
       const postKey = post.id || `${charId}_${idx}`;
       const sortKey = post.condition
         ? (gameState.momentUnlockTimes[postKey] || 1000000 + (post.order || 0))
@@ -688,7 +2976,7 @@ function renderChatList() {
     const item = document.createElement("div");
     item.className = "chat-item";
     item.dataset.charId = charId;
-    const pending = gameState.chapterRun && st.pendingOptions.length
+    const pending = st.pendingOptions && st.pendingOptions.length
       ? '<span class="at-mention">[待回复]</span>' : "";
     item.innerHTML = `
       <div class="list-avatar-wrap">
@@ -697,15 +2985,31 @@ function renderChatList() {
       </div>
       <div class="chat-item-info">
         <div class="chat-item-top">
-          <div class="chat-item-name">${cfg.name}<span class="chat-item-role">${cfg.role || ""}</span></div>
+          <div class="chat-item-name">${formatTextWithTime(cfg.name)}<span class="chat-item-role">${formatTextWithTime(cfg.role || "")}</span></div>
           <div class="chat-item-time">${st.lastTime || ""}</div>
         </div>
-        <div class="chat-item-preview">${pending}${mentionHtml}${st.lastMsg || "点击开始聊天"}</div>
+        <div class="chat-item-preview">${pending}${mentionHtml}${formatTextWithTime(st.lastMsg || "点击开始聊天")}</div>
       </div>
     `;
     item.addEventListener("click", () => openChat(charId));
     chatListEl.appendChild(item);
   });
+
+  // P2-03: keep the persistent Ch3-5 retry banner across chat-list re-renders
+  if (extraChaptersFailed && !gameState.chapterRun) {
+    const banner = document.createElement("div");
+    banner.id = "extraRetryBanner";
+    banner.className = "action-card";
+    banner.style.margin = "8px 12px";
+    banner.innerHTML = `
+      <div class="action-info">
+        <div class="action-title">第 3–5 章扩展剧情加载失败</div>
+        <div class="action-meta">前两章可继续浏览，进入第三章前请先重试加载（本地存档已保留）</div>
+      </div>
+      <button class="action-go-btn" id="extraRetryBtn">重试加载</button>`;
+    chatListEl.prepend(banner);
+    banner.querySelector("#extraRetryBtn").addEventListener("click", () => location.reload());
+  }
 
   if (totalUnread > 0) {
     tabUnreadBadge.textContent = totalUnread > 99 ? "99+" : String(totalUnread);
@@ -721,6 +3025,9 @@ function resolveSender(chatCfg, sender) {
     return { name: chatCfg.name, avatar: chatCfg.avatar, charId: chatCfg.isGroup ? null : activeCharId };
   }
   if (typeof sender === "string") {
+    if (sender === "system") {
+      return { name: "系统留存", avatar: chatCfg.avatar, charId: null };
+    }
     if (storyData.characters[sender] && !storyData.characters[sender].isGroup) {
       return { name: storyData.characters[sender].name, avatar: storyData.characters[sender].avatar, charId: sender };
     }
@@ -738,11 +3045,37 @@ function scrollToBottom(smooth = true) {
 }
 
 function stopCurrentVoice() {
-  if (activeVoice.audio) { activeVoice.audio.pause(); activeVoice.audio.currentTime = 0; }
-  if (activeVoice.timer) clearTimeout(activeVoice.timer);
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  if (activeVoice.bubbleEl) activeVoice.bubbleEl.classList.remove("playing");
-  activeVoice = { audio: null, timer: null, bubbleEl: null };
+  AudioManager.stopVoice();
+}
+
+function buildRecorderShotCard(meta = {}) {
+  const sec = Number(meta.durationSec || 25);
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+  const ss = String(sec % 60).padStart(2, "0");
+  const card = document.createElement("div");
+  card.className = "recorder-shot-card";
+  const heights = [6, 12, 18, 10, 22, 16, 24, 14, 20, 9, 17, 23, 13, 19, 11, 15, 8, 12];
+  const waveHtml = heights.map((h) => `<span style="height:${h}px"></span>`).join("");
+  card.innerHTML = `
+    <div class="recorder-shot-top"><span>● REC · 已保存</span><span>${formatTextWithTime(meta.subtitle || "原始音频加密备份")}</span></div>
+    <div class="recorder-shot-time">${mm}:${ss}</div>
+    <div class="recorder-shot-wave">${waveHtml}</div>
+    <div class="recorder-shot-file">${formatTextWithTime(meta.filename || "茶水间备份_原始录音.m4a")}</div>
+  `;
+  return card;
+}
+
+function openRecorderPreview(meta) {
+  let overlay = document.querySelector(".image-preview-overlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.className = "image-preview-overlay";
+    overlay.addEventListener("click", () => overlay.classList.remove("show"));
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML = "";
+  overlay.appendChild(buildRecorderShotCard(meta));
+  overlay.classList.add("show");
 }
 
 function openImagePreview(src) {
@@ -750,10 +3083,10 @@ function openImagePreview(src) {
   if (!overlay) {
     overlay = document.createElement("div");
     overlay.className = "image-preview-overlay";
-    overlay.innerHTML = `<img src="" alt="大图预览" />`;
     overlay.addEventListener("click", () => overlay.classList.remove("show"));
     document.body.appendChild(overlay);
   }
+  overlay.innerHTML = `<img src="" alt="大图预览" />`;
   overlay.querySelector("img").src = src;
   overlay.classList.add("show");
 }
@@ -790,12 +3123,19 @@ function applyEffectsObj(eff, charId) {
   }
   if (eff.flag) gameState.flags[eff.flag] = true;
   if (eff.flag2) gameState.flags[eff.flag2] = true;
+  if (eff.incFlags) {
+    for (const [k, d] of Object.entries(eff.incFlags)) gameState.flags[k] = (gameState.flags[k] || 0) + d;
+  }
 }
 
 function triggerOtherConfig(triggerCfg) {
   if (!triggerCfg) return;
   const list = Array.isArray(triggerCfg) ? triggerCfg : [triggerCfg];
   list.forEach((t) => enqueueTrigger(t.charId, t.nodeId, t));
+}
+
+function isPastRecallSafeWindow(elapsedSec, safeSec = 5) {
+  return elapsedSec > safeSec;
 }
 
 function handlePlayerRecall(charId, msgId) {
@@ -825,19 +3165,26 @@ function handlePlayerRecall(charId, msgId) {
     if (oldEl) oldEl.replaceWith(createMessageNode(noticeItem, charId, false));
   }
 
-  renderChatList();
-  saveGame();
-
   let nextNode = null;
   if (ch.caught) {
     nextNode = ch.onCaughtRecall || ch.onCloseCall || ch.onSafeRecall;
-  } else if (elapsedSec <= (ch.safeWindowSec ?? 5)) {
+  } else if (!isPastRecallSafeWindow(elapsedSec, ch.safeWindowSec ?? 5)) {
     nextNode = ch.onSafeRecall;
   } else {
     nextNode = ch.onCloseCall || ch.onSafeRecall;
   }
 
-  if (nextNode) setTimeout(() => playNode(charId, nextNode), 450);
+  if (nextNode && !st.doneNodes.includes(nextNode)) {
+    st.pendingTriggers = st.pendingTriggers || [];
+    if (!st.pendingTriggers.some((t) => t.nodeId === nextNode)) {
+      st.pendingTriggers.push({ nodeId: nextNode, allowBeforeStart: true, waitReply: false, delay: 450, recallFollowup: true, fireAt: Date.now() + 450 });
+    }
+  }
+
+  renderChatList();
+  saveGame();
+
+  if (nextNode) setTimeout(() => consumeScheduledTrigger(charId, nextNode), 450);
   syncWorldState(true);
 }
 
@@ -859,7 +3206,37 @@ function resolveRecallTimeout(charId, item) {
   syncWorldState(true);
 }
 
+function expirePendingRecallItems(charId = null) {
+  const now = Date.now();
+  let changed = false;
+  const targets = charId ? [[charId, gameState.chars[charId]]] : Object.entries(gameState.chars || {});
+  targets.forEach(([cid, st]) => {
+    if (!st || !Array.isArray(st.history)) return;
+    const cfg = storyData?.characters?.[cid];
+    st.history.forEach((item, idx) => {
+      if (item && item.recallPhase === "visible" && item.recallAt && now >= item.recallAt) {
+        const senderName = cfg ? resolveSender(cfg, item.recallSender || item.sender).name : "对方";
+        const noticeText = `"${senderName}" 撤回了一条消息`;
+        st.history[idx] = { id: item.id, type: "notice", text: noticeText, nodeMsgKey: item.nodeMsgKey, recallPhase: "recalled" };
+        if (idx === st.history.length - 1) st.lastMsg = "[撤回了一条消息]";
+        if (activeCharId === cid) {
+          const oldEl = chatBox.querySelector(`[data-msg-id="${item.id}"]`);
+          if (oldEl) oldEl.replaceWith(createMessageNode({ type: "notice", text: noticeText }, cid, false));
+        }
+        changed = true;
+      }
+    });
+  });
+  if (changed) {
+    renderChatList();
+    saveGame();
+  }
+  return changed;
+}
+
 function tickRecallChallenges() {
+  if (!gameReady) return;
+  expirePendingRecallItems();
   const now = Date.now();
   let dirty = false;
 
@@ -883,7 +3260,7 @@ function tickRecallChallenges() {
         if (btn) btn.textContent = `撤回 ${Math.ceil(maxSec - elapsedSec)}s`;
       }
 
-      if (!ch.caught && elapsedSec >= safeSec) {
+      if (!ch.caught && isPastRecallSafeWindow(elapsedSec, safeSec)) {
         const checksDue = Math.floor((elapsedSec - safeSec) / intervalSec) + 1;
         if (checksDue > (ch.checksDone || 0)) {
           ch.checksDone = checksDue;
@@ -910,20 +3287,23 @@ function createMessageNode(item, charId, animate = false) {
   if (item.type === "time_divider") {
     const div = document.createElement("div");
     div.className = `time-divider ${animate ? "animate-in" : ""}`;
-    div.textContent = item.text;
+    div.textContent = formatSavedText(item.text);
     return div;
   }
 
   if (item.type === "notice") {
     const div = document.createElement("div");
     div.className = `system-notice ${animate ? "animate-in" : ""}`;
-    div.textContent = item.text;
+    div.textContent = formatSavedText(item.text);
     return div;
   }
 
   const side = item.side || "left";
   const msgEl = document.createElement("div");
-  msgEl.className = `message ${side} ${animate ? "animate-in" : ""}`;
+  msgEl.className = `message ${side} ${animate ? "animate-in" : ""}${animate && item._fadeDelayMs ? " ch35-fade-in" : ""}`;
+  if (animate && item._fadeDelayMs && msgEl.style) {
+    msgEl.style.animationDelay = `${item._fadeDelayMs}ms`;
+  }
   msgEl.dataset.msgId = item.id;
 
   const senderInfo = side === "left" ? resolveSender(cfg, item.sender) : null;
@@ -955,27 +3335,70 @@ function createMessageNode(item, charId, animate = false) {
   if (item.type === "transfer") {
     const amount = Number(item.amount || 0);
     const amountText = `¥${amount.toFixed(2)}`;
+    const isErroneous = isErroneousOvertimeTransfer(charId, item);
+    if (isErroneous && !item.accepted && !item.voided) {
+      item.voided = true;
+      item.note = "已作废（旧版误发）";
+    }
+    const isVoided = Boolean(item.voided);
+    const isDuplicate = Boolean(item.duplicate);
+    const isLocked = isVoided || isDuplicate || Boolean(item.accepted);
     const card = document.createElement("div");
-    card.className = `transfer-card ${item.accepted ? "accepted" : ""}`;
+    card.className = `transfer-card ${isLocked ? "accepted" : ""} ${(isVoided || isDuplicate) ? "voided" : ""}`.trim();
 
     const defaultNote = side === "left"
       ? (item.accepted ? "已收款" : "点击收款")
       : (item.accepted ? "对方已收款" : "转账给对方");
+    const iconText = isVoided ? "✕" : (isDuplicate ? "—" : (item.accepted ? "✓" : "⇄"));
+    const noteDisplay = isVoided
+      ? (item.note || "已作废（旧版误发）")
+      : (isDuplicate
+        ? (item.note || "重复转账（已作废）")
+        : (item.accepted ? (side === "left" ? "已收款" : "对方已收款") : (item.note || defaultNote)));
 
     card.innerHTML = `
       <div class="transfer-main">
-        <div class="transfer-icon">${item.accepted ? "✓" : "⇄"}</div>
+        <div class="transfer-icon">${iconText}</div>
         <div class="transfer-info">
           <div class="transfer-amount">${amountText}</div>
-          <div class="transfer-note">${item.accepted ? (side === "left" ? "已收款" : "对方已收款") : (item.note || defaultNote)}</div>
+          <div class="transfer-note">${noteDisplay}</div>
         </div>
       </div>
       <div class="transfer-footer">微信转账</div>
     `;
 
-    if (side === "left" && !item.accepted) {
+    if (side === "left" && !isLocked) {
       card.addEventListener("click", () => {
-        if (item.accepted) return;
+        if (item.accepted || item.voided || item.duplicate) return;
+        if (gameState.chapterRun?.ending) {
+          showToast("本周目已达成结局，历史未领转账已封存");
+          return;
+        }
+        if (isErroneousOvertimeTransfer(charId, item)) {
+          item.voided = true;
+          item.accepted = false;
+          item.note = "已作废（旧版误发）";
+          card.classList.add("accepted", "voided");
+          card.querySelector(".transfer-icon").textContent = "✕";
+          card.querySelector(".transfer-note").textContent = item.note;
+          showToast("该笔旧版误发转账已作废");
+          saveGame();
+          return;
+        }
+        const txKey = getTransferIdempotencyKey(charId, item);
+        gameState.receiptKeys = gameState.receiptKeys || {};
+        if (hasTransferReceipt(charId, item.nodeId, amount, item.note)) {
+          item.duplicate = true;
+          item.accepted = false;
+          item.note = "重复转账（已作废）";
+          card.classList.add("accepted", "voided");
+          card.querySelector(".transfer-icon").textContent = "—";
+          card.querySelector(".transfer-note").textContent = item.note;
+          showToast("该笔转账已领取，不可重复收款");
+          saveGame();
+          return;
+        }
+        gameState.receiptKeys[txKey] = true;
         item.accepted = true;
         card.classList.add("accepted");
         card.querySelector(".transfer-icon").textContent = "✓";
@@ -1032,36 +3455,12 @@ function createMessageNode(item, charId, animate = false) {
 
     bubbleEl.addEventListener("click", () => {
       if (!item.read) { item.read = true; dotEl.classList.add("read"); saveGame(); }
-      if (activeVoice.bubbleEl === bubbleEl) { stopCurrentVoice(); return; }
-      stopCurrentVoice();
-      bubbleEl.classList.add("playing");
-
-      if (item.audio) {
-        const audio = new Audio(item.audio);
-        activeVoice = { audio, timer: null, bubbleEl };
-        audio.addEventListener("ended", stopCurrentVoice);
-        audio.play().catch(() => {
-          if (item.transcript && "speechSynthesis" in window) {
-            const utter = new SpeechSynthesisUtterance(formatTextWithTime(item.transcript));
-            utter.lang = "zh-CN";
-            utter.onend = stopCurrentVoice;
-            utter.onerror = stopCurrentVoice;
-            activeVoice = { audio: null, timer: setTimeout(stopCurrentVoice, Math.max(duration * 1000 + 2000, 5000)), bubbleEl };
-            window.speechSynthesis.speak(utter);
-          } else {
-            activeVoice.timer = setTimeout(stopCurrentVoice, duration * 1000);
-          }
-        });
-      } else if (item.transcript && "speechSynthesis" in window) {
-        const utter = new SpeechSynthesisUtterance(formatTextWithTime(item.transcript));
-        utter.lang = "zh-CN";
-        utter.onend = stopCurrentVoice;
-        utter.onerror = stopCurrentVoice;
-        activeVoice = { audio: null, timer: setTimeout(stopCurrentVoice, Math.max(duration * 1000 + 2000, 5000)), bubbleEl };
-        window.speechSynthesis.speak(utter);
-      } else {
-        activeVoice = { audio: null, timer: setTimeout(stopCurrentVoice, duration * 1000), bubbleEl };
-      }
+      AudioManager.playVoice({
+        src: item.audio || item.src || "",
+        bubbleEl,
+        duration,
+        transcript: item.transcript || ""
+      });
     });
 
     if (transcribeBtn && transcriptEl) {
@@ -1078,22 +3477,31 @@ function createMessageNode(item, charId, animate = false) {
     }
     contentHost.appendChild(wrapper);
   } else if (item.type === "image") {
-    const makeImgPh = () => {
-      const ph = document.createElement("div");
-      ph.className = "media-placeholder";
-      ph.innerHTML = `<span>🖼️ ${item.placeholder || "待填充照片"}</span><span class="ph-path">${item.src || "未指定路径"}</span>`;
-      return ph;
-    };
-    if (!item.src) {
-      contentHost.appendChild(makeImgPh());
+    const recMeta = item.recorderCard || (item.src === "media/ayi_record_28s_phone.jpg"
+      ? { durationSec: 25, filename: "茶水间备份_原始录音.m4a", subtitle: "原始音频加密备份" }
+      : null);
+    if (recMeta) {
+      const card = buildRecorderShotCard(recMeta);
+      card.addEventListener("click", () => openRecorderPreview(recMeta));
+      contentHost.appendChild(card);
     } else {
-      const img = document.createElement("img");
-      img.className = "msg-image";
-      img.src = item.src;
-      img.onload = () => scrollToBottom(false);
-      img.onerror = () => img.replaceWith(makeImgPh());
-      img.addEventListener("click", () => openImagePreview(item.src));
-      contentHost.appendChild(img);
+      const makeImgPh = () => {
+        const ph = document.createElement("div");
+        ph.className = "media-placeholder";
+        ph.innerHTML = `<span>🖼️ ${formatTextWithTime(item.placeholder || "待填充照片")}</span><span class="ph-path">${item.src || "未指定路径"}</span>`;
+        return ph;
+      };
+      if (!item.src) {
+        contentHost.appendChild(makeImgPh());
+      } else {
+        const img = document.createElement("img");
+        img.className = "msg-image";
+        img.src = item.src;
+        img.onload = () => scrollToBottom(false);
+        img.onerror = () => img.replaceWith(makeImgPh());
+        img.addEventListener("click", () => openImagePreview(item.src));
+        contentHost.appendChild(img);
+      }
     }
   } else if (item.type === "video") {
     const makeVidPh = () => {
@@ -1136,16 +3544,20 @@ function createMessageNode(item, charId, animate = false) {
   } else {
     const bubble = document.createElement("div");
     bubble.className = "bubble";
-    bubble.textContent = item.text;
+    bubble.textContent = formatSavedText(item.text);
     contentHost.appendChild(bubble);
 
-    if (side === "left" && item.screenshotFlag && !item.recalled) {
+    const isTimedRecall = isTimedRecallScreenshotFlag(item.screenshotFlag);
+    const recallInvalid = isTimedRecall && (!Number.isFinite(item.recallAt) || Date.now() >= item.recallAt);
+    const recallExpired = Boolean((item.recallAt && Date.now() >= item.recallAt) || recallInvalid);
+    if (side === "left" && item.screenshotFlag && !item.recalled && !recallExpired) {
       const snapBtn = document.createElement("button");
       snapBtn.className = "screenshot-btn";
       snapBtn.textContent = item.screenshotted ? "已截图" : "截图";
       snapBtn.disabled = Boolean(item.screenshotted);
       snapBtn.addEventListener("click", () => {
-        if (item.screenshotted) return;
+        const expiredNow = Boolean((item.recallAt && Date.now() >= item.recallAt) || (isTimedRecall && !Number.isFinite(item.recallAt)));
+        if (item.screenshotted || item.recalled || expiredNow) return;
         item.screenshotted = true;
         gameState.flags[item.screenshotFlag] = true;
         snapBtn.textContent = "已截图";
@@ -1198,8 +3610,12 @@ function pushHistory(charId, item, previewText) {
   }
 
   if (activeCharId === charId) {
-    chatBox.appendChild(createMessageNode(item, charId, true));
-    scrollToBottom(true);
+    if (deferChapterDomRender) {
+      pendingChapterDomMsgs.push({ charId, item });
+    } else {
+      chatBox.appendChild(createMessageNode(item, charId, true));
+      scrollToBottom(true);
+    }
   } else if (item.side === "left" || item.chapterNotice) {
     st.unread += 1;
     if (item.mentionMe) st.hasMention = true;
@@ -1208,6 +3624,41 @@ function pushHistory(charId, item, previewText) {
   if (!inChapterUpdate) renderChatList();
   saveGame();
   return item;
+}
+
+function getOptionMoneyCost(opt) {
+  if (!opt) return 0;
+  if (opt.transfer && Number(opt.transfer.amount) > 0) return Number(opt.transfer.amount);
+  if (Number(opt.cost) > 0) return Number(opt.cost);
+  if (opt.effects && Number(opt.effects.money) < 0) return Math.abs(Number(opt.effects.money));
+  return 0;
+}
+
+function confirmPendingMassageBeforeCh3(credits) {
+  return new Promise((resolve) => {
+    let mask = document.getElementById("vn-massage-confirm-modal");
+    if (!mask) {
+      mask = document.createElement("div");
+      mask.id = "vn-massage-confirm-modal";
+      mask.className = "vn-modal-mask";
+      document.body.appendChild(mask);
+    }
+    mask.innerHTML = `
+      <div class="vn-name-card">
+        <h3>尚有 ${credits} 次已付费按摩未履约</h3>
+        <p>你已为 ${formatTextWithTime("{{xt}}")} 支付了 ${credits} 次 ¥398 按摩预约（共 ¥${credits * 398}）。直接进入第三章将视作放弃剩余预约，无法退费。</p>
+        <div class="vn-name-actions">
+          <button class="vn-btn vn-btn-secondary" id="vnMassageGoBtn">先去消费按摩</button>
+          <button class="vn-btn vn-btn-primary" id="vnMassageForfeitBtn">放弃预约进入第三章</button>
+        </div>
+      </div>`;
+    mask.classList.remove("hidden");
+    const closeWith = (val) => { mask.classList.add("hidden"); resolve(val); };
+    const goBtn = document.getElementById("vnMassageGoBtn");
+    const forfeitBtn = document.getElementById("vnMassageForfeitBtn");
+    if (goBtn) goBtn.onclick = () => closeWith("go_massage");
+    if (forfeitBtn) forfeitBtn.onclick = () => closeWith("forfeit");
+  });
 }
 
 function renderOptions(charId) {
@@ -1229,35 +3680,135 @@ function renderOptions(charId) {
     const btn = document.createElement("button");
     btn.className = "option-btn";
 
-    const needed = opt.transfer?.amount ?? opt.cost ?? 0;
-    const lackMoney = needed > 0 && gameState.money < needed;
+    const needed = getOptionMoneyCost(opt);
+    const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || charId === "baibing");
+    const lackMoney = needed > 0 && gameState.money < needed && !canOverdraft;
+    const isMissingChapterOpt = Boolean(extraChaptersFailed && isChapterTransitionOption(opt));
 
-    btn.textContent = formatTextWithTime(lackMoney ? `${opt.text}（余额不足，需 ¥${needed}）` : opt.text);
-    btn.disabled = lackMoney;
+    btn.textContent = formatTextWithTime(
+      isMissingChapterOpt
+        ? `${opt.text}（第 3–5 章加载失败，请先重试）`
+        : (lackMoney ? `${opt.text}（余额不足，需 ¥${needed}）` : opt.text)
+    );
+    btn.disabled = lackMoney || isMissingChapterOpt;
 
-    if (!lackMoney) {
+    if (!lackMoney && !isMissingChapterOpt) {
       btn.addEventListener("click", () => handleOptionClick(charId, opt));
+      if (isStaggerGateActive(charId)) {
+        if (!btn.dataset) btn.dataset = {};
+        btn.dataset.staggerLocked = "1";
+        btn.disabled = true;
+      }
     }
     optionsBar.appendChild(btn);
   });
 }
 
+let activeStaggerGate = null;
+
+function isStaggerGateActive(charId) {
+  return Boolean(activeStaggerGate && activeStaggerGate.charId === charId && Date.now() < activeStaggerGate.unlockAt);
+}
+
+function clearStaggerOptionGate(revealMessages = false) {
+  if (activeStaggerGate) {
+    if (activeStaggerGate.timer) clearTimeout(activeStaggerGate.timer);
+    if (activeStaggerGate.revealHandler && typeof chatBox.removeEventListener === "function") {
+      chatBox.removeEventListener("click", activeStaggerGate.revealHandler);
+    }
+    activeStaggerGate = null;
+  }
+  if (openChat._staggerTimer) {
+    clearTimeout(openChat._staggerTimer);
+    openChat._staggerTimer = null;
+  }
+  if (openChat._revealHandler && typeof chatBox.removeEventListener === "function") {
+    chatBox.removeEventListener("click", openChat._revealHandler);
+    openChat._revealHandler = null;
+  }
+  if (revealMessages) {
+    Array.from(chatBox.children || []).forEach((node) => {
+      if (node?.style && node.style.animationDelay) node.style.animationDelay = "0ms";
+    });
+  }
+  Array.from(optionsBar.children || []).forEach((b) => {
+    if (b && b.dataset && b.dataset.staggerLocked === "1") {
+      delete b.dataset.staggerLocked;
+      b.disabled = false;
+    }
+  });
+}
+
+function applyStaggerOptionGate(charId, maxStaggerMs) {
+  if (!maxStaggerMs || maxStaggerMs <= 0 || optionsBar.classList.contains("hidden")) return;
+  clearStaggerOptionGate(false);
+  const gateDuration = maxStaggerMs + 120;
+  const gate = {
+    charId,
+    unlockAt: Date.now() + gateDuration,
+    timer: null,
+    revealHandler: null
+  };
+  activeStaggerGate = gate;
+  Array.from(optionsBar.children || []).forEach((b) => {
+    if (b && !b.disabled) {
+      if (!b.dataset) b.dataset = {};
+      b.dataset.staggerLocked = "1";
+      b.disabled = true;
+    }
+  });
+  gate.revealHandler = () => clearStaggerOptionGate(true);
+  openChat._revealHandler = gate.revealHandler;
+  if (typeof chatBox.addEventListener === "function") {
+    chatBox.addEventListener("click", gate.revealHandler);
+  }
+  gate.timer = setTimeout(() => {
+    if (activeStaggerGate === gate) {
+      clearStaggerOptionGate(activeCharId === charId);
+    }
+  }, gateDuration);
+  openChat._staggerTimer = gate.timer;
+}
+
 function openChat(charId) {
+  if (!gameReady) return;
+  expirePendingRecallItems(charId);
+  if (activeCharId && activeCharId !== charId) AudioManager.stopNonCam(0);
   activeCharId = charId;
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
+  const hadUnreadOrMention = (st.unread || 0) > 0 || Boolean(st.hasMention);
   st.unread = 0;
   st.hasMention = false;
 
   chatTitleEl.textContent = st.typingText || cfg.name;
   openMomentsBtn.style.visibility = cfg.isGroup ? "hidden" : "visible";
 
+  clearStaggerOptionGate(false);
   chatBox.innerHTML = "";
+  let clearedStagger = false;
+  let maxStaggerMs = 0;
   st.history.forEach((item) => {
-    chatBox.appendChild(createMessageNode(item, charId, false));
+    const shouldStagger = Boolean(item && item._unseenBatchDelayMs !== undefined);
+    if (shouldStagger) {
+      const delayVal = Number(item._unseenBatchDelayMs || item._fadeDelayMs || 0);
+      if (delayVal > maxStaggerMs) maxStaggerMs = delayVal;
+    }
+    chatBox.appendChild(createMessageNode(item, charId, shouldStagger));
+    if (shouldStagger) {
+      delete item._unseenBatchDelayMs;
+      clearedStagger = true;
+    }
   });
+  if (gameState.chapterRun && (!Array.isArray(st.history) || st.history.length === 0)) {
+    const emptyNotice = document.createElement("div");
+    emptyNotice.className = "system-notice";
+    emptyNotice.textContent = "前两章未展开这段对话";
+    chatBox.appendChild(emptyNotice);
+  }
   scrollToBottom(false);
   renderOptions(charId);
+  if (maxStaggerMs > 0) applyStaggerOptionGate(charId, maxStaggerMs);
   renderChatList();
 
   if (!viewChat.classList.contains("active")) {
@@ -1270,15 +3821,17 @@ function openChat(charId) {
     saveGame();
     playNode(charId, cfg.startNode);
   } else {
-    saveGame();
+    if (hadUnreadOrMention || clearedStagger) saveGame();
     flushTriggers(charId);
   }
 }
 
 function closeChat() {
-  stopCurrentVoice();
+  clearStaggerOptionGate(false);
+  AudioManager.stopNonCam(0);
   activeCharId = null;
   viewChat.classList.remove("active");
+  renderActionBar();
   renderChatList();
 }
 
@@ -1339,10 +3892,10 @@ function flushAllTriggers() {
 
 // ====== 剧情播放引擎 ======
 function calcTypingTime(rawText, customTime) {
-  if (customTime) return customTime;
+  if (customTime) return Math.min(customTime, 1800);
   const len = formatTextWithTime(rawText).length;
-  const jitter = 0.85 + Math.random() * 0.3;
-  return Math.min(Math.max((400 + len * 130) * jitter, 600), 4200);
+  const jitter = 0.88 + Math.random() * 0.24;
+  return Math.min(Math.max((320 + len * 36) * jitter, 450), 1800);
 }
 
 function setTypingTitle(charId, text) {
@@ -1353,10 +3906,129 @@ function setTypingTitle(charId, text) {
   }
 }
 
+function confirmPendingClinicBeforeCh3(doneCount = 0, remainingCredits = 1) {
+  const nextVisit = doneCount + 1;
+  const credits = Math.max(1, Number(remainingCredits || 1));
+  const bookedRefund = credits * 500;
+  const remainDeposit = Math.max(0, (4 - doneCount) * 500);
+  const isFinal = nextVisit === 4 && credits === 1;
+  const detail = isFinal
+    ? `完成后可按约返还最后 ¥500 押金并完成第一阶段协议。若现在直接进入第三章，将视作放弃本次预约，最后 ¥500 押金无法返还。`
+    : `你还有 ${credits} 次已预约诊疗待履约（可返还 ¥${bookedRefund}；当前已完成 ${doneCount}/4 次，尚有 ¥${remainDeposit} 预缴押金未返还）。若现在直接进入第三章，将视作放弃剩余预约及未返还押金。`;
+  return new Promise((resolve) => {
+    let mask = document.getElementById("vn-ch3-clinic-modal");
+    if (!mask) {
+      mask = document.createElement("div");
+      mask.id = "vn-ch3-clinic-modal";
+      mask.className = "vn-modal-mask";
+      document.body.appendChild(mask);
+    }
+    mask.innerHTML = `
+      <div class="vn-name-card">
+        <h3>还有已预约未完成的诊疗</h3>
+        <p>你已预约「${formatTextWithTime(`{{bb}}诊所第 ${nextVisit} 次诊疗`)}」，${detail}</p>
+        <div class="vn-name-actions">
+          <button class="vn-btn vn-btn-primary" id="vn-clinic-go">先去完成诊疗</button>
+          <button class="vn-btn vn-btn-ghost" id="vn-clinic-forfeit">放弃押金并进入第三章</button>
+        </div>
+      </div>`;
+    mask.classList.remove("hidden");
+    const close = (val) => {
+      mask.classList.add("hidden");
+      resolve(val);
+    };
+    mask.querySelector("#vn-clinic-go").onclick = () => close("go_clinic");
+    mask.querySelector("#vn-clinic-forfeit").onclick = () => close("forfeit");
+  });
+}
+
 async function handleOptionClick(charId, opt) {
+  if (!gameReady || isStaggerGateActive(charId)) return;
   if (gameState.chapterRun) return selectChapterOption(charId,opt);
+  const isChapterTransition = isChapterTransitionOption(opt);
+  if (isChapterTransition && (extraChaptersFailed || !chapterIndex.has(opt.next))) {
+    showToast("第 3–5 章扩展剧情尚未加载成功，请先点击重试加载后再进入第三章");
+    return;
+  }
+  if (isChapterTransition) {
+    const blocker = getBlockingChatForActionBar(charId);
+    if (blocker) {
+      showToast(`请先前往「${blocker.name}」${blocker.shortTag || "处理"}（${blocker.reason}），处理后再进入第三章`);
+      return;
+    }
+    const pendingCh2Acts = (gameState.pendingActions || []).filter((id) => {
+      const act = storyData.actions?.[id];
+      if (!act || act.chapterNode || act.repeatable) return false;
+      if (gameState.doneActions.includes(id)) return false;
+      return checkCondition(act.condition);
+    });
+    if (pendingCh2Acts.length > 0) {
+      const firstAct = storyData.actions?.[pendingCh2Acts[0]];
+      const actTitle = formatTextWithTime(firstAct?.title || "未完成待办");
+      showToast(`还有未完成的第二章待办「${actTitle}」，请先处理后再进入第三章`);
+      return;
+    }
+    const clinicDoneCount = gameState.actionCounts.act_baibing_clinic || 0;
+    const clinicCredits = Math.max(
+      Number(gameState.flags.bb_clinic_credits || 0),
+      gameState.pendingActions.includes("act_baibing_clinic") ? 1 : 0
+    );
+    const hasUnfulfilledClinic = Boolean(
+      (gameState.pendingActions.includes("act_baibing_clinic") || Number(gameState.flags.bb_clinic_credits || 0) > 0) &&
+      clinicDoneCount < 4 &&
+      (gameState.flags.bb_deposit_paid || gameState.flags.bb_ch2_4th_booked)
+    );
+    if (hasUnfulfilledClinic) {
+      const decision = await confirmPendingClinicBeforeCh3(clinicDoneCount, clinicCredits);
+      if (decision === "go_clinic") {
+        closeChat();
+        startCutscene("act_baibing_clinic");
+        return;
+      }
+      if (decision !== "forfeit") return;
+      gameState.flags.bb_clinic_credits = 0;
+      gameState.flags.bb_clinic_forfeited = true;
+      gameState.flags.bb_ch2_4th_booked = false;
+      if (clinicDoneCount < 4) gameState.flags.bb_ch2_complete = false;
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== "act_baibing_clinic");
+      saveGame();
+    }
+    const massageCredits = Number(gameState.flags.xt_massage_credits || 0);
+    const hasUnfulfilledMassage = Boolean(gameState.pendingActions.includes("act_xiaotao_massage") && massageCredits > 0);
+    if (hasUnfulfilledMassage) {
+      const mDec = await confirmPendingMassageBeforeCh3(massageCredits);
+      if (mDec === "go_massage") {
+        closeChat();
+        startCutscene("act_xiaotao_massage");
+        return;
+      }
+      if (mDec !== "forfeit") return;
+      gameState.flags.xt_massage_credits = 0;
+      gameState.flags.xt_massage_forfeited = true;
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== "act_xiaotao_massage");
+      saveGame();
+    }
+  }
   const cfg = storyData.characters[charId];
   const st = gameState.chars[charId];
+  // F2 / P0-01: ensure opening parent node is marked done when choosing any real opening reply
+  if (opt.next) {
+    const parentRule = OPENING_NODE_RULES.find((r) => r.charId === charId && getOpeningChildNextSet(r.charId, r.openNode).has(opt.next));
+    if (parentRule && !st.doneNodes.includes(parentRule.openNode)) {
+      st.doneNodes.push(parentRule.openNode);
+    }
+  }
+  // P1-05: normalize legacy v17 clinic booking option that prematurely set bb_ch2_complete
+  if (opt.addAction === "act_baibing_clinic" && opt.effects?.flag === "bb_ch2_complete") {
+    opt.effects = { ...opt.effects, flag: "bb_ch2_4th_booked" };
+  }
+  const neededMoney = getOptionMoneyCost(opt);
+  const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || charId === "baibing");
+  if (neededMoney > 0 && gameState.money < neededMoney && !canOverdraft) {
+    showToast(`余额不足，需 ¥${neededMoney}`);
+    renderOptions(charId);
+    return;
+  }
   st.pendingOptions = [];
   renderOptions(charId);
 
@@ -1381,7 +4053,7 @@ async function handleOptionClick(charId, opt) {
       accepted: opt.transfer.accepted ?? true
     }, `[转账] ¥${amt}`);
 
-    recordTransaction(-amt, `转账给 ${cfg.name}`, opt.transfer.note || "微信转账", true);
+    recordTransaction(-amt, `转账给 ${cfg.name}`, opt.transfer.note || "微信转账", true, { allowOverdraft: canOverdraft });
   }
 
   const replyText = opt.sendText !== undefined ? opt.sendText : (opt.transfer ? "" : opt.text);
@@ -1407,19 +4079,35 @@ async function handleOptionClick(charId, opt) {
   }
 
   if (opt.cost && !opt.transfer) {
-    recordTransaction(-Number(opt.cost), opt.costTitle || `消费 · ${cfg.name}`, opt.costNote || "", true);
+    recordTransaction(-Number(opt.cost), opt.costTitle || `消费 · ${cfg.name}`, opt.costNote || "", true, { allowOverdraft: canOverdraft });
   }
 
   if (opt.effects) {
     applyEffectsObj(opt.effects, charId);
     if (opt.effects.money) {
       const m = Number(opt.effects.money);
-      recordTransaction(m, m > 0 ? `入账 · ${cfg.name}` : `支出 · ${cfg.name}`, opt.effects.moneyNote || "", true);
+      recordTransaction(m, m > 0 ? `入账 · ${cfg.name}` : `支出 · ${cfg.name}`, opt.effects.moneyNote || "", true, { allowOverdraft: canOverdraft });
     }
     saveGame();
   }
 
-  if (opt.addAction) addPendingAction(opt.addAction);
+  if (opt.incFlags) {
+    for (const [k, d] of Object.entries(opt.incFlags)) gameState.flags[k] = (gameState.flags[k] || 0) + d;
+    saveGame();
+  }
+
+  if (opt.addAction) {
+    if (opt.addAction === "act_xiaotao_massage") {
+      gameState.flags.xt_massage_credits = Number(gameState.flags.xt_massage_credits || 0) + 1;
+      gameState.flags.xt_massage_forfeited = false;
+    } else if (opt.addAction === "act_baibing_clinic") {
+      const doneClinic = Number(gameState.actionCounts?.act_baibing_clinic || 0);
+      gameState.flags.bb_clinic_credits = Math.min(Math.max(0, 4 - doneClinic), Number(gameState.flags.bb_clinic_credits || 0) + 1);
+      gameState.flags.bb_clinic_forfeited = false;
+    }
+    addPendingAction(opt.addAction);
+    saveGame();
+  }
 
   if (opt.blocked && sentItem) {
     await sleep(350);
@@ -1449,7 +4137,79 @@ async function handleOptionClick(charId, opt) {
   }
 }
 
-async function playNode(charId, nodeId) {
+function normalizeDynamicTimeText(str) {
+  return String(str || "")
+    .replace(/\d{1,2}:\d{2}/g, "<TIME>")
+    .replace(/(凌晨|清晨|上午|中午|下午|傍晚|晚上|深夜)/g, "<PERIOD>");
+}
+
+function legacyHistoryMatchesNodeMsg(h, rawMsg) {
+  if (!h) return false;
+  const msg = typeof rawMsg === "string" ? { type: "text", text: rawMsg } : (rawMsg || {});
+  const type = msg.type || "text";
+  if (type === "fake_typing") return true;
+  if (type === "time_divider") return h.type === "time_divider";
+  if (type === "notice") return h.type === "notice" && formatSavedText(h.text) === formatTextWithTime(msg.text);
+  if (type === "recall") {
+    if (h.type === "notice" && /撤回了一条消息/.test(h.text || "")) return true;
+    if (h.type === "text" && h.side !== "right") {
+      if (msg.screenshotFlag && h.screenshotFlag === msg.screenshotFlag) return true;
+      return normalizeDynamicTimeText(formatSavedText(h.text)) === normalizeDynamicTimeText(formatTextWithTime(msg.text));
+    }
+    return false;
+  }
+  if (h.side === "right") return false;
+  if (type === "transfer") return h.type === "transfer" && Number(h.amount) === Number(msg.amount || 0);
+  if (type === "voice") return h.type === "voice";
+  if (type === "image" || type === "video" || type === "sticker") {
+    if (h.type !== type) return false;
+    const src = resolveMediaSrc(msg.src);
+    return !src || !h.src || h.src === src;
+  }
+  if (h.type !== "text") return false;
+  const expected = formatTextWithTime(msg.text);
+  const actual = formatSavedText(h.text);
+  if (actual === expected) return true;
+  if (/\{\{(realTime|timePeriod)\}\}/.test(msg.text || "")) {
+    return normalizeDynamicTimeText(actual) === normalizeDynamicTimeText(expected);
+  }
+  return false;
+}
+
+// v17 saves interrupted mid-node keep activeNode but have no cursor/runId, and their
+// delivered messages carry no nodeMsgKey. Match the delivered prefix against the tail of
+// history, tag those items, and advance the cursor so the resume neither duplicates nor drops.
+function adoptLegacyNodeMessages(st, node, runId) {
+  const msgs = node.messages || [];
+  // Filter out player transfer-claim notices inserted between node messages (e.g. claiming ¥800 mid-node)
+  const hist = (st.history || []).filter((h) => !(h && h.type === "notice" && /^你已收取 .+ 的转账/.test(h.text || "")));
+  for (let k = msgs.length; k >= 1; k--) {
+    const storedIdx = [];
+    for (let i = 0; i < k; i++) {
+      const m = typeof msgs[i] === "string" ? { type: "text" } : (msgs[i] || {});
+      if (m.type !== "fake_typing") storedIdx.push(i);
+    }
+    if (!storedIdx.length || hist.length < storedIdx.length) continue;
+    const tail = hist.slice(hist.length - storedIdx.length);
+    if (storedIdx.every((mi, j) => !tail[j].nodeMsgKey && legacyHistoryMatchesNodeMsg(tail[j], msgs[mi]))) {
+      let resumeCursor = k;
+      storedIdx.forEach((mi, j) => {
+        tail[j].nodeMsgKey = runId + "#" + mi;
+        const m = typeof msgs[mi] === "string" ? { type: "text" } : (msgs[mi] || {});
+        if (m.type === "recall" && tail[j].type === "text") {
+          tail[j].recallPhase = "visible";
+          tail[j].recallAt = tail[j].recallAt || Date.now();
+          tail[j].recallSender = m.sender;
+          resumeCursor = Math.min(resumeCursor, mi);
+        }
+      });
+      st.activeNodeCursor = resumeCursor;
+      return;
+    }
+  }
+}
+
+async function playNode(charId, nodeId, resume = false) {
   if (gameState.chapterRun) return;
   if (nodeId === "xt_ch2_r4") gameState.chars[charId].started = true;
   const cfg = storyData.characters[charId];
@@ -1463,116 +4223,185 @@ async function playNode(charId, nodeId) {
     return;
   }
 
+  st.pendingTriggers = (st.pendingTriggers || []).filter((t) => t.nodeId !== nodeId);
   const savedOptions = st.pendingOptions || [];
+  const isResuming = Boolean(resume && st.activeNode === nodeId);
+  if (!isResuming && st.doneNodes.includes(nodeId)) return;
+  let legacyResume = false;
+  if (!isResuming) {
+    st.activeNode = nodeId;
+    st.activeNodeCursor = 0;
+    st.activeNodeSettled = false;
+    st.activeNodeRunId = `${nodeId}_${Date.now()}_${msgSeq}`;
+  } else {
+    legacyResume = !st.activeNodeRunId && !Number.isFinite(st.activeNodeCursor);
+    st.activeNodeCursor = Number.isFinite(st.activeNodeCursor) ? st.activeNodeCursor : 0;
+    st.activeNodeRunId = st.activeNodeRunId || `${nodeId}_resume_${msgSeq}`;
+  }
+  const runId = st.activeNodeRunId;
+  if (isResuming && legacyResume) adoptLegacyNodeMessages(st, node, runId);
   st.playing = true;
-  st.activeNode = nodeId;
   if (activeCharId === charId) renderOptions(charId);
   saveGame();
 
-  for (const rawMsg of node.messages || []) {
+  const msgs = node.messages || [];
+  const hasNodeMsg = (key, fallbackPred) => st.history.some((h) => h.nodeMsgKey === key || (fallbackPred && fallbackPred(h)));
+
+  for (let i = st.activeNodeCursor; i < msgs.length; i++) {
     if (gameState.chapterRun) return;
+    const rawMsg = msgs[i];
     const msg = typeof rawMsg === "string" ? { type: "text", text: rawMsg } : rawMsg;
+    const msgKey = `${runId}#${i}`;
 
     if (msg.type === "time_divider") {
-      pushHistory(charId, { type: "time_divider", text: formatTextWithTime(msg.text || "{{gameTime}}") });
+      const txt = formatTextWithTime(msg.text || "{{gameTime}}");
+      if (!hasNodeMsg(msgKey)) {
+        pushHistory(charId, { type: "time_divider", text: txt, nodeMsgKey: msgKey });
+      }
     } else if (msg.type === "notice") {
-      pushHistory(charId, { type: "notice", text: formatTextWithTime(msg.text) });
-      await sleep(300);
+      const txt = formatTextWithTime(msg.text);
+      if (!hasNodeMsg(msgKey)) {
+        pushHistory(charId, { type: "notice", text: txt, nodeMsgKey: msgKey });
+        await sleep(300);
+      }
     } else if (msg.type === "fake_typing") {
       if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
       await sleep(msg.duration || 2200);
       if (!cfg.isGroup) setTypingTitle(charId, null);
       await sleep(msg.gap || 700);
     } else if (msg.type === "recall") {
-      await sleep(350 + Math.random() * 300);
-      if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
-      await sleep(calcTypingTime(msg.text, msg.typingTime));
-      if (!cfg.isGroup) setTypingTitle(charId, null);
+      let item = st.history.find((h) => h.nodeMsgKey === msgKey);
+      const stayMs = msg.stay || (msg.screenshotFlag ? 5000 : 1800);
+      if (!item) {
+        await sleep(350 + Math.random() * 300);
+        if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
+        await sleep(calcTypingTime(msg.text, msg.typingTime));
+        if (!cfg.isGroup) setTypingTitle(charId, null);
 
-      const text = formatTextWithTime(msg.text);
-      const item = pushHistory(charId, {
-        type: "text",
-        side: "left",
-        sender: msg.sender,
-        text,
-        screenshotFlag: msg.screenshotFlag || null,
-        screenshotToast: msg.screenshotToast || null
-      }, text);
-      await sleep(msg.stay || (msg.screenshotFlag ? 5000 : 1800));
-
-      const senderName = resolveSender(cfg, msg.sender).name;
-      const noticeText = `"${senderName}" 撤回了一条消息`;
-      const idx = st.history.findIndex((h) => h.id === item.id);
-      if (idx !== -1) st.history[idx] = { id: item.id, type: "notice", text: noticeText };
-      st.lastMsg = "[撤回了一条消息]";
-      if (activeCharId === charId) {
-        const oldEl = chatBox.querySelector(`[data-msg-id="${item.id}"]`);
-        if (oldEl) oldEl.replaceWith(createMessageNode({ type: "notice", text: noticeText }, charId, false));
+        const text = formatTextWithTime(msg.text);
+        item = pushHistory(charId, {
+          type: "text",
+          side: "left",
+          sender: msg.sender,
+          text,
+          nodeMsgKey: msgKey,
+          recallPhase: "visible",
+          recallAt: Date.now() + stayMs,
+          recallSender: msg.sender,
+          screenshotFlag: msg.screenshotFlag || null,
+          screenshotToast: msg.screenshotToast || null
+        }, text);
+        saveGame();
       }
-      renderChatList();
-      saveGame();
-      await sleep(600);
+      if (item && item.type === "text" && item.recallPhase !== "recalled") {
+        const remain = Math.max(0, (item.recallAt || 0) - Date.now());
+        if (remain > 0) await sleep(remain);
+
+        const senderName = resolveSender(cfg, item.recallSender || msg.sender).name;
+        const noticeText = `"${senderName}" 撤回了一条消息`;
+        const idx = st.history.findIndex((h) => h.id === item.id);
+        if (idx !== -1) {
+          st.history[idx] = { id: item.id, type: "notice", text: noticeText, nodeMsgKey: msgKey, recallPhase: "recalled" };
+        }
+        st.lastMsg = "[撤回了一条消息]";
+        if (activeCharId === charId) {
+          const oldEl = chatBox.querySelector(`[data-msg-id="${item.id}"]`);
+          if (oldEl) oldEl.replaceWith(createMessageNode({ type: "notice", text: noticeText }, charId, false));
+        }
+        renderChatList();
+        saveGame();
+        await sleep(600);
+      }
     } else if (msg.type === "transfer") {
-      await sleep(500);
       const amt = Number(msg.amount || 0);
-      pushHistory(charId, {
-        type: "transfer",
-        side: "left",
-        sender: msg.sender,
-        amount: amt,
-        note: msg.note || "请收款",
-        acceptEffects: msg.acceptEffects || null,
-        accepted: false
-      }, `[转账] ¥${amt}`);
-      await sleep(450);
+      const noteTxt = formatTextWithTime(msg.note || "请收款");
+      const alreadySent = hasNodeMsg(
+        msgKey,
+        (h) => h.type === "transfer" && h.side === "left" && !h.voided && Number(h.amount) === amt && (!h.nodeId || h.nodeId === nodeId)
+      );
+      if (!alreadySent && !hasTransferReceipt(charId, nodeId, amt, noteTxt)) {
+        await sleep(500);
+        pushHistory(charId, {
+          type: "transfer",
+          side: "left",
+          sender: msg.sender,
+          amount: amt,
+          note: noteTxt,
+          acceptEffects: msg.acceptEffects || null,
+          accepted: false,
+          nodeId,
+          nodeMsgKey: msgKey
+        }, `[转账] ¥${amt}`);
+        await sleep(450);
+      }
     } else if (msg.type === "voice") {
-      await sleep(350);
-      if (!cfg.isGroup) setTypingTitle(charId, "对方正在讲话...");
-      await sleep(Math.min((msg.duration || 4) * 320, 2000));
-      if (!cfg.isGroup) setTypingTitle(charId, null);
-      pushHistory(charId, {
-        type: "voice",
-        side: "left",
-        sender: msg.sender,
-        duration: msg.duration || 5,
-        audio: msg.audio || "",
-        transcript: msg.transcript || ""
-      }, "[语音]");
-      await sleep(400);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(350);
+        if (!cfg.isGroup) setTypingTitle(charId, "对方正在讲话...");
+        await sleep(Math.min((msg.duration || 4) * 320, 2000));
+        if (!cfg.isGroup) setTypingTitle(charId, null);
+        pushHistory(charId, {
+          type: "voice",
+          side: "left",
+          sender: msg.sender,
+          duration: msg.duration || 5,
+          audio: resolveMediaSrc(msg.audio || msg.src) || "",
+          transcript: msg.transcript || "",
+          nodeMsgKey: msgKey
+        }, "[语音]");
+        await sleep(400);
+      }
     } else if (msg.type === "image") {
-      await sleep(550);
-      pushHistory(charId, { type: "image", side: "left", sender: msg.sender, src: msg.src, placeholder: msg.placeholder }, "[图片]");
-      await sleep(450);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(550);
+        pushHistory(charId, { type: "image", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder, recorderCard: msg.recorderCard, nodeMsgKey: msgKey }, "[图片]");
+        await sleep(450);
+      }
     } else if (msg.type === "video") {
-      await sleep(550);
-      pushHistory(charId, { type: "video", side: "left", sender: msg.sender, src: msg.src, placeholder: msg.placeholder }, "[视频]");
-      await sleep(450);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(550);
+        pushHistory(charId, { type: "video", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder, nodeMsgKey: msgKey }, "[视频]");
+        await sleep(450);
+      }
     } else if (msg.type === "sticker") {
-      await sleep(400);
-      pushHistory(charId, { type: "sticker", side: "left", sender: msg.sender, src: msg.src, placeholder: msg.placeholder }, "[动画表情]");
-      await sleep(400);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(400);
+        pushHistory(charId, { type: "sticker", side: "left", sender: msg.sender, src: resolveMediaSrc(msg.src), placeholder: msg.placeholder, nodeMsgKey: msgKey }, "[动画表情]");
+        await sleep(400);
+      }
     } else {
-      await sleep(350 + Math.random() * 350);
-      if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
-      await sleep(calcTypingTime(msg.text, msg.typingTime));
-      if (!cfg.isGroup) setTypingTitle(charId, null);
       const text = formatTextWithTime(msg.text);
-      pushHistory(charId, {
-        type: "text",
-        side: "left",
-        sender: msg.sender,
-        mentionMe: Boolean(msg.mentionMe),
-        text
-      }, text);
-      await sleep(250 + Math.random() * 250);
+      if (!hasNodeMsg(msgKey)) {
+        await sleep(180 + Math.random() * 180);
+        if (!cfg.isGroup) setTypingTitle(charId, "对方正在输入...");
+        await sleep(calcTypingTime(msg.text, msg.typingTime));
+        if (!cfg.isGroup) setTypingTitle(charId, null);
+        pushHistory(charId, {
+          type: "text",
+          side: "left",
+          sender: msg.sender,
+          mentionMe: Boolean(msg.mentionMe),
+          text,
+          nodeMsgKey: msgKey
+        }, text);
+        await sleep(140 + Math.random() * 140);
+      }
     }
+
+    st.activeNodeCursor = i + 1;
+    saveGame();
   }
 
   if (gameState.chapterRun) return;
   st.playing = false;
+  if (!st.activeNodeSettled) {
+    st.activeNodeSettled = true;
+    if (!st.doneNodes.includes(nodeId)) st.doneNodes.push(nodeId);
+    if (node.addAction) addPendingAction(node.addAction);
+  }
   st.activeNode = null;
-  if (!st.doneNodes.includes(nodeId)) st.doneNodes.push(nodeId);
-  if (node.addAction) addPendingAction(node.addAction);
+  st.activeNodeCursor = 0;
+  st.activeNodeRunId = null;
 
   syncWorldState(true);
 
@@ -1592,6 +4421,8 @@ async function playNode(charId, nodeId) {
     st.pendingOptions = savedOptions;
   }
   saveGame();
+  renderChatList();
+  renderActionBar();
   if (activeCharId === charId) renderOptions(charId);
 
   if (node.ending) {
@@ -1614,7 +4445,7 @@ function renderSingleMomentsFeed(charId) {
         : (post.order || 0);
       return { post, postKey, sortKey };
     })
-    .filter(({ post }) => checkCondition(post.condition, charId))
+    .filter(({ post }) => isMomentUnlocked(post, charId))
     .sort((a, b) => b.sortKey - a.sortKey);
 
   if (!visiblePosts.length) {
@@ -1677,7 +4508,7 @@ function renderDebugPanel() {
   moneyRow.className = "debug-row";
   moneyRow.innerHTML = `
     <label>零钱余额</label>
-    <input type="range" min="0" max="50000" step="500" value="${Math.min(gameState.money, 50000)}" />
+    <input type="range" min="-10000" max="50000" step="500" value="${Math.max(-10000, Math.min(gameState.money, 50000))}" />
     <span class="debug-val">¥${gameState.money}</span>
   `;
   const moneyInput = moneyRow.querySelector("input");
@@ -1685,7 +4516,7 @@ function renderDebugPanel() {
   moneyInput.addEventListener("input", (e) => { moneyValEl.textContent = `¥${e.target.value}`; });
   moneyInput.addEventListener("change", (e) => {
     const delta = Number(e.target.value) - gameState.money;
-    recordTransaction(delta, "数值调试调整", "测试面板", false);
+    recordTransaction(delta, "数值调试调整", "测试面板", false, { allowOverdraft: true });
     if (activeCharId) renderOptions(activeCharId);
     syncWorldState(true);
   });
@@ -1724,6 +4555,20 @@ function renderDebugPanel() {
   });
   debugBody.appendChild(stressRow);
 
+  const hintRow = document.createElement("div");
+  hintRow.className = "debug-row";
+  hintRow.innerHTML = `
+    <label>测试期提示 (DEBUG_SHOW_HINTS)</label>
+    <button class="vn-btn vn-btn-ghost" id="toggleDebugHintsBtn" style="padding:4px 10px;font-size:12px;">${DEBUG_SHOW_HINTS ? "开启" : "关闭"}</button>
+  `;
+  hintRow.querySelector("#toggleDebugHintsBtn").addEventListener("click", (e) => {
+    DEBUG_SHOW_HINTS = !DEBUG_SHOW_HINTS;
+    e.target.textContent = DEBUG_SHOW_HINTS ? "开启" : "关闭";
+    if (activeCutscene) renderCutsceneLine();
+    showToast("DEBUG_SHOW_HINTS 已设为 " + DEBUG_SHOW_HINTS);
+  });
+  debugBody.appendChild(hintRow);
+
   Object.entries(storyData.characters || {}).forEach(([id, cfg]) => {
     if (cfg.isGroup) return;
     const row = document.createElement("div");
@@ -1757,6 +4602,7 @@ function renderDebugPanel() {
 }
 
 document.getElementById("openDebugBtn").addEventListener("click", () => {
+  if (!gameReady) return;
   renderDebugPanel();
   debugModal.classList.add("show");
 });
@@ -1773,11 +4619,31 @@ async function init() {
   applyThemeByTime();
   setInterval(applyThemeByTime, 60000);
   setInterval(tickRecallChallenges, 1000);
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("storage", (e) => {
+      if (e && e.key === SAVE_KEY && !isInitializing && (gameReady || saveCorruptedLocked || hasPersistedSave)) checkExternalSaveConflict();
+    });
+  }
+  if (typeof BroadcastChannel === "function") {
+    try {
+      saveSyncChannel = new BroadcastChannel(SAVE_SYNC_CHANNEL);
+      saveSyncChannel.onmessage = (e) => {
+        if (!e?.data || e.data.tabId === TAB_INSTANCE_ID) return;
+        if (!isInitializing && (gameReady || saveCorruptedLocked || hasPersistedSave)) checkExternalSaveConflict();
+      };
+    } catch {}
+  }
 
+  let loadingLabel = "主剧情 (story.json)";
+  isInitializing = true;
+  pageInitStartedAt = Date.now();
+  adoptedConcurrentMigration = false;
+  preMigrationAdoptedDiskRaw = null;
   try {
-    const res = await fetch(`story.json?t=${Date.now()}`);
-    if (!res.ok) throw new Error("无法加载 story.json");
+    const res = await fetch(`story.json?v=${APP_ASSET_VERSION}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     storyData = await res.json();
+    baseStoryCharIds = Object.keys(storyData.characters || {});
 
     // SVG avatars contain single quotes, including in CSS url() attributes.
     const avatarUrl = src => src?.replaceAll("'", "%27");
@@ -1787,7 +4653,25 @@ async function init() {
       globalPlayerAvatar.style.backgroundImage = `url("${storyData.playerAvatar}")`;
     }
 
-    const saved = loadSavedData();
+    const initStartedAt = pageInitStartedAt || Date.now();
+    const savedResult = loadSavedDataDetailed();
+    if (savedResult.status === "corrupted" || savedResult.status === "read_error") {
+      saveCorruptedLocked = true;
+      corruptedSaveRaw = savedResult.raw;
+      corruptDetectedAt = Date.now();
+      isInitializing = false;
+      showCorruptedSaveModal(savedResult.raw, savedResult.error?.message);
+      return;
+    }
+    const saved = savedResult.data;
+    const initialDiskCanonical = saved ? stableStringify(saved) : null;
+    if (saved) {
+      // D05: Record disk baseline immediately before story_ch3_5.json fetch so single-tab 503 reset works cleanly
+      if (saved.runId) gameState.runId = saved.runId;
+      gameState.saveRevision = Number(saved.saveRevision || 0);
+      hasPersistedSave = true;
+      lastKnownDiskRaw = savedResult.raw;
+    }
     gameState.chapterRun = saved?.chapterRun;
     if (!saved) await new Promise(resolve => VN_CH35.openNameSetupModal(gameState, resolve));
     gameState.names = VN_CH35.buildNameMap(saved?.names || gameState.names);
@@ -1802,18 +4686,37 @@ async function init() {
     rename(storyData);
     for (const [key,id] of Object.entries(chapterContacts)) storyData.characters[id].name = gameState.names[key];
     try {
-      const extra = await fetch("story_ch3_5.json?v=14");
-      if (!extra.ok) throw Error(extra.status);
+      loadingLabel = "第 3–5 章扩展剧情 (story_ch3_5.json)";
+      const extra = await fetch(`story_ch3_5.json?v=${APP_ASSET_VERSION}`);
+      if (!extra.ok) throw new Error(`HTTP ${extra.status}`);
       installChapters(await extra.json());
+      extraChaptersFailed = false;
     } catch (error) {
+      extraChaptersFailed = true;
       if (saved?.chapterRun) throw error;
       console.error("扩展章节加载失败", error);
-      showToast("第 3–5 章加载失败，请刷新重试");
+      showToast("第 3–5 章加载失败，请点击重试加载");
+    }
+    if (saved) {
+      const storyValidation = validateSavedAgainstStory(saved);
+      if (!storyValidation.ok) {
+        saveCorruptedLocked = true;
+        corruptedSaveRaw = savedResult.raw;
+        corruptDetectedAt = Date.now();
+        isInitializing = false;
+        gameReady = false;
+        showCorruptedSaveModal(savedResult.raw, storyValidation.reason);
+        return;
+      }
     }
     const now = Date.now();
 
     if (saved) {
       msgSeq = saved.msgSeq || 1;
+      gameState.runId = saved.runId || generateRunId();
+      gameState.saveRevision = Number(saved.saveRevision || 0);
+      hasPersistedSave = true;
+      lastKnownDiskRaw = savedResult.raw;
       gameState.stage = saved.stage ?? 1;
       gameState.gameTime = saved.gameTime || storyData.initialGameTime || "周五 16:30";
       gameState.stress = saved.stress ?? 30;
@@ -1828,7 +4731,14 @@ async function init() {
       gameState.likedMoments = saved.likedMoments || {};
       gameState.likeRewarded = saved.likeRewarded || {};
       gameState.hasUnreadMoment = saved.hasUnreadMoment || false;
+      gameState.timelineRank = saved.timelineRank || 0;
+      gameState.reachedNodes = saved.reachedNodes || [];
+      gameState.receiptKeys = saved.receiptKeys || {};
+      gameState.migrationVersion = saved.migrationVersion || 0;
     } else {
+      gameState.runId = generateRunId();
+      gameState.saveRevision = 0;
+      hasPersistedSave = false;
       gameState.gameTime = storyData.initialGameTime || "周五 16:30";
       gameState.money = storyData.initialMoney ?? 8000;
       gameState.transactions = [
@@ -1847,20 +4757,28 @@ async function init() {
       ];
     }
 
+    const interruptedNodes = [];
     Object.entries(storyData.characters).forEach(([id, cfg], idx) => {
       const savedChar = saved?.chars?.[id];
       if (savedChar) {
         savedChar.playing = false;
         savedChar.typingText = null;
         savedChar.unlocked = savedChar.unlocked ?? !cfg.unlockCondition;
+        const rawAff = Number(savedChar.affection);
+        savedChar.affection = Math.max(0, Math.min(100, Number.isFinite(rawAff) ? rawAff : (cfg.initialAffection ?? 50)));
+        savedChar.history = Array.isArray(savedChar.history) ? savedChar.history : [];
         savedChar.doneNodes = savedChar.doneNodes || [];
+        savedChar.pendingOptions = Array.isArray(savedChar.pendingOptions) ? savedChar.pendingOptions : [];
         savedChar.pendingTriggers = savedChar.pendingTriggers || [];
         if (!savedChar.history || savedChar.history.length === 0) {
           savedChar.started = false;
-        } else if (savedChar.activeNode && !savedChar.pendingOptions?.length) {
-          savedChar.pendingOptions = cfg.nodes?.[savedChar.activeNode]?.options || [];
+          savedChar.activeNode = null;
+          savedChar.activeNodeCursor = 0;
+        } else if (savedChar.activeNode && !savedChar.activeNodeSettled && !gameState.chapterRun && cfg.nodes?.[savedChar.activeNode]) {
+          interruptedNodes.push({ id, nodeId: savedChar.activeNode });
+        } else {
+          savedChar.activeNode = null;
         }
-        savedChar.activeNode = null;
         gameState.chars[id] = savedChar;
       } else {
         gameState.chars[id] = {
@@ -1872,57 +4790,868 @@ async function init() {
           doneNodes: [],
           pendingTriggers: [],
           playing: false,
+          typingText: null,
           activeNode: null,
+          activeNodeCursor: 0,
+          activeNodeSettled: false,
           started: false,
           unread: cfg.initialUnread ?? 1,
-          lastMsg: cfg.initialPreview || "点击查看消息",
+          lastMsg: formatTextWithTime(cfg.initialPreview || "点击查看消息"),
           lastTime: getGameClockShort(),
           updatedAt: now - idx * 1000
         };
       }
     });
 
+    if (saved?.chars && typeof saved.chars === "object") {
+      for (const [id, savedChar] of Object.entries(saved.chars)) {
+        if (!gameState.chars[id] && savedChar && typeof savedChar === "object") {
+          gameState.chars[id] = savedChar;
+        }
+      }
+    }
+
     if (gameState.hasUnreadMoment) {
       tabMomentsDot.classList.remove("hidden");
     }
 
+    const defaultFlags = {
+      bb_tribute_score: 0, bb_mommy_score: 0, bb_sessions: 0, bb_suspicion: 0,
+      bb_dual_invited: false, bb_escaped: false, bb_nda_signed: false,
+      ayi_affection: 0, ayi_resentment: 0, ayi_betrayal_spotted: false, self_audit_backup: false,
+      hx_pure_bond: 0, hx_yield_score: 0, hx_lied_about_xt: false, hx_trust_broken: false,
+      boss_shield_promised: false, hearing_mutual_loss: false
+    };
+    for (const [k, v] of Object.entries(defaultFlags)) {
+      if (gameState.flags[k] === undefined) gameState.flags[k] = v;
+    }
+    if (gameState.chapterRun?.id) {
+      const rank = getChapterNodeTimelineRank(gameState.chapterRun.id);
+      if (rank > (gameState.timelineRank || 0)) gameState.timelineRank = rank;
+      if (!gameState.reachedNodes.includes(gameState.chapterRun.id)) gameState.reachedNodes.push(gameState.chapterRun.id);
+    }
     if (storyData.routes) restoreChapters();
+    healLegacyStuckSaves(interruptedNodes);
+    expirePendingRecallItems();
+    schedulePendingRecallTimers();
     updateGameTimeUI();
     syncWorldState(false);
     renderChatList();
     renderGlobalMoments();
     renderWallet();
+    gameReady = true;
     tickRecallChallenges();
-    saveGame();
-    if (gameState.chapterRun?.ending && storyData.routes && !document.getElementById("vn-ending-modal")) showChapterEnding();
+    const needsInitSave = (!extraChaptersFailed || !saved) && (
+      !saved
+      || !saved.runId
+      || Number(saved.saveRevision || 0) < 1
+      || stableStringify(buildSavePayload(gameState.saveRevision)) !== initialDiskCanonical
+    );
+    pendingInitMigration = Boolean(saved && needsInitSave && !adoptedConcurrentMigration);
+    isInitializing = false;
+    if (needsInitSave && !adoptedConcurrentMigration) {
+      await saveGame({ isInitMigration: Boolean(saved), isNewRunInit: !saved, initStartedAt });
+      pendingInitMigration = false;
+    } else if (saved) {
+      await syncBaselineToIdb(savedResult.raw, gameState.runId, gameState.saveRevision, initStartedAt);
+    }
+    interruptedNodes.forEach(({ id, nodeId }) => playNode(id, nodeId, true));
+    if (!gameState.chapterRun) {
+      Object.entries(gameState.chars).forEach(([cid, st]) => {
+        if (!st?.unlocked || !Array.isArray(st.pendingTriggers)) return;
+        st.pendingTriggers.slice().forEach((tr) => {
+          if (tr && (tr.autoUnlockStart || tr.recallFollowup || tr.fireAt)) {
+            const waitMs = Math.max(0, (tr.fireAt || 0) - Date.now());
+            setTimeout(() => consumeScheduledTrigger(cid, tr.nodeId), waitMs);
+          }
+        });
+      });
+    }
+    if (gameState.chapterRun?.ending && !gameState.chapterRun.endingModalDismissed && storyData.routes && !document.getElementById("vn-ending-modal")) showChapterEnding();
   } catch (err) {
-    chatListEl.innerHTML = `<div class="moments-empty">读取 story.json 失败：${err.message}</div>`;
+    isInitializing = false;
+    pendingInitMigration = false;
+    gameReady = false;
+    if (lastKnownDiskRaw === null && !hasPersistedSave && !saveCorruptedLocked) {
+      try {
+        const rawAtErr = localStorage.getItem(SAVE_KEY);
+        if (rawAtErr !== null) {
+          lastKnownDiskRaw = rawAtErr;
+          hasPersistedSave = true;
+          const parsedAtErr = JSON.parse(rawAtErr);
+          if (parsedAtErr && typeof parsedAtErr === "object" && !Array.isArray(parsedAtErr)) {
+            if (parsedAtErr.runId) gameState.runId = parsedAtErr.runId;
+            gameState.saveRevision = Number(parsedAtErr.saveRevision || 0);
+          }
+        }
+      } catch {}
+    }
+    const hasRawSave = (() => { try { return localStorage.getItem(SAVE_KEY) !== null; } catch { return false; } })();
+    chatListEl.innerHTML = `
+      <div class="moments-empty">
+        <div>加载 ${loadingLabel} 失败：${err.message}</div>
+        <div style="margin-top:8px;font-size:12px;color:#888;">你的本地存档已保留，请检查网络后重试。</div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;">
+          <button id="vnRetryLoadBtn" class="vn-btn vn-btn-primary" style="max-width:140px;">重新加载</button>
+          ${hasRawSave ? `<button id="vnCatchResetBtn" class="vn-btn vn-btn-secondary" style="max-width:160px;">清空存档并开新局</button>` : ""}
+        </div>
+      </div>`;
+    const retryBtn = document.getElementById("vnRetryLoadBtn");
+    if (retryBtn) retryBtn.addEventListener("click", () => location.reload());
+    const catchResetBtn = document.getElementById("vnCatchResetBtn");
+    if (catchResetBtn) catchResetBtn.addEventListener("click", () => resetGame());
     console.error(err);
+  }
+}
+
+const OPENING_NODE_RULES = [
+  { charId: "hexuan", openNode: "hx_01", fallbackNexts: ["hx_01_sweet", "hx_01_warm", "hx_01_cold"] },
+  { charId: "ayi", openNode: "ay_01", fallbackNexts: ["ay_02_hide", "ay_02_hold"] },
+  { charId: "xiaotao", openNode: "xt_01", fallbackNexts: ["xt_02_book", "xt_02_skip"] },
+  { charId: "baibing", openNode: "bb_01", fallbackNexts: ["bb_01_end"] }
+];
+
+function getOpeningChildNextSet(charId, openNode) {
+  const opts = storyData?.characters?.[charId]?.nodes?.[openNode]?.options || [];
+  const set = new Set(opts.map((o) => o?.next).filter(Boolean));
+  if (set.size === 0) {
+    const rule = OPENING_NODE_RULES.find((r) => r.charId === charId && r.openNode === openNode);
+    (rule?.fallbackNexts || []).forEach((n) => set.add(n));
+  }
+  return set;
+}
+
+function isTimedRecallScreenshotFlag(flagName) {
+  if (!flagName) return false;
+  if (flagName === "ayi_evidence") return true;
+  for (const cfg of Object.values(storyData?.characters || {})) {
+    for (const node of Object.values(cfg?.nodes || {})) {
+      if ((node?.messages || []).some((m) => m?.type === "recall" && m?.screenshotFlag === flagName)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isRefuseOrCaughtOvertimeState() {
+  const wg = gameState.chars?.work_group;
+  const lq = gameState.chars?.linqing;
+  return Boolean(
+    wg?.doneNodes?.includes("wg_done_refuse") ||
+    gameState.flags?.lq_no_overtime ||
+    lq?.doneNodes?.includes("lq_01_refuse") ||
+    lq?.doneNodes?.includes("lq_01_caught")
+  );
+}
+
+function isErroneousOvertimeTransfer(charId, item) {
+  if (charId !== "linqing" || !item || item.type !== "transfer") return false;
+  if (Number(item.amount || 0) !== 800) return false;
+  if (!isRefuseOrCaughtOvertimeState()) return false;
+  return Boolean(
+    String(item.nodeMsgKey || "").startsWith("heal_lq_01_overtime") ||
+    item.nodeId === "lq_01_overtime"
+  );
+}
+
+function voidErroneousOvertimeTransfers() {
+  const lq = gameState.chars?.linqing;
+  if (!isRefuseOrCaughtOvertimeState() || !lq || !Array.isArray(lq.history)) return;
+  let voidedAny = false;
+  lq.history.forEach((h) => {
+    if (!h || h.type !== "transfer") return;
+    if (h.voided) {
+      h.accepted = false;
+      return;
+    }
+    if (!h.accepted && isErroneousOvertimeTransfer("linqing", h)) {
+      h.voided = true;
+      h.accepted = false;
+      h.note = "已作废（旧版误发）";
+      voidedAny = true;
+    }
+  });
+  if (voidedAny) {
+    lq.doneNodes = (lq.doneNodes || []).filter((nid) => nid !== "lq_01_overtime");
+  }
+}
+
+function schedulePendingRecallTimers() {
+  const now = Date.now();
+  Object.entries(gameState.chars || {}).forEach(([cid, st]) => {
+    if (!st || !Array.isArray(st.history)) return;
+    st.history.forEach((item) => {
+      if (item && item.type === "text" && item.recallPhase === "visible" && Number.isFinite(item.recallAt)) {
+        const remain = Math.max(0, item.recallAt - now);
+        setTimeout(() => {
+          expirePendingRecallItems(cid);
+        }, remain);
+      }
+    });
+  });
+}
+
+function cleanupExpiredAndLegacyRecallItems(interruptedNodes = []) {
+  const now = Date.now();
+  Object.entries(gameState.chars || {}).forEach(([cid, st]) => {
+    if (!st || !Array.isArray(st.history)) return;
+    const cfg = storyData?.characters?.[cid];
+    const activeEntry = interruptedNodes.find((x) => x.id === cid);
+    const activeNodeDef = activeEntry ? cfg?.nodes?.[activeEntry.nodeId] : null;
+    const activeCursor = Number.isFinite(st.activeNodeCursor) ? st.activeNodeCursor : 0;
+
+    st.history.forEach((item, idx) => {
+      if (!item || item.type !== "text" || item.side !== "left" || !item.screenshotFlag) return;
+      if (!isTimedRecallScreenshotFlag(item.screenshotFlag)) return;
+
+      let shouldRecall = false;
+      if (Number.isFinite(item.recallAt)) {
+        if (now >= item.recallAt) shouldRecall = true;
+      } else {
+        // Legacy v17/v18 item lacking recallAt: only keep if actively resuming this exact un-passed recall step
+        let isActiveUnpassedRecallStep = false;
+        if (activeNodeDef && Array.isArray(activeNodeDef.messages)) {
+          const recallStepIdx = activeNodeDef.messages.findIndex(
+            (m) => m?.type === "recall" && m?.screenshotFlag === item.screenshotFlag
+          );
+          if (recallStepIdx !== -1 && activeCursor <= recallStepIdx && !st.doneNodes.includes(activeEntry.nodeId)) {
+            isActiveUnpassedRecallStep = true;
+          }
+        }
+        if (!isActiveUnpassedRecallStep) {
+          shouldRecall = true;
+        }
+      }
+
+      if (shouldRecall) {
+        const senderName = cfg ? resolveSender(cfg, item.recallSender || item.sender).name : "对方";
+        const noticeText = `"${senderName}" 撤回了一条消息`;
+        st.history[idx] = {
+          id: item.id,
+          type: "notice",
+          text: noticeText,
+          nodeMsgKey: item.nodeMsgKey,
+          recallPhase: "recalled"
+        };
+        if (idx === st.history.length - 1) st.lastMsg = "[撤回了一条消息]";
+      }
+    });
+  });
+}
+
+function ensureOpeningNodeConsistency(interruptedNodes = []) {
+  if (gameState.chapterRun) return;
+  const queued = (id, nodeId) => interruptedNodes.some((x) => x.id === id && x.nodeId === nodeId);
+  OPENING_NODE_RULES.forEach(({ charId, openNode }) => {
+    const st = gameState.chars[charId];
+    if (!st || st.doneNodes.includes(openNode) || queued(charId, openNode)) return;
+    const nextSet = getOpeningChildNextSet(charId, openNode);
+    const hasChildDone = st.doneNodes.some((nid) => nextSet.has(nid));
+    const hasOpeningPendingOpt = (st.pendingOptions || []).some((opt) => nextSet.has(opt?.next));
+    const hasActiveChild = Boolean(st.activeNode && nextSet.has(st.activeNode));
+    if (hasChildDone || hasOpeningPendingOpt || hasActiveChild) {
+      st.doneNodes.push(openNode);
+    }
+  });
+}
+
+function ensureCh2ProgressionConsistency(interruptedNodes = []) {
+  if (gameState.chapterRun) return;
+  const hx = gameState.chars.hexuan;
+  if (!hx) return;
+  const queued = (nodeId) => interruptedNodes.some((x) => x.id === "hexuan" && x.nodeId === nodeId);
+  const hasAct = (id) => gameState.pendingActions.includes(id) || gameState.doneActions.includes(id);
+
+  // Tuesday entry (after act_monday_lunch or act_monday_pure)
+  const monLunchDone = gameState.doneActions.includes("act_monday_lunch");
+  const monPureDone = gameState.doneActions.includes("act_monday_pure");
+  const pastTue = gameState.doneActions.includes("act_wednesday_start") || gameState.doneActions.includes("act_thursday_start");
+  if ((monLunchDone || monPureDone) && !hasAct("act_tuesday_start") && !pastTue) {
+    if (monPureDone && !queued("hx_ch2_r1_pure")) {
+      const hasPureBody = hx.doneNodes.includes("hx_ch2_r1_pure") || hx.history.some((h) => /三人小群/.test(h.text || ""));
+      if (hasPureBody) {
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_pure");
+        addPendingAction("act_tuesday_start");
+      } else {
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_pure");
+        hx.activeNode = "hx_ch2_r1_pure";
+        hx.activeNodeSettled = false;
+        interruptedNodes.push({ id: "hexuan", nodeId: "hx_ch2_r1_pure" });
+      }
+    } else if (monLunchDone && !queued("hx_ch2_r1_lunch")) {
+      const hasLunchBody = hx.history.some((h) => /在包间我吓死了/.test(h.text || ""));
+      const hasLunchOpts = (hx.pendingOptions || []).some((o) => o?.next === "hx_ch2_r1_end");
+      const hasLunchDone = hx.doneNodes.includes("hx_ch2_r1_lunch") || hx.doneNodes.includes("hx_ch2_r1_end");
+      if (hasLunchBody || hasLunchDone) {
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_lunch");
+        addPendingAction("act_tuesday_start");
+      } else if (hasLunchOpts) {
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_lunch");
+        const lunchNode = storyData.characters?.hexuan?.nodes?.hx_ch2_r1_lunch;
+        if (lunchNode) {
+          (lunchNode.messages || []).forEach((m, idx) => {
+            if (m.type === "text") {
+              const txt = formatTextWithTime(m.text);
+              if (!hx.history.some((h) => h.type === "text" && formatSavedText(h.text) === txt)) {
+                pushHistory("hexuan", { type: "text", side: "left", text: txt, nodeMsgKey: `heal_hx_ch2_r1_lunch#${idx}` }, txt);
+              }
+            }
+          });
+        }
+        if (!hx.doneNodes.includes("hx_ch2_r1_lunch")) hx.doneNodes.push("hx_ch2_r1_lunch");
+        addPendingAction("act_tuesday_start");
+      } else {
+        hx.pendingTriggers = (hx.pendingTriggers || []).filter((t) => t.nodeId !== "hx_ch2_r1_lunch");
+        hx.activeNode = "hx_ch2_r1_lunch";
+        hx.activeNodeSettled = false;
+        interruptedNodes.push({ id: "hexuan", nodeId: "hx_ch2_r1_lunch" });
+      }
+    }
+  }
+
+  // Wednesday entry (after act_tuesday_start)
+  const tueDone = gameState.doneActions.includes("act_tuesday_start");
+  const pastWed = gameState.doneActions.includes("act_thursday_start");
+  if (tueDone && !hasAct("act_wednesday_start") && !pastWed && !queued("hx_ch2_r2_life")) {
+    const r2Evidence =
+      hx.doneNodes.includes("hx_ch2_r2_life") ||
+      hx.doneNodes.includes("hx_ch2_r2_end") ||
+      (hx.pendingOptions || []).some((o) => o?.next === "hx_ch2_r2_end") ||
+      hx.history.some((h) => /电影都快开场了/.test(h.text || ""));
+    if (r2Evidence) {
+      addPendingAction("act_wednesday_start");
+    }
+  }
+
+  // Thursday entry (after act_wednesday_start)
+  const wedDone = gameState.doneActions.includes("act_wednesday_start");
+  if (wedDone && !hasAct("act_thursday_start") && !queued("hx_ch2_r3_life")) {
+    const r3Evidence =
+      hx.doneNodes.includes("hx_ch2_r3_life") ||
+      hx.doneNodes.some((nid) => nid.startsWith("hx_ch2_r3_")) ||
+      (hx.pendingOptions || []).some((o) => String(o?.next || "").startsWith("hx_ch2_r3_")) ||
+      hx.history.some((h) => /今晚咱俩在家点外卖吃吧/.test(h.text || ""));
+    if (r3Evidence) {
+      addPendingAction("act_thursday_start");
+    }
+  }
+}
+
+function countRealClinicBookings(bbSt) {
+  if (!bbSt || !Array.isArray(bbSt.history)) return 0;
+  let count = 0;
+  for (const h of bbSt.history) {
+    if (!h || h.side !== "right") continue;
+    if (h.type === "transfer" && Number(h.amount) === 2000) {
+      count += 1;
+    } else if (h.type === "text") {
+      const txt = String(h.text || "");
+      if (/准时到|诊室见|来诊所/.test(txt) && !/有点事|改天|不去|明晚再/.test(txt)) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+function dedupeAcceptedOvertimeTransfers() {
+  const lq = gameState.chars?.linqing;
+  if (!lq || !Array.isArray(lq.history)) return;
+  const active800 = lq.history.filter((h) => h && h.type === "transfer" && h.side === "left" && Number(h.amount) === 800 && !h.voided);
+  if (active800.length <= 1) return;
+  const paidTxCount = (gameState.transactions || []).filter((t) => t && t.type === "in" && Number(t.amount) === 800).length;
+  const allowedAccepted = Math.max(1, paidTxCount);
+  let keptAccepted = 0;
+  active800.forEach((h) => {
+    if (h.accepted) {
+      keptAccepted += 1;
+      if (keptAccepted > allowedAccepted) {
+        h.duplicate = true;
+        h.voided = true;
+      }
+    }
+  });
+}
+
+function refreshLegacyPendingOptionNames() {
+  // C04: Rebuild conditional Ch3-5 route options (e.g. c3c_fri_night_climax for hostile Ayi) & backfill sendText on pending Ch3-5 options
+  const run = gameState.chapterRun;
+  if (run?.id && chapterIndex.has(run.id)) {
+    const entry = chapterIndex.get(run.id);
+    const nodeOpts = entry?.node?.options;
+    if (Array.isArray(nodeOpts) && nodeOpts.length > 0) {
+      if (!entry.charId) {
+        // Route node distributing options to per-character chats (e.g. c3c_fri_night_climax)
+        const byChar = new Map();
+        nodeOpts.forEach((co) => {
+          if (!co || !co.charId) return;
+          if (co.condition && !checkCondition(co.condition)) return;
+          if (!byChar.has(co.charId)) byChar.set(co.charId, []);
+          byChar.get(co.charId).push(co);
+        });
+        byChar.forEach((freshOpts, targetCid) => {
+          const st = gameState.chars?.[targetCid];
+          if (st && Array.isArray(st.pendingOptions) && st.pendingOptions.length > 0) {
+            st.pendingOptions = freshOpts.map((o) => ({ ...o }));
+          }
+        });
+      } else {
+        const st = gameState.chars?.[entry.charId];
+        if (st && Array.isArray(st.pendingOptions) && st.pendingOptions.length > 0) {
+          const textCounts = new Map();
+          st.pendingOptions.forEach((o) => {
+            if (!o || typeof o.text !== "string") return;
+            const norm = formatTextWithTime(o.text);
+            textCounts.set(norm, (textCounts.get(norm) || 0) + 1);
+          });
+          st.pendingOptions.forEach((opt, optIdx) => {
+            if (!opt) return;
+            // N04: Match structural fingerprint (next/effects/flags/cost/replyMessages) before text so v26-mangled duplicate-text saves (queenAuto.json) heal cleanly
+            const candidates = nodeOpts.filter((co) => {
+              if (!co) return false;
+              if (opt.next && co.next !== opt.next) return false;
+              const sameEffects = stableStringify(opt.effects || {}) === stableStringify(co.effects || {});
+              const sameInc = stableStringify(opt.incFlags || {}) === stableStringify(co.incFlags || {});
+              const sameSet = stableStringify(opt.setFlags || {}) === stableStringify(co.setFlags || {});
+              const sameCost = Number(opt.cost || 0) === Number(co.cost || 0);
+              const sameReply = stableStringify(opt.replyMessages || []) === stableStringify(co.replyMessages || []);
+              return sameEffects && sameInc && sameSet && sameCost && sameReply;
+            });
+            let match = null;
+            if (candidates.length === 1) {
+              match = candidates[0];
+            } else {
+              const normText = typeof opt.text === "string" ? formatTextWithTime(opt.text) : "";
+              const isUniqueText = !!(normText && textCounts.get(normText) === 1);
+              if (isUniqueText) {
+                const pool = candidates.length > 1 ? candidates : nodeOpts;
+                match = pool.find((co) => co && formatTextWithTime(co.text) === normText) || null;
+              }
+              if (!match && st.pendingOptions.length === nodeOpts.length && nodeOpts[optIdx] && (!opt.next || opt.next === nodeOpts[optIdx].next)) {
+                match = nodeOpts[optIdx];
+              }
+            }
+            if (match) {
+              if (match.text !== undefined) opt.text = match.text;
+              if (match.sendText !== undefined) {
+                opt.sendText = match.sendText;
+              } else {
+                delete opt.sendText;
+              }
+            }
+          });
+        }
+      }
+    }
+  }
+
+  Object.entries(gameState.chars || {}).forEach(([cid, st]) => {
+    if (!st || !Array.isArray(st.pendingOptions) || !st.pendingOptions.length) return;
+    const cfg = storyData.characters?.[cid];
+    if (!cfg?.nodes) return;
+    // N03: Always re-align hx_ch2_r1_lunch options by full effects/incFlags/cost (heals v25-mangled via25.json saves)
+    if (cid === "hexuan" && cfg.nodes.hx_ch2_r1_lunch?.options && st.pendingOptions.some((o) => o && o.next === "hx_ch2_r1_end")) {
+      const lunchOpts = cfg.nodes.hx_ch2_r1_lunch.options;
+      st.pendingOptions.forEach((opt) => {
+        if (!opt || opt.next !== "hx_ch2_r1_end") return;
+        const exact = lunchOpts.find((co) =>
+          Number(opt.cost || 0) === Number(co.cost || 0) &&
+          stableStringify(opt.effects || {}) === stableStringify(co.effects || {}) &&
+          stableStringify(opt.incFlags || {}) === stableStringify(co.incFlags || {})
+        );
+        if (exact) {
+          opt.text = exact.text;
+          if (exact.sendText !== undefined) opt.sendText = exact.sendText;
+        }
+      });
+    }
+    const allNodes = Object.values(cfg.nodes);
+    st.pendingOptions.forEach((opt) => {
+      if (!opt) return;
+      const needsNameRefresh = (typeof opt.sendText === "string" && /姓林的|艺姐/.test(opt.sendText))
+        || (typeof opt.text === "string" && /姓林的|艺姐/.test(opt.text));
+      const needsLabelRefresh = typeof opt.text === "string" && /私人生活R\d|推进时点\d|双椅伏笔|点开.+节拍语音|关掉语音提醒/.test(opt.text);
+      const needsSendTextBackfill = Boolean(gameState.chapterRun) && opt.sendText === undefined && typeof opt.text === "string" && /【[^】]+】|加入黑名单|（-¥/.test(opt.text);
+      if (!needsNameRefresh && !needsLabelRefresh && !needsSendTextBackfill) return;
+      for (const n of allNodes) {
+        if (!Array.isArray(n.options)) continue;
+        const match = n.options.find((co) => {
+          if (opt.recallChallenge && co.recallChallenge) return true;
+          if (opt.addAction && co.addAction === opt.addAction) {
+            if (opt.next && co.next !== opt.next) return false;
+            if (Boolean(opt.transfer) !== Boolean(co.transfer)) return false;
+            if (Number(opt.cost || 0) !== Number(co.cost || 0)) return false;
+            return true;
+          }
+          if (opt.next && co.next === opt.next) {
+            if (needsNameRefresh) {
+              if (/接水|装糊涂/.test(opt.sendText || "") && /接水/.test(co.sendText || "")) return true;
+              if (/嘴巴严|不动声色/.test(opt.sendText || "") && /嘴巴严/.test(co.sendText || "")) return true;
+              if (/返点|不该看/.test(opt.sendText || "") && /返点/.test(co.sendText || "")) return true;
+            }
+            if (needsLabelRefresh || needsSendTextBackfill) {
+              // B03: Match full effects, incFlags, setFlags, and cost so distinct options sharing next never collide
+              const sameCost = Number(opt.cost || 0) === Number(co.cost || 0);
+              const sameEffects = stableStringify(opt.effects || {}) === stableStringify(co.effects || {});
+              const sameInc = stableStringify(opt.incFlags || {}) === stableStringify(co.incFlags || {});
+              const sameSet = stableStringify(opt.setFlags || {}) === stableStringify(co.setFlags || {});
+              if (sameCost && sameEffects && sameInc && sameSet) return true;
+            }
+          }
+          return false;
+        });
+        if (match) {
+          if (match.sendText !== undefined) opt.sendText = match.sendText;
+          if (match.text !== undefined) opt.text = match.text;
+          break;
+        }
+      }
+      if (typeof opt.text === "string") {
+        opt.text = opt.text.replace(/推进时点2/g, "进入第二章").replace(/，私人生活R\d+/g, "").replace(/私人生活R\d+/g, "");
+      }
+    });
+  });
+}
+
+function migrateLegacyHistoryEntries() {
+  if (!storyData || !gameState?.chars) return;
+
+  // Build V14 option-label -> spoken sendText replacement map dynamically from storyData (no hardcoded names)
+  const sendTextMap = new Map();
+  const collectSendTexts = (nodeMap) => {
+    if (!nodeMap || typeof nodeMap !== "object") return;
+    Object.values(nodeMap).forEach((node) => {
+      if (!node || !Array.isArray(node.options)) return;
+      node.options.forEach((opt) => {
+        if (!opt || !opt.text || !opt.sendText) return;
+        const fromText = formatTextWithTime(opt.text);
+        const toText = formatTextWithTime(opt.sendText);
+        if (fromText && toText && fromText !== toText) {
+          sendTextMap.set(fromText, toText);
+        }
+      });
+    });
+  };
+  collectSendTexts(storyData.routes);
+  Object.values(storyData.characters || {}).forEach((cfg) => collectSendTexts(cfg?.nodes));
+
+  // Build V20 conditional NPC replacements dynamically from storyData
+  const friMsgs = storyData.routes?.c3c_fri_night_climax?.messages || [];
+  const ayiAllyMsg = friMsgs.find((m) => m.sender === "ayi" && m.condition?.notFlag === "ayi_betray_to_boss");
+  const ayiHostileMsg = friMsgs.find((m) => m.sender === "ayi" && m.condition?.flag === "ayi_betray_to_boss");
+  const ayiAllyText = ayiAllyMsg ? formatTextWithTime(ayiAllyMsg.text) : "";
+  const ayiHostileText = ayiHostileMsg ? formatTextWithTime(ayiHostileMsg.text) : "";
+  const friOpts = storyData.routes?.c3c_fri_night_climax?.options || [];
+  const ayiAllyOpt = friOpts.find((o) => o.charId === "ayi" && o.condition?.notFlag === "ayi_betray_to_boss");
+  const ayiHostileOpt = friOpts.find((o) => o.charId === "ayi" && o.condition?.flag === "ayi_betray_to_boss");
+  const ayiAllyOptText = ayiAllyOpt ? formatTextWithTime(ayiAllyOpt.text) : "";
+  const ayiAllyReplyText = ayiAllyOpt?.sendText ? formatTextWithTime(ayiAllyOpt.sendText) : "";
+  const ayiHostileReplyText = ayiHostileOpt?.sendText ? formatTextWithTime(ayiHostileOpt.sendText) : "";
+
+  const end07Msgs = storyData.characters?.hexuan?.nodes?.c5_end07_neutral?.messages || [];
+  const end07MutualMsg = end07Msgs.find((m) => m.sender === "hexuan" && m.condition?.flag === "hearing_mutual_loss");
+  const end07MutualText = end07MutualMsg ? formatTextWithTime(end07MutualMsg.text) : "";
+  let end07TargetText = "";
+  if (end07MutualText && !gameState.flags?.hearing_mutual_loss) {
+    const matched = end07Msgs.find((m) => m.sender === "hexuan" && m.condition && checkCondition(m.condition));
+    if (matched?.text) end07TargetText = formatTextWithTime(matched.text);
+  }
+
+  Object.entries(gameState.chars).forEach(([cid, st]) => {
+    if (!st || !Array.isArray(st.history)) return;
+    st.history.forEach((item) => {
+      if (!item || typeof item !== "object") return;
+
+      // V07: Migrate persisted system image notices (type: "notice" + src + empty text) into real image messages
+      if (item.sender === "system" && item.type === "notice" && item.src && !String(item.text || "").trim()) {
+        item.type = "image";
+        item.chapterNotice = false;
+        item.side = item.side || "left";
+        item.src = resolveMediaSrc(item.src);
+        if (!st.lastMsg || !String(st.lastMsg).trim()) st.lastMsg = "[图片]";
+      }
+
+      // V14: Replace persisted raw option-label player bubbles with spoken sendText
+      if (item.side === "right" && item.type === "text" && typeof item.text === "string" && sendTextMap.size > 0) {
+        const mapped = sendTextMap.get(item.text) || sendTextMap.get(formatSavedText(item.text));
+        if (mapped && mapped !== item.text) {
+          const prev = item.text;
+          item.text = mapped;
+          if (st.lastMsg === prev) st.lastMsg = mapped;
+        }
+      }
+
+      // V20 (Ayi): If ayi_betray_to_boss is true, replace stale ally Friday invite with hostile branch line
+      if (cid === "ayi" && item.side === "left" && item.type === "text" && gameState.flags?.ayi_betray_to_boss && ayiAllyText && ayiHostileText) {
+        if (item.text === ayiAllyText || formatSavedText(item.text) === ayiAllyText) {
+          const prev = item.text;
+          item.text = ayiHostileText;
+          if (st.lastMsg === prev) st.lastMsg = ayiHostileText;
+        }
+      }
+      // C04 (Ayi player reply): If ayi_betray_to_boss is true, never let stale ally reply ("明天 11:30 见…") survive
+      if (cid === "ayi" && item.side === "right" && item.type === "text" && gameState.flags?.ayi_betray_to_boss && ayiHostileReplyText) {
+        const curT = formatSavedText(item.text);
+        if ((ayiAllyReplyText && (item.text === ayiAllyReplyText || curT === ayiAllyReplyText)) ||
+            (ayiAllyOptText && (item.text === ayiAllyOptText || curT === ayiAllyOptText))) {
+          const prev = item.text;
+          item.text = ayiHostileReplyText;
+          if (st.lastMsg === prev) st.lastMsg = ayiHostileReplyText;
+        }
+      }
+
+      // N08: Unify persisted rain-ride dashcam notice (21:18–21:38 -> 那二十分钟)
+      if (item.type === "notice" && typeof item.text === "string" && item.text.includes("21:18–21:38") && item.text.includes("那十分钟")) {
+        const prev = item.text;
+        item.text = item.text.replace("那十分钟", "那二十分钟");
+        if (st.lastMsg === prev) st.lastMsg = item.text;
+      }
+
+      // V20 (Hexuan END-07): If hearing_mutual_loss is false, replace stale mutual-loss line with winning/fallback line
+      if (cid === "hexuan" && item.side === "left" && item.type === "text" && end07MutualText && end07TargetText && end07TargetText !== end07MutualText) {
+        if (item.text === end07MutualText || formatSavedText(item.text) === end07MutualText) {
+          const prev = item.text;
+          item.text = end07TargetText;
+          if (st.lastMsg === prev) st.lastMsg = end07TargetText;
+        }
+      }
+    });
+    if (typeof st.lastMsg === "string" && st.lastMsg.includes("那十分钟")) {
+      st.lastMsg = st.lastMsg.replace("那十分钟", "那二十分钟");
+    }
+  });
+}
+
+function healLegacyStuckSaves(interruptedNodes = []) {
+  // Always-run idempotent cross-chapter guards (F3, F4, F6, F8, R06, R08, R09, R10) BEFORE chapterRun early return
+  voidErroneousOvertimeTransfers();
+  dedupeAcceptedOvertimeTransfers();
+  cleanupExpiredAndLegacyRecallItems(interruptedNodes);
+  refreshLegacyPendingOptionNames();
+
+  // F6 & F8: normalize legacy v17 clinic booking options & correct premature bb_ch2_complete in ALL chapters without fabricating bookings
+  const bbSt = gameState.chars.baibing;
+  const clinicDone = Number(gameState.actionCounts?.act_baibing_clinic || 0);
+  if (bbSt && Array.isArray(bbSt.pendingOptions)) {
+    bbSt.pendingOptions.forEach((opt) => {
+      if (opt && opt.addAction === "act_baibing_clinic") {
+        if (opt.effects?.flag === "bb_ch2_complete") {
+          opt.effects.flag = "bb_ch2_4th_booked";
+        }
+        if (clinicDone < 3 && typeof opt.text === "string" && opt.text.includes("拿回最后¥500")) {
+          opt.text = "{{bbClinicBookBtn}}";
+        }
+      }
+    });
+  }
+  if (gameState.flags.bb_ch2_complete && !gameState.flags.bb_nda_signed && clinicDone < 4) {
+    gameState.flags.bb_ch2_complete = false;
+  }
+  // R09: Update stale legacy bb_ch2_r4 invitation bubbles when still waiting on user choice & clinicDone < 3
+  if (bbSt && clinicDone < 3 && Array.isArray(bbSt.pendingOptions) && bbSt.pendingOptions.some((o) => o && o.addAction === "act_baibing_clinic")) {
+    (bbSt.history || []).forEach((h) => {
+      if (!h || h.side !== "left" || h.type !== "text") return;
+      if (typeof h.text === "string" && h.text.includes("最后 500 元")) {
+        h.text = formatTextWithTime("周四了，这是本周最后一次确定性训练。{{bbClinicInviteLine}}");
+      } else if (typeof h.text === "string" && h.text.includes("今晚是第四次常规打卡")) {
+        h.text = formatTextWithTime("{{bbClinicNdaLine}}");
+      }
+    });
+  }
+  // R06 & V04: Reconcile real clinic booking credits & remove fabricated v20 4th booking
+  if (bbSt && clinicDone < 4) {
+    const realBookings = countRealClinicBookings(bbSt);
+    if (gameState.pendingActions.includes("act_baibing_clinic") && (bbSt.doneNodes || []).includes("bb_ch2_r4") && realBookings > 0 && realBookings <= clinicDone) {
+      gameState.pendingActions = gameState.pendingActions.filter((id) => id !== "act_baibing_clinic");
+      gameState.flags.bb_ch2_4th_booked = false;
+      gameState.flags.bb_clinic_credits = 0;
+    } else if (!gameState.chapterRun && !gameState.flags.bb_clinic_forfeited && realBookings > clinicDone) {
+      const owed = Math.min(4, realBookings) - clinicDone;
+      const curCredits = gameState.flags.bb_clinic_credits === undefined ? 0 : Number(gameState.flags.bb_clinic_credits || 0);
+      if (owed > curCredits) {
+        gameState.flags.bb_clinic_credits = owed;
+        if (!gameState.pendingActions.includes("act_baibing_clinic")) {
+          gameState.pendingActions.push("act_baibing_clinic");
+        }
+      }
+    }
+  }
+  // R04 & B02: Reconcile paid massage credits for legacy or under-counted saves (e.g. paid4.json, paid_wednesday_start.json)
+  if (!gameState.chapterRun && !gameState.flags.xt_massage_forfeited) {
+    const paidMassages = (gameState.transactions || []).filter((t) => t && t.type === "out" && Number(t.amount) === 398).length;
+    const doneMassages = Number(gameState.actionCounts?.act_xiaotao_massage || 0);
+    const owedMassages = Math.max(0, paidMassages - doneMassages);
+    const curMassages = gameState.flags.xt_massage_credits === undefined ? 0 : Number(gameState.flags.xt_massage_credits || 0);
+    if (owedMassages > curMassages) {
+      gameState.flags.xt_massage_credits = owedMassages;
+      if (!gameState.pendingActions.includes("act_xiaotao_massage")) {
+        gameState.pendingActions.push("act_xiaotao_massage");
+      }
+    }
+  }
+  // R01: Heal wg449.json (work_group recalled message but 450ms timer lost on reload)
+  if (!gameState.chapterRun) {
+    const wg = gameState.chars?.work_group;
+    const lq = gameState.chars?.linqing;
+    if (wg && (wg.doneNodes || []).includes("wg_01") && !wg.activeNode && !(wg.pendingOptions?.length) && !(wg.pendingTriggers?.length)) {
+      const hasRecalledNotice = (wg.history || []).some((h) => h && h.type === "notice" && /撤回了一条消息/.test(h.text || ""));
+      const hasFollowupDone = (wg.doneNodes || []).some((n) => /^wg_(recall|done|timeout)/.test(n));
+      const lqUntouched = !lq || (!(lq.doneNodes || []).some((n) => /^lq_01/.test(n)) && !(lq.pendingTriggers || []).some((t) => /^lq_01/.test(t.nodeId || "")));
+      if (hasRecalledNotice && !hasFollowupDone && lqUntouched && !gameState.flags.lq_overtime && !gameState.flags.lq_no_overtime) {
+        if (!interruptedNodes.some((x) => x.id === "work_group")) {
+          wg.activeNode = "wg_recall_safe";
+          wg.activeNodeSettled = false;
+          interruptedNodes.push({ id: "work_group", nodeId: "wg_recall_safe" });
+        }
+      }
+    }
+    // R02: Heal unlocked autoPlayOnUnlock groups (couple_therapy_group / media_group) that reloaded within 600ms with only unlock notice
+    Object.entries(storyData.characters || {}).forEach(([gid, gcfg]) => {
+      if (!gcfg?.autoPlayOnUnlock || !gcfg.startNode) return;
+      const gst = gameState.chars?.[gid];
+      if (!gst || !gst.unlocked) return;
+      const alreadyDone = (gst.doneNodes || []).includes(gcfg.startNode);
+      const hasDialogue = (gst.history || []).some((h) => h && h.type !== "notice");
+      const hasPending = (gst.pendingTriggers || []).some((t) => t.nodeId === gcfg.startNode);
+      const isQueued = interruptedNodes.some((x) => x.id === gid && x.nodeId === gcfg.startNode);
+      if (!alreadyDone && !hasDialogue && !gst.activeNode && !(gst.pendingOptions?.length) && !hasPending && !isQueued) {
+        gst.started = true;
+        gst.activeNode = gcfg.startNode;
+        gst.activeNodeSettled = false;
+        interruptedNodes.push({ id: gid, nodeId: gcfg.startNode });
+      }
+    });
+  }
+
+  // Ch1-2 structural consistency checks (F1, F2)
+  ensureOpeningNodeConsistency(interruptedNodes);
+  ensureCh2ProgressionConsistency(interruptedNodes);
+  migrateLegacyHistoryEntries();
+
+  if (gameState.chapterRun) {
+    gameState.migrationVersion = SAVE_MIGRATION_VERSION;
+    return;
+  }
+  const needsLegacyMigration = (gameState.migrationVersion || 0) < SAVE_MIGRATION_VERSION;
+  const queued = (id, nodeId) => interruptedNodes.some((x) => x.id === id && x.nodeId === nodeId);
+
+  if (needsLegacyMigration) {
+    const wg = gameState.chars.work_group;
+    const lq = gameState.chars.linqing;
+    const isRefuseOrCaught = isRefuseOrCaughtOvertimeState();
+
+    // P1-01: Heal legacy reload mid-lq_01_overtime (missing ¥800 transfer card) ONLY on verified overtime route
+    const lqNode = storyData.characters?.linqing?.nodes?.lq_01_overtime;
+    const tookOvertimeRoute = Boolean(
+      wg?.doneNodes?.includes("wg_done_ok") &&
+      !isRefuseOrCaught
+    );
+    if (tookOvertimeRoute && lq && lqNode && !lq.doneNodes.includes("lq_01_overtime") && !queued("linqing", "lq_01_overtime")) {
+      const has800Transfer = lq.history.some((h) => h.type === "transfer" && Number(h.amount) === 800 && !h.voided);
+      const has800Receipt = hasTransferReceipt("linqing", "lq_01_overtime", 800, "周末加班辛苦费");
+      const hasTimeDiv = lq.history.some((h) => h.type === "time_divider");
+      const alreadyRepliedLq = lq.doneNodes.some((nid) => nid === "lq_03_yes" || nid === "lq_03_no");
+      if ((hasTimeDiv || alreadyRepliedLq) && !has800Transfer && !has800Receipt) {
+        const msgs = lqNode.messages || [];
+        msgs.forEach((m, idx) => {
+          if (m.type === "time_divider") return;
+          if (m.type === "transfer") {
+            pushHistory("linqing", {
+              type: "transfer", side: "left", sender: m.sender, amount: Number(m.amount || 800),
+              note: formatTextWithTime(m.note || "周末加班辛苦费"), acceptEffects: m.acceptEffects || null,
+              accepted: false, nodeId: "lq_01_overtime", nodeMsgKey: `heal_lq_01_overtime#${idx}`
+            }, `[转账] ¥${Number(m.amount || 800)}`);
+          } else if (m.type === "text" && !alreadyRepliedLq) {
+            const txt = formatTextWithTime(m.text);
+            if (!lq.history.some((h) => h.type === "text" && formatSavedText(h.text) === txt)) {
+              pushHistory("linqing", { type: "text", side: "left", sender: m.sender, text: txt, nodeMsgKey: `heal_lq_01_overtime#${idx}` }, txt);
+            }
+          }
+        });
+        lq.doneNodes.push("lq_01_overtime");
+      }
+    }
+
+    // Heal legacy reload mid-hx_03_meet / hx_03_pure (lost Monday lunch / review entry to Ch2)
+    const hx = gameState.chars.hexuan;
+    const hasCh2Entry =
+      gameState.pendingActions.includes("act_monday_lunch") ||
+      gameState.doneActions.includes("act_monday_lunch") ||
+      gameState.pendingActions.includes("act_monday_pure") ||
+      gameState.doneActions.includes("act_monday_pure");
+    if (hx && !hasCh2Entry && (!hx.pendingOptions || hx.pendingOptions.length === 0)) {
+      const lastRight = [...(hx.history || [])].reverse().find((h) => h.side === "right" && h.type === "text");
+      if (lastRight) {
+        const bossRoute = Boolean(gameState.flags.hx_agree_meet || /饭局|引荐|周一/.test(lastRight.text || ""));
+        const pureRoute = Boolean(gameState.flags.ch2_pure_start || /复盘|不欠人情|简历一页页|作品集/.test(lastRight.text || ""));
+        const targetNode = pureRoute && !bossRoute ? "hx_03_pure" : (bossRoute ? "hx_03_meet" : null);
+        if (targetNode && !hx.doneNodes.includes(targetNode) && !queued("hexuan", targetNode)) {
+          const nodeObj = storyData.characters?.hexuan?.nodes?.[targetNode];
+          if (nodeObj) {
+            (nodeObj.messages || []).forEach((m, idx) => {
+              if (m.type === "text") {
+                const txt = formatTextWithTime(m.text);
+                if (!hx.history.some((h) => h.type === "text" && formatSavedText(h.text) === txt)) {
+                  pushHistory("hexuan", { type: "text", side: "left", text: txt, nodeMsgKey: `heal_${targetNode}#${idx}` }, txt);
+                }
+              } else if (m.type === "image") {
+                const src = resolveMediaSrc(m.src);
+                if (src && !hx.history.some((h) => h.type === "image" && h.src === src)) {
+                  pushHistory("hexuan", { type: "image", side: "left", src, placeholder: m.placeholder, nodeMsgKey: `heal_${targetNode}#${idx}` }, "[图片]");
+                }
+              }
+            });
+            hx.doneNodes.push(targetNode);
+            if (nodeObj.addAction) addPendingAction(nodeObj.addAction);
+          }
+        }
+      }
+    }
+
+    gameState.migrationVersion = SAVE_MIGRATION_VERSION;
   }
 }
 
 init();
 
 // Chapters 3–5 share the wallet and flags, but keep their own conversation cursor.
-const chapterMedia = new Set(); // Add paths here when the corresponding assets are deployed.
 const chapterContacts = {xt:"xiaotao",gf:"hexuan",boss:"linqing",ayi:"ayi",bb:"baibing"};
-function chapterEffects(entry) {
+function chapterEffects(entry, owner) {
   const f = gameState.flags, e = entry.effects || {};
   Object.assign(f, entry.setFlags);
   for (const [key,delta] of Object.entries(entry.incFlags || {})) f[key] = (f[key] || 0) + delta;
   gameState.stress = Math.max(0,Math.min(100,gameState.stress + (e.stress || 0)));
   for (const [key,id] of Object.entries(chapterContacts)) {
     const delta = e[key+"Affection"] || 0;
-    gameState.chars[id].affection += delta;
-    if (key === "xt") gameState.chapterRun.xtAffection += delta;
+    gameState.chars[id].affection = Math.max(0, Math.min(100, (gameState.chars[id].affection || 0) + delta));
+    if (key === "xt") {
+      gameState.chapterRun.xtAffection += delta;
+      f.xt_affection = gameState.chapterRun.xtAffection;
+    }
+    if (key === "ayi") f.ayi_affection = (f.ayi_affection || 0) + delta;
   }
-  if (e.money) recordTransaction(e.money,"剧情收支",formatTextWithTime(entry.btnText || entry.text),false);
+  if (e.money) {
+    const allowOverdraft = Boolean(
+      entry.allowOverdraft ||
+      e.allowOverdraft ||
+      owner === "baibing" ||
+      (entry.chapterNode && /bb_/.test(entry.chapterNode))
+    );
+    recordTransaction(
+      e.money,
+      entry.moneyTitle || "剧情收支",
+      entry.moneyNote || formatTextWithTime(entry.btnText || entry.text || ""),
+      false,
+      { allowOverdraft }
+    );
+  }
 }
 
 const chapterIndex = new Map();
 function installChapters(extra) {
   for (const [id, extension] of Object.entries(extra.characters)) {
-    const cfg = storyData.characters[id] ??= {...extension, avatar:storyData.characters.work_group.avatar};
+    const cfg = storyData.characters[id] ??= {...extension, avatar:extension.avatar || storyData.characters.work_group.avatar};
     Object.assign(cfg.nodes,extension.nodes);
     if (extension.moments) (cfg.moments ??= []).push(...extension.moments);
     for (const [key,node] of Object.entries(extension.nodes)) chapterIndex.set(key,{charId:id,node});
@@ -1954,8 +5683,11 @@ function activateContact(id) {
   return st;
 }
 
-function deliverMessages(owner,messages=[]) {
+function deliverMessages(owner,messages=[],nodeId="") {
+  let nodeAutoStickers = 0;
+  let ch35BatchIdx = 0;
   for (const m of messages) {
+    if (m.condition && !checkCondition(m.condition)) continue;
     const dest = chapterRecipient(owner,m);
     if (!dest) continue;
     const st = activateContact(dest);
@@ -1964,7 +5696,7 @@ function deliverMessages(owner,messages=[]) {
       pushHistory(dest,{type:"time_divider",text:gameState.gameTime,chapterTime:gameState.gameTime});
     }
     const sticker = m.stickerPool && !m.placeholder && VN_CH35.pickRandomSticker(storyData,m.stickerPool);
-    const type = m.sender==="system" ? "notice" : m.stickerPool ? "sticker" : m.type || "text";
+    const type = m.stickerPool ? "sticker" : (m.type || (m.sender === "system" ? "notice" : "text"));
     const text = formatTextWithTime(m.text || m.transcript || "");
     const side = m.sender==="me" ? "right" : m.side || "left";
     const src = sticker?.src || m.src;
@@ -1972,14 +5704,33 @@ function deliverMessages(owner,messages=[]) {
       type, text, side, chapterTime:gameState.gameTime, chapterNotice:type==="notice",
       sender:chapterContacts[m.sender] || m.sender, mentionMe:m.mentionMe,
       placeholder:formatTextWithTime(sticker?.placeholder || m.placeholder || ""),
-      src:chapterMedia.has(src) ? src : undefined
+      src:resolveMediaSrc(src),
+      recorderCard:m.recorderCard
     };
     if (type==="voice") Object.assign(item,{duration:parseInt(m.duration,10)||5,transcript:text});
     if (type==="transfer") Object.assign(item,{amount:m.amount,note:text,accepted:true});
     if (type==="voice") item.audio = item.src || "";
     const label = {image:"[图片]",voice:"[语音]",transfer:"[转账]",sticker:"[动画表情]"}[type];
+    if (type !== "notice") {
+      item._fadeDelayMs = Math.min(ch35BatchIdx * 260, 1820);
+      if (activeCharId !== dest) item._unseenBatchDelayMs = item._fadeDelayMs;
+      else if (item._fadeDelayMs > activeChatBatchMaxDelayMs) activeChatBatchMaxDelayMs = item._fadeDelayMs;
+      ch35BatchIdx += 1;
+    }
     pushHistory(dest,item,label || text);
     if (m.blockedAfter) pushHistory(dest,{type:"notice",text:"对方已拒收消息"});
+    const autoSticker = VN_CH35.maybeAttachRandomSticker(dest, item.sender, nodeId, m, storyData, gameState, chapterMedia, nodeAutoStickers);
+    if (autoSticker) {
+      nodeAutoStickers += 1;
+      pushHistory(dest, {
+        type: "sticker",
+        side: "left",
+        sender: item.sender,
+        chapterTime: gameState.gameTime,
+        src: autoSticker.src,
+        placeholder: autoSticker.placeholder || "[动画表情]"
+      }, "[动画表情]");
+    }
   }
 }
 
@@ -1998,11 +5749,15 @@ function stageChapter(id,resume=false) {
   while (id) {
     const {charId,node} = chapterIndex.get(id);
     run.id = id;
-    run.chapter = node.chapter;
+    const tlRank = getChapterNodeTimelineRank(id);
+    if (tlRank > (gameState.timelineRank || 0)) gameState.timelineRank = tlRank;
+    if (!gameState.reachedNodes.includes(id)) gameState.reachedNodes.push(id);
+    if (Number.isFinite(node.chapter)) run.chapter = node.chapter;
+    else if (!Number.isFinite(run.chapter)) run.chapter = 3;
     gameState.gameTime = node.gameTime || gameState.gameTime;
     if (!resume) {
-      chapterEffects(node);
-      deliverMessages(charId,node.messages);
+      chapterEffects(node, charId);
+      deliverMessages(charId,node.messages,id);
       if (charId) {
         const st = activateContact(charId);
         if (!st.doneNodes.includes(id)) st.doneNodes.push(id);
@@ -2016,8 +5771,9 @@ function stageChapter(id,resume=false) {
     if (node.options) {
       if (charId) offerChapterOptions(charId,node.options);
       else for (const opt of node.options) {
+        if (opt.condition && !checkCondition(opt.condition)) continue;
         if (opt.charId) offerChapterOptions(opt.charId,[opt]);
-        else if (checkCondition(opt.condition)) addPendingAction(opt.addAction);
+        else addPendingAction(opt.addAction);
       }
       return;
     }
@@ -2025,8 +5781,15 @@ function stageChapter(id,resume=false) {
   }
 }
 
+let activeChatBatchMaxDelayMs = 0;
 function updateChapter(change) {
+  const shouldDeferAsyncRender = !isInitializing && gameReady && (hasWebLocks() || hasIndexedDB());
   inChapterUpdate = true;
+  deferChapterDomRender = shouldDeferAsyncRender;
+  pendingChapterDomMsgs = [];
+  activeChatBatchMaxDelayMs = 0;
+  let queuedDomMsgs = [];
+  let batchDelayMs = 0;
   try {
     for (const st of Object.values(gameState.chars)) {
       st.pendingOptions = [];
@@ -2035,6 +5798,23 @@ function updateChapter(change) {
       st.typingText = null;
     }
     change();
+    queuedDomMsgs = pendingChapterDomMsgs.slice();
+    batchDelayMs = activeChatBatchMaxDelayMs;
+  } finally {
+    pendingChapterDomMsgs = [];
+    deferChapterDomRender = false;
+    inChapterUpdate = false;
+  }
+
+  const finalizeChapterRender = (savedOk) => {
+    if (!savedOk || staleTabLocked || saveCorruptedLocked) return false;
+    if (queuedDomMsgs.length) {
+      for (const entry of queuedDomMsgs) {
+        if (activeCharId === entry.charId) {
+          chatBox.appendChild(createMessageNode(entry.item, entry.charId, true));
+        }
+      }
+    }
     updateGameTimeUI();
     syncUnlockedMoments(true);
     renderGlobalMoments();
@@ -2044,63 +5824,127 @@ function updateChapter(change) {
       chatTitleEl.textContent = storyData.characters[activeCharId].name;
       renderOptions(activeCharId);
       scrollToBottom(false);
+      if (batchDelayMs > 0) {
+        applyStaggerOptionGate(activeCharId, batchDelayMs);
+      }
     }
-  } finally {
-    inChapterUpdate = false;
+    if (gameState.chapterRun?.ending) {
+      if (!gameState.chapterRun.endingModalDismissed && !staleTabLocked) showChapterEnding();
+      return true;
+    }
+    const waiting = Object.keys(gameState.chars).filter(id=>gameState.chars[id].pendingOptions.length);
+    const current = chapterIndex.get(gameState.chapterRun.id);
+    const notice = !current.charId && current.node.messages?.find(m=>m.type==="notice");
+    if (notice) showToast(formatTextWithTime(notice.text));
+    if (activeCharId && !waiting.includes(activeCharId)) {
+      const name = storyData.characters[waiting[0]]?.name;
+      showToast(waiting.length>1 ? "多个会话有新消息" : name ? name+" 发来新消息" : "请返回联系人查看待办");
+    }
+    return true;
+  };
+
+  if (isInitializing || !gameReady) {
+    finalizeChapterRender(true);
+    return Promise.resolve(true);
   }
-  saveGame();
-  if (gameState.chapterRun.ending) return showChapterEnding();
-  const waiting = Object.keys(gameState.chars).filter(id=>gameState.chars[id].pendingOptions.length);
-  const current = chapterIndex.get(gameState.chapterRun.id);
-  const notice = !current.charId && current.node.messages?.find(m=>m.type==="notice");
-  if (notice) showToast(formatTextWithTime(notice.text));
-  if (activeCharId && !waiting.includes(activeCharId)) {
-    const name = storyData.characters[waiting[0]]?.name;
-    showToast(waiting.length>1 ? "多个会话有新消息" : name ? name+" 发来新消息" : "请返回联系人查看待办");
+  if (!shouldDeferAsyncRender) {
+    const ok = commitSaveSync();
+    finalizeChapterRender(ok);
+    return Promise.resolve(ok);
   }
+  chapterCommitInFlight = true;
+  return saveGame().then((ok) => {
+    finalizeChapterRender(ok);
+    return ok;
+  }).finally(() => {
+    chapterCommitInFlight = false;
+  });
 }
+function archiveSkippedCh12Chats() {
+  Object.entries(gameState.chars || {}).forEach(([, st]) => {
+    if (!st || !st.unlocked) return;
+    if ((!st.history || st.history.length === 0) && !st.started) {
+      st.unread = 0;
+      st.hasMention = false;
+      st.pendingTriggers = [];
+      st.lastMsg = "（前两章未展开对话）";
+    }
+  });
+}
+
+function captureEndingSnapshot() {
+  if (!gameState.chapterRun || gameState.chapterRun.endingSnapshot) return;
+  gameState.chapterRun.endingSnapshot = {
+    money: gameState.money,
+    stress: gameState.stress,
+    boss_defeated: Boolean(gameState.flags?.boss_defeated),
+    boss_compromised: Boolean(gameState.flags?.boss_compromised)
+  };
+}
+
 function jumpToNode(id) {
   if (!chapterIndex.has(id)) throw Error("找不到剧情节点 "+id);
   gameState.flags.pure_love_route ??= !!(gameState.flags.ch2_pure_start || gameState.flags.hx_pure_defend);
   gameState.chapterRun ??= {xtAffection:0};
   gameState.chapterRun.ending = null;
-  gameState.pendingActions = gameState.pendingActions.filter(key=>!storyData.actions[key]?.chapterNode);
+  gameState.chapterRun.endingSnapshot = null;
+  gameState.pendingActions = [];
+  archiveSkippedCh12Chats();
   updateChapter(()=>stageChapter(id));
 }
 function finishChapterStep(owner,entry) {
-  chapterEffects(entry);
+  chapterEffects(entry, owner);
   deliverMessages(owner,entry.replyMessages);
-  if (entry.triggerEnding) gameState.chapterRun.ending = entry.triggerEnding;
+  if (entry.triggerEnding) {
+    gameState.chapterRun.ending = entry.triggerEnding;
+    gameState.chapterRun.endingModalDismissed = false;
+    captureEndingSnapshot();
+  }
   else if (entry.addAction) addPendingAction(entry.addAction);
   else stageChapter(entry.next);
 }
 let choosingChapter = false;
 async function selectChapterOption(id,opt) {
-  if (choosingChapter || !gameState.chars[id].pendingOptions.includes(opt)) return;
+  if (choosingChapter || chapterCommitInFlight || !gameState.chars[id].pendingOptions.includes(opt)) return;
+  const neededMoney = getOptionMoneyCost(opt);
+  const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || id === "baibing");
+  if (neededMoney > 0 && gameState.money < neededMoney && !canOverdraft) {
+    showToast(`余额不足，需 ¥${neededMoney}`);
+    renderOptions(id);
+    return;
+  }
   choosingChapter = true;
   try {
-    const text = formatTextWithTime(opt.hijackText || opt.text);
+    const text = formatTextWithTime(opt.hijackText || opt.sendText || opt.text);
     if (opt.hijackText) {
       const buttons = [...optionsBar.children];
-      if (chapterMedia.has(opt.audio)) new Audio(opt.audio).play().catch(()=>{});
+      if (opt.audio) AudioManager.playSfx(opt.audio);
       await new Promise(done=>VN_CH35.hijackChoices(buttons,text,done));
     }
-    updateChapter(()=>{
+    await updateChapter(()=>{
       deliverMessages(id,[{sender:"me",text}]);
-      finishChapterStep(id,opt);
+      finishChapterStep(id, resolveEffectiveChapterOption(opt, gameState));
     });
   } finally { choosingChapter = false; }
 }
 function completeChapterAction(key,act) {
-  if (!gameState.pendingActions.includes(key) || gameState.chapterRun?.id!==act.chapterNode) return;
-  updateChapter(()=>{
+  if (chapterCommitInFlight || !gameState.pendingActions.includes(key) || !isChapterActionAllowedForState(key, gameState)) return;
+  return updateChapter(()=>{
     gameState.pendingActions = gameState.pendingActions.filter(id=>storyData.actions[id]?.chapterNode!==act.chapterNode);
     gameState.doneActions.push(key);
     gameState.actionCounts[key] = (gameState.actionCounts[key] || 0)+1;
     finishChapterStep(chapterIndex.get(act.chapterNode).charId,act);
   });
 }
+window.onEndingModalDismissed = () => {
+  if (gameState.chapterRun) gameState.chapterRun.endingModalDismissed = true;
+  syncWorldState(false);
+  renderGlobalMoments();
+  saveGame();
+};
 function showChapterEnding() {
+  if (staleTabLocked || saveCorruptedLocked) return;
+  captureEndingSnapshot();
   VN_CH35.showEndingCard(storyData,gameState.chapterRun.ending,gameState,resetGame);
 }
 
@@ -2119,7 +5963,22 @@ function restoreChapters() {
     }
     return;
   }
-  if (!Array.isArray(run.log)) return;
+  archiveSkippedCh12Chats();
+  if (!Array.isArray(run.log) || run.log.length === 0) {
+    if (run.ending) {
+      captureEndingSnapshot();
+      return;
+    }
+    if (run.id && chapterIndex.has(run.id)) {
+      gameState.pendingActions = (gameState.pendingActions || []).filter((aid) => isChapterActionAllowedForState(aid, gameState));
+      const hasAction = gameState.pendingActions.length > 0;
+      const hasOption = Object.values(gameState.chars || {}).some((st) => st && st.unlocked !== false && Array.isArray(st.pendingOptions) && st.pendingOptions.length > 0);
+      if (!hasAction && !hasOption) {
+        updateChapter(() => stageChapter(run.id, true));
+      }
+    }
+    return;
+  }
   const savedTime = gameState.gameTime;
   const titles = {"传媒内推对接群":"media_group","项目一组":"work_group"};
   for (const [key,id] of Object.entries(chapterContacts)) titles[gameState.names[key]] = id;
@@ -2141,7 +6000,7 @@ function restoreChapters() {
       }
       if (!owner && m.sender==="me") {
         const first = {hx:"media_group",xt:"xiaotao",ayi:"ayi",bb:"baibing"}[gameState.flags.c4_first_response];
-        if (first && m.text.startsWith("先回")) deliverMessages(first,[m]);
+        if (first && typeof m.text === "string" && m.text.startsWith("先回")) deliverMessages(first,[m]);
         continue;
       }
       deliverMessages(owner,[m]);
@@ -2152,3 +6011,21 @@ function restoreChapters() {
     if (!run.ending) stageChapter(run.id,true);
   });
 }
+
+
+window.VN_APP = {
+  SAVE_KEY,
+  getState: () => gameState,
+  getStory: () => storyData,
+  getActiveCutscene: () => activeCutscene,
+  getDebugHints: () => DEBUG_SHOW_HINTS,
+  setDebugHints: (v) => { DEBUG_SHOW_HINTS = Boolean(v); if (activeCutscene) renderCutsceneLine(); },
+  splitTextToScreens,
+  getBlockingChatForActionBar,
+  recordTransaction,
+  startCutscene,
+  finishCutscene,
+  jumpToNode,
+  openChat,
+  closeChat
+};

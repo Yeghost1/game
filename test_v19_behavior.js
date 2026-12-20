@@ -148,11 +148,12 @@ function createVirtualClock(initialNowMs) {
 
 async function bootApp({
   savedRaw = null,
+  sharedStore = null,
   failStory1 = false,
   failStory35 = false,
   initialNowMs = new Date(2026, 11, 18, 16, 30, 0).getTime()
 } = {}) {
-  const store = new Map();
+  const store = sharedStore || new Map();
   if (savedRaw !== null) store.set("wechat_vn_save_v7", savedRaw);
 
   const clock = createVirtualClock(initialNowMs);
@@ -2769,6 +2770,369 @@ registerTest("v27 N08 (P2): Rain-ride dashcam 21:18-21:38 uses 二十分钟 in s
   assert(out.lastMsg.includes("那二十分钟") && !out.lastMsg.includes("那十分钟"), `Legacy hexuan.lastMsg must migrate to 那二十分钟, got ${out.lastMsg}`);
   assert(out.storyNotice.includes("那二十分钟"), `story_ch3_5 rain notice must say 那二十分钟, got ${out.storyNotice}`);
   assert(out.actTitle.includes("二十分钟毒丸"), `act_c3b_wed_hx_car title must say 二十分钟毒丸, got ${out.actTitle}`);
+});
+
+// =========================================================================
+// Behavior 79: v28 D01 (P0): Concurrent dual-tab saves via shared Web Locks serialize cleanly with zero overwrite
+// =========================================================================
+registerTest("v28 D01 (P0): Concurrent dual-tab writes serialize via Web Locks; at most one commits & loser locks without overwriting", async () => {
+  const sharedStore = new Map();
+  let lockTail = Promise.resolve();
+  const sharedLocks = {
+    request(_name, _opts, cb) {
+      const fn = typeof _opts === "function" ? _opts : cb;
+      const run = () => Promise.resolve().then(() => fn({ name: _name, mode: "exclusive" }));
+      const p = lockTail.then(run, run);
+      lockTail = p.catch(() => {});
+      return p;
+    }
+  };
+  const baseSave = JSON.stringify({
+    msgSeq: 200, runId: "run_parallel_d01", saveRevision: 271, stage: 5, money: 7765, stress: 30,
+    chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
+    pendingActions: ["act_morning_1"], doneActions: [], flags: {}, likedMoments: {},
+    chars: {
+      xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] }
+    }
+  });
+  sharedStore.set("wechat_vn_save_v7", baseSave);
+
+  const tabA = await bootApp({ sharedStore });
+  const tabB = await bootApp({ sharedStore });
+  // Inject shared navigator.locks into both tabs
+  tabA.ctx.navigator = { locks: sharedLocks };
+  tabB.ctx.navigator = { locks: sharedLocks };
+
+  // Both tabs start unlocked on exact same baseline
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, tabA.ctx), false);
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, tabB.ctx), false);
+  assert.strictEqual(vm.runInContext(`lastKnownDiskRaw === localStorage.getItem("wechat_vn_save_v7")`, tabA.ctx), true);
+  assert.strictEqual(vm.runInContext(`lastKnownDiskRaw === localStorage.getItem("wechat_vn_save_v7")`, tabB.ctx), true);
+
+  const baseRev = vm.runInContext(`gameState.saveRevision`, tabA.ctx);
+  assert.strictEqual(vm.runInContext(`gameState.saveRevision`, tabB.ctx), baseRev);
+
+  // Trigger concurrent writes from identical baseline: A advances to c4_sat_bb_solo, B likes a moment
+  const [resA, resB] = await Promise.all([
+    vm.runInContext(`(() => { gameState.chapterRun.id = "c4_sat_bb_solo"; gameState.pendingActions = ["act_c4_sat_bb_solo"]; return saveGame(); })()`, tabA.ctx),
+    vm.runInContext(`(() => { gameState.likedMoments["lq_m_ch2"] = true; return saveGame(); })()`, tabB.ctx)
+  ]);
+
+  assert.strictEqual(resA, true, "First lock acquirer (Tab A) must commit cleanly");
+  assert.strictEqual(resB, false, "Second lock acquirer (Tab B) must be rejected and NOT overwrite Tab A");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, tabA.ctx), false, "Winner Tab A must remain unlocked");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, tabB.ctx), true, "Loser Tab B must be locked read-only");
+  assert.strictEqual(vm.runInContext(`gameState.saveRevision`, tabA.ctx), baseRev + 1);
+  assert.strictEqual(vm.runInContext(`gameState.saveRevision`, tabB.ctx), baseRev, "Loser Tab B must NOT advance saveRevision");
+  const disk = JSON.parse(sharedStore.get("wechat_vn_save_v7"));
+  assert.strictEqual(disk.saveRevision, baseRev + 1);
+  assert.strictEqual(disk.chapterRun.id, "c4_sat_bb_solo", "Disk must preserve Tab A's story advance without being overwritten by Tab B");
+  assert.strictEqual(Boolean(disk.likedMoments?.lq_m_ch2), false, "Tab B's rejected like must not clobber disk");
+});
+
+// =========================================================================
+// Behavior 80: v28 D02 (P1): Corrupt saves with minMoney, flag2, unaffordable sole option & bogus next all lock safely
+// =========================================================================
+registerTest("v28 D02 (P1): Corrupt saves (minMoney, flag2, unaffordable sole option, bogus next) all lock without overwriting", async () => {
+  const mkBase = (money, opts) => JSON.stringify({
+    msgSeq: 120, runId: "run_d02", saveRevision: 200, stage: 5, money, stress: 30,
+    chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0, ending: null },
+    pendingActions: [], doneActions: [], flags: {},
+    chars: {
+      xiaotao: {
+        unlocked: true, started: true, affection: 60,
+        history: [{ type: "text", side: "left", text: "能来接我吗" }],
+        pendingOptions: opts, doneNodes: [], pendingTriggers: []
+      }
+    }
+  });
+  const cases = [
+    ["other(minMoney)", mkBase(7765, [{ text: "打车去接你", effects: { money: -45 }, next: "c3a_fri_xt_movein_todo", condition: { minMoney: 20000 } }])],
+    ["flag2(missing)", mkBase(7765, [{ text: "打车去接你", effects: { money: -45 }, next: "c3a_fri_xt_movein_todo", condition: { flag2: "missing" } }])],
+    ["poor(money=20)", mkBase(20, [{ text: "打车去接你", effects: { money: -45 }, next: "c3a_fri_xt_movein_todo" }])],
+    ["bogusNext", mkBase(7765, [{ text: "打车去接你", effects: { money: -45 }, next: "c3_unknown" }])]
+  ];
+  for (const [name, raw] of cases) {
+    const env = await bootApp({ savedRaw: raw });
+    assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, `${name} must trigger saveCorruptedLocked`);
+    assert.strictEqual(vm.runInContext(`gameReady`, env.ctx), false, `${name} must not become gameReady`);
+    assert.strictEqual(env.store.get("wechat_vn_save_v7"), raw, `${name} must preserve exact raw save without auto-writing`);
+  }
+  // Control: low money=20 WITH a free alternative option remains valid & playable
+  const playableLowMoney = mkBase(20, [
+    { text: "打车去接你", effects: { money: -45 }, next: "c3a_fri_xt_movein_todo" },
+    { text: "我坐地铁去接你", next: "c3a_fri_xt_movein_todo" }
+  ]);
+  const okEnv = await bootApp({ savedRaw: playableLowMoney });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, okEnv.ctx), false, "Low-money save with free alternative must stay playable");
+  assert.strictEqual(vm.runInContext(`gameReady`, okEnv.ctx), true);
+});
+
+// =========================================================================
+// Behavior 81: v28 D03 (P2): Non-string text in chapterRun.log triggers corrupt-save recovery modal (not 503 error page)
+// =========================================================================
+registerTest("v28 D03 (P2): Non-string chapterRun.log text (logText.json) triggers corrupt-save modal instead of 503 error", async () => {
+  const logTextRaw = JSON.stringify({
+    msgSeq: 120, runId: "run_d03", saveRevision: 180, stage: 5, money: 7765,
+    chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, log: [{ sender: "system", text: 22 }] },
+    flags: {}, chars: {
+      xiaotao: { unlocked: true, started: true, history: [], pendingOptions: [{ text: "接你", next: "c3a_fri_xt_movein_todo" }], doneNodes: [], pendingTriggers: [] }
+    }
+  });
+  const env = await bootApp({ savedRaw: logTextRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, "logText must lock as corrupted save");
+  assert.strictEqual(vm.runInContext(`gameReady`, env.ctx), false);
+  assert.strictEqual(env.store.get("wechat_vn_save_v7"), logTextRaw, "logText raw save must be preserved untouched");
+  const modalHtml = vm.runInContext(`document.getElementById("vn-corrupt-save-modal").innerHTML || ""`, env.ctx);
+  assert(modalHtml.includes("本地存档解析异常"), "logText must show corrupt-save recovery modal, not 503 load failure");
+});
+
+// =========================================================================
+// Behavior 82: v28 D04 (P2): Corrupt save backup textarea preserves literal HTML entities (A&amp;B) byte-for-byte
+// =========================================================================
+registerTest("v28 D04 (P2): Corrupt save backup box assigns textarea.value directly without mangling HTML entities", async () => {
+  const entityRaw = JSON.stringify({
+    names: { gf: "A&amp;B", boss: "C&quot;D" },
+    chars: { hexuan: { unlocked: true, started: true } } // missing history -> triggers corrupt modal
+  });
+  const env = await bootApp({ savedRaw: entityRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true);
+  // Check that modal HTML does NOT embed raw string inside <textarea>...</textarea> and sets rawBox.value
+  const check = vm.runInContext(`(() => {
+    const html = document.getElementById("vn-corrupt-save-modal").innerHTML || "";
+    const fakeBox = { value: "" };
+    const origGet = document.getElementById;
+    document.getElementById = (id) => id === "vnCorruptRawBox" ? fakeBox : origGet.call(document, id);
+    showCorruptedSaveModal(corruptedSaveRaw, "test");
+    document.getElementById = origGet;
+    return {
+      textareaEmptyInHtml: html.includes("></textarea>"),
+      boxValueExact: fakeBox.value === corruptedSaveRaw
+    };
+  })()`, env.ctx);
+  assert.strictEqual(check.textareaEmptyInHtml, true, "Textarea innerHTML must remain empty (populated via .value)");
+  assert.strictEqual(check.boxValueExact, true, "textarea.value must equal exact raw string including A&amp;B");
+});
+
+// =========================================================================
+// Behavior 83: v28 D05 (P2): Single-tab 503 allows resetGame() cleanly while still blocking multi-tab stale reset
+// =========================================================================
+registerTest("v28 D05 (P2): Single-tab story_ch3_5.json 503 allows resetGame() cleanly while multi-tab update still blocks", async () => {
+  const ch3Save = JSON.stringify({
+    msgSeq: 200, runId: "run_503_single", saveRevision: 225, stage: 5, money: 7765,
+    chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0, ending: null },
+    flags: {}, chars: {
+      xiaotao: { unlocked: true, started: true, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] }
+    }
+  });
+  // Single tab 503: clicking resetGame() must succeed and remove SAVE_KEY
+  const singleEnv = await bootApp({ savedRaw: ch3Save, failStory35: true });
+  const resetOk = vm.runInContext(`resetGame()`, singleEnv.ctx);
+  assert.strictEqual(resetOk, true, "Single-tab 503 resetGame() must succeed when disk is unchanged");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, singleEnv.ctx), false, "Single-tab 503 must NOT falsely lock as stale tab");
+  assert.strictEqual(singleEnv.store.has("wechat_vn_save_v7"), false, "Single-tab 503 resetGame() must clear SAVE_KEY");
+
+  // Multi-tab 503: another tab starts a new run -> 503 tab must still refuse to wipe the new run (A01 preserved)
+  const sharedStore = new Map([["wechat_vn_save_v7", ch3Save]]);
+  const errTab = await bootApp({ sharedStore, failStory35: true });
+  const newRunRaw = JSON.stringify({ msgSeq: 1, runId: "run_brand_new", saveRevision: 1, stage: 1, money: 8000, flags: {}, chars: {} });
+  sharedStore.set("wechat_vn_save_v7", newRunRaw);
+  const blocked = vm.runInContext(`resetGame()`, errTab.ctx);
+  assert.strictEqual(blocked, false, "503 tab must still refuse to reset after another tab created a new run");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, errTab.ctx), true);
+  assert.strictEqual(sharedStore.get("wechat_vn_save_v7"), newRunRaw, "New run must remain intact");
+});
+
+// =========================================================================
+// Behavior 84: v28 D06 (P2): Liking a post in personal Moments during first-read stagger does NOT bypass option gate
+// =========================================================================
+registerTest("v28 D06 (P2): Personal Moments like side-trip during first-read stagger preserves option gate until reveal/timeout", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 7765, flags: {}, chars: {} }) });
+  const during = vm.runInContext(`(() => {
+    openChat("xiaotao");
+    gameState.chapterRun = { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 10 };
+    const batch = Array.from({ length: 4 }, (_, i) => ({ sender: "xiaotao", type: "text", text: "首读消息" + i }));
+    updateChapter(() => {
+      deliverMessages("xiaotao", batch, "c3a_fri_xt_movein");
+      offerChapterOptions("xiaotao", [{ text: "打车去接你", effects: { money: -45 }, next: "c3a_fri_xt_movein_todo" }]);
+    });
+    // Simulate side-trip to personal Moments: like triggers renderOptions(activeCharId) while stagger gate is still active!
+    renderOptions("xiaotao");
+    const btnAfterLike = optionsBar.children[0];
+    // Even direct handleOptionClick must be blocked while stagger gate is active
+    handleOptionClick("xiaotao", gameState.chars.xiaotao.pendingOptions[0]);
+    return {
+      disabledAfterLike: !!btnAfterLike?.disabled,
+      lockedAfterLike: btnAfterLike?.dataset?.staggerLocked,
+      moneyAfterAttempt: gameState.money
+    };
+  })()`, env.ctx);
+  assert.strictEqual(during.disabledAfterLike, true, "Re-rendered option after Moments like must stay disabled during stagger");
+  assert.strictEqual(during.lockedAfterLike, "1");
+  assert.strictEqual(during.moneyAfterAttempt, 7765, "Clicking during active stagger gate must not spend money");
+
+  // After stagger duration expires, live button unlocks cleanly
+  await env.clock.advance(1100);
+  const after = vm.runInContext(`({
+    disabled: !!optionsBar.children[0]?.disabled,
+    locked: optionsBar.children[0]?.dataset?.staggerLocked
+  })`, env.ctx);
+  assert.strictEqual(after.disabled, false, "Option must unlock after stagger duration completes");
+  assert.strictEqual(after.locked, undefined);
+});
+
+// =========================================================================
+// Behavior 85: v28-r2 D01 (P0): IndexedDB + Web Locks prevents overwrite even under Chromium stale localStorage IPC lag & adopts concurrent old-save migration
+// =========================================================================
+registerTest("v28-r2 D01 (P0): IndexedDB + Web Locks blocks stale-localStorage-IPC race & adopts concurrent v27->v28 migration", async () => {
+  function createMockIndexedDB() {
+    const stores = new Map();
+    return {
+      open(_name, _ver) {
+        const req = {};
+        const db = {
+          objectStoreNames: { contains: (n) => stores.has(n) },
+          createObjectStore: (n) => { if (!stores.has(n)) stores.set(n, new Map()); return {}; },
+          transaction(storeName, _mode) {
+            if (!stores.has(storeName)) stores.set(storeName, new Map());
+            const map = stores.get(storeName);
+            const tx = {};
+            const completeLater = () => Promise.resolve().then(() => { if (tx.oncomplete) tx.oncomplete(); });
+            tx.objectStore = () => ({
+              get(k) {
+                const r = {};
+                Promise.resolve().then(() => { r.result = map.has(k) ? JSON.parse(JSON.stringify(map.get(k))) : undefined; if (r.onsuccess) r.onsuccess(); completeLater(); });
+                return r;
+              },
+              put(val) {
+                map.set(val.key, JSON.parse(JSON.stringify(val)));
+                completeLater();
+                return {};
+              },
+              delete(k) {
+                map.delete(k);
+                completeLater();
+                return {};
+              }
+            });
+            return tx;
+          }
+        };
+        Promise.resolve().then(() => {
+          req.result = db;
+          if (req.onupgradeneeded) req.onupgradeneeded();
+          if (req.onsuccess) req.onsuccess();
+        });
+        return req;
+      }
+    };
+  }
+  function createSharedLocks() {
+    let tail = Promise.resolve();
+    return {
+      request(_name, _opts, cb) {
+        const fn = typeof _opts === "function" ? _opts : cb;
+        const run = () => Promise.resolve().then(() => fn({ name: _name, mode: "exclusive" }));
+        const p = tail.then(run, run);
+        tail = p.catch(() => {});
+        return p;
+      }
+    };
+  }
+
+  // Part A: Simulate Chromium stale localStorage IPC lag on Tab B
+  const sharedStore = new Map();
+  const sharedLocks = createSharedLocks();
+  const sharedIdb = createMockIndexedDB();
+  const baseSave = JSON.stringify({
+    msgSeq: 200, runId: "run_idb_race", saveRevision: 271, migrationVersion: 28, stage: 5, money: 7765, stress: 30,
+    chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
+    pendingActions: ["act_morning_1"], doneActions: [], flags: {}, likedMoments: {},
+    chars: {
+      xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] }
+    }
+  });
+  sharedStore.set("wechat_vn_save_v7", baseSave);
+
+  const tabA = await bootApp({ sharedStore });
+  const tabB = await bootApp({ sharedStore });
+  tabA.ctx.navigator = { locks: sharedLocks };
+  tabB.ctx.navigator = { locks: sharedLocks };
+  tabA.ctx.indexedDB = sharedIdb;
+  tabB.ctx.indexedDB = sharedIdb;
+
+  const syncedDisk = sharedStore.get("wechat_vn_save_v7");
+  const baseRev = vm.runInContext(`gameState.saveRevision`, tabA.ctx);
+  // Sync baseline into mock IDB, then simulate Tab B seeing STALE localStorage cache (syncedDisk) even after Tab A writes!
+  await vm.runInContext(`syncBaselineToIdb(lastKnownDiskRaw, gameState.runId, gameState.saveRevision, Date.now())`, tabA.ctx);
+  let tabBSetItemCalls = 0;
+  tabB.ctx.localStorage = {
+    getItem: (k) => (k === "wechat_vn_save_v7" ? syncedDisk : sharedStore.get(k) ?? null),
+    setItem: (k, v) => { tabBSetItemCalls++; sharedStore.set(k, String(v)); },
+    removeItem: (k) => sharedStore.delete(k)
+  };
+
+  const [resA, resB] = await Promise.all([
+    vm.runInContext(`(() => { gameState.chapterRun.id = "c4_sat_bb_solo"; gameState.pendingActions = ["act_c4_sat_bb_solo"]; return saveGame(); })()`, tabA.ctx),
+    vm.runInContext(`(() => { gameState.likedMoments["lq_m_ch2"] = true; return saveGame(); })()`, tabB.ctx)
+  ]);
+
+  assert.strictEqual(resA, true, "Tab A must commit cleanly");
+  assert.strictEqual(resB, false, "Tab B must be blocked by IndexedDB strong consistency even when localStorage IPC is stale");
+  assert.strictEqual(tabBSetItemCalls, 0, "Tab B must NEVER call localStorage.setItem when IndexedDB reports conflict");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, tabB.ctx), true, "Tab B must enter staleTabLocked");
+  const finalDisk = JSON.parse(sharedStore.get("wechat_vn_save_v7"));
+  assert.strictEqual(finalDisk.saveRevision, baseRev + 1);
+  assert.strictEqual(finalDisk.chapterRun.id, "c4_sat_bb_solo");
+
+  // Part B: Concurrent v27 -> v28 migration in two tabs must adopt migrated baseline without false stale lock
+  const migStore = new Map();
+  const migLocks = createSharedLocks();
+  const migIdb = createMockIndexedDB();
+  const oldV27 = JSON.stringify({
+    msgSeq: 50, runId: "run_mig_27_28", saveRevision: 10, migrationVersion: 27, stage: 1, money: 8000, stress: 30,
+    flags: {}, chars: { hexuan: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] } }
+  });
+  migStore.set("wechat_vn_save_v7", oldV27);
+  const mA = await bootApp({ sharedStore: migStore });
+  const mB = await bootApp({ sharedStore: migStore });
+  mA.ctx.navigator = { locks: migLocks };
+  mB.ctx.navigator = { locks: migLocks };
+  mA.ctx.indexedDB = migIdb;
+  mB.ctx.indexedDB = migIdb;
+  // Simulate Tab B receiving storage/BroadcastChannel -> checkExternalSaveConflict() & checkIdbSyncConflict() before its own migration write
+  const migratedRaw = migStore.get("wechat_vn_save_v7");
+  const migCheck = vm.runInContext(`(() => {
+    lastKnownDiskRaw = ${JSON.stringify(oldV27)};
+    gameState.saveRevision = 10;
+    gameState.migrationVersion = 27;
+    pendingInitMigration = true;
+    const extConflict = checkExternalSaveConflict();
+    // Reset to old state and verify checkIdbSyncConflict also adopts cleanly
+    lastKnownDiskRaw = ${JSON.stringify(oldV27)};
+    gameState.saveRevision = 10;
+    gameState.migrationVersion = 27;
+    pendingInitMigration = true;
+    const idbConflict = checkIdbSyncConflict({
+      currentRaw: ${JSON.stringify(migratedRaw)},
+      runId: "run_mig_27_28",
+      saveRevision: JSON.parse(${JSON.stringify(migratedRaw)}).saveRevision
+    });
+    return { extConflict, idbConflict, locked: staleTabLocked, rev: gameState.saveRevision, migVer: gameState.migrationVersion };
+  })()`, mB.ctx);
+  assert.strictEqual(migCheck.extConflict, false, "checkExternalSaveConflict must adopt identical concurrent v27->v28 migration");
+  assert.strictEqual(migCheck.idbConflict, false, "checkIdbSyncConflict must adopt identical concurrent v27->v28 migration");
+  assert.strictEqual(migCheck.locked, false, "Concurrent v27->v28 migration must not trigger staleTabLocked");
+  assert.strictEqual(migCheck.migVer, 28);
+
+  // Calling saveGame({ isInitMigration: true }) after adoption must do 0 setItem writes and keep saveRevision unchanged
+  let postAdoptWrites = 0;
+  const origSet = mB.ctx.localStorage.setItem;
+  mB.ctx.localStorage.setItem = (k, v) => { postAdoptWrites++; return origSet(k, v); };
+  await vm.runInContext(`saveGame({ isInitMigration: true })`, mB.ctx);
+  mB.ctx.localStorage.setItem = origSet;
+  assert.strictEqual(postAdoptWrites, 0, "Post-adoption saveGame({ isInitMigration: true }) must produce 0 localStorage.setItem writes");
+  assert.strictEqual(vm.runInContext(`gameState.saveRevision`, mB.ctx), migCheck.rev, "Post-adoption saveRevision must stay unchanged");
 });
 
 async function runTests() {

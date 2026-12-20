@@ -1,7 +1,7 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "27";
-const SAVE_MIGRATION_VERSION = 27;
+const APP_ASSET_VERSION = "28";
+const SAVE_MIGRATION_VERSION = 28;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
@@ -107,12 +107,196 @@ function playNextToast() {
 }
 
 // ====== 自动存档与读档 ======
+const SAVE_LOCK_NAME = `${SAVE_KEY}_lock`;
+const SAVE_SYNC_CHANNEL = `${SAVE_KEY}_sync`;
+const SAVE_SYNC_DB_NAME = "wechat_vn_sync_v7";
+const SAVE_SYNC_STORE_NAME = "meta";
+const SAVE_SYNC_META_KEY = "latest";
+const TAB_INSTANCE_ID = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 let inChapterUpdate = false;
 let saveCorruptedLocked = false;
 let corruptedSaveRaw = null;
+let corruptDetectedAt = 0;
 let staleTabLocked = false;
 let hasPersistedSave = false;
 let lastKnownDiskRaw = null;
+let saveLockQueue = Promise.resolve(true);
+let saveSyncChannel = null;
+let saveSyncDbPromise = null;
+let isInitializing = false;
+let pendingInitMigration = false;
+let adoptedConcurrentMigration = false;
+
+function hasWebLocks() {
+  return typeof navigator !== "undefined" && Boolean(navigator.locks) && typeof navigator.locks.request === "function";
+}
+
+function hasIndexedDB() {
+  return typeof indexedDB !== "undefined" && Boolean(indexedDB) && typeof indexedDB.open === "function";
+}
+
+function openSaveSyncDb() {
+  if (!hasIndexedDB()) return Promise.resolve(null);
+  if (saveSyncDbPromise) return saveSyncDbPromise;
+  saveSyncDbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(SAVE_SYNC_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        try {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(SAVE_SYNC_STORE_NAME)) {
+            db.createObjectStore(SAVE_SYNC_STORE_NAME, { keyPath: "key" });
+          }
+        } catch {}
+      };
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => { saveSyncDbPromise = null; resolve(null); };
+      req.onblocked = () => { saveSyncDbPromise = null; resolve(null); };
+    } catch {
+      saveSyncDbPromise = null;
+      resolve(null);
+    }
+  });
+  return saveSyncDbPromise;
+}
+
+async function idbReadSyncMeta() {
+  const db = await openSaveSyncDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(SAVE_SYNC_STORE_NAME, "readonly");
+      const store = tx.objectStore(SAVE_SYNC_STORE_NAME);
+      const req = store.get(SAVE_SYNC_META_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbWriteSyncMeta(record) {
+  const db = await openSaveSyncDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(SAVE_SYNC_STORE_NAME, "readwrite");
+      const store = tx.objectStore(SAVE_SYNC_STORE_NAME);
+      if (record === null) {
+        store.delete(SAVE_SYNC_META_KEY);
+      } else {
+        store.put({ ...record, key: SAVE_SYNC_META_KEY });
+      }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+function broadcastSaveSync(type, runId, saveRevision) {
+  if (!saveSyncChannel) return;
+  try {
+    saveSyncChannel.postMessage({ type, tabId: TAB_INSTANCE_ID, runId: runId || null, saveRevision: Number(saveRevision || 0), ts: Date.now() });
+  } catch {}
+}
+
+function withSaveLock(fn) {
+  const exec = () => {
+    if (hasWebLocks()) {
+      return navigator.locks.request(SAVE_LOCK_NAME, { mode: "exclusive" }, async () => fn());
+    }
+    return Promise.resolve().then(() => fn());
+  };
+  saveLockQueue = saveLockQueue.then(exec, exec);
+  return saveLockQueue;
+}
+
+function checkIdbSyncConflict(meta) {
+  if (!meta) return false;
+  if (meta.currentRaw === null) {
+    if (hasPersistedSave) {
+      staleTabLocked = true;
+      showStaleTabModal("另一个标签页已清空存档或开启了新周目，本次操作未写入。当前旧页面已切换为只读保护。");
+      return true;
+    }
+    return false;
+  }
+  if (meta.runId && gameState.runId && meta.runId !== gameState.runId) {
+    staleTabLocked = true;
+    showStaleTabModal("另一个标签页已开启新的周目，本次操作未写入。当前旧页面已切换为只读保护，不会覆盖你的新周目存档。");
+    return true;
+  }
+  if (Number(meta.saveRevision || 0) > Number(gameState.saveRevision || 0) || (lastKnownDiskRaw !== null && meta.currentRaw !== lastKnownDiskRaw)) {
+    if (typeof meta.currentRaw === "string" && tryAdoptConcurrentMigration(meta.currentRaw)) return false;
+    staleTabLocked = true;
+    showStaleTabModal(
+      Number(meta.saveRevision || 0) > Number(gameState.saveRevision || 0)
+        ? "另一个标签页已抢先保存了更新的游戏进度，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。"
+        : "另一个标签页已抢先修改了本地存档，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。"
+    );
+    return true;
+  }
+  return false;
+}
+
+function stripSyncMetaForMigrationCompare(obj) {
+  if (!obj || typeof obj !== "object") return obj;
+  const copy = { ...obj };
+  delete copy.saveRevision;
+  delete copy.migrationVersion;
+  return copy;
+}
+
+function tryAdoptConcurrentMigration(candidateRaw) {
+  if (!candidateRaw || typeof candidateRaw !== "string") return false;
+  // Only adopt when this tab is still on an older migration version or currently running init migration
+  if (!pendingInitMigration && Number(gameState.migrationVersion || 0) >= SAVE_MIGRATION_VERSION) return false;
+  try {
+    const latest = JSON.parse(candidateRaw);
+    if (!latest || typeof latest !== "object" || Array.isArray(latest)) return false;
+    if (!gameState.runId || latest.runId !== gameState.runId) return false;
+    if (Number(latest.migrationVersion || 0) < SAVE_MIGRATION_VERSION) return false;
+    const localPayload = buildSavePayload(latest.saveRevision);
+    if (stableStringify(stripSyncMetaForMigrationCompare(latest)) !== stableStringify(stripSyncMetaForMigrationCompare(localPayload))) {
+      return false;
+    }
+    gameState.saveRevision = Number(latest.saveRevision || 0);
+    gameState.migrationVersion = Number(latest.migrationVersion || SAVE_MIGRATION_VERSION);
+    lastKnownDiskRaw = candidateRaw;
+    hasPersistedSave = true;
+    pendingInitMigration = false;
+    adoptedConcurrentMigration = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function syncBaselineToIdb(rawStr, runId, saveRevision, initStartedAt) {
+  if (!hasIndexedDB() || saveCorruptedLocked || staleTabLocked) return;
+  await withSaveLock(async () => {
+    if (saveCorruptedLocked || staleTabLocked) return;
+    let liveDiskRaw = null;
+    try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch { return; }
+    if (liveDiskRaw !== rawStr) return;
+    const existing = await idbReadSyncMeta();
+    if (existing && existing.writerTabId && existing.writerTabId !== TAB_INSTANCE_ID && existing.ts >= initStartedAt && existing.currentRaw !== rawStr) {
+      return;
+    }
+    await idbWriteSyncMeta({
+      currentRaw: rawStr,
+      runId: runId || null,
+      saveRevision: Number(saveRevision || 0),
+      writerTabId: TAB_INSTANCE_ID,
+      ts: Date.now()
+    });
+  });
+}
 
 function generateRunId() {
   return `run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -226,14 +410,14 @@ function checkExternalSaveConflict() {
       showStaleTabModal("另一个标签页已开启新的周目。当前旧页面已切换为只读保护，不会覆盖你的新周目存档。");
       return true;
     }
-    if (diskRev > Number(gameState.saveRevision || 0)) {
+    if (diskRev > Number(gameState.saveRevision || 0) || (lastKnownDiskRaw !== null && diskRaw !== lastKnownDiskRaw)) {
+      if (tryAdoptConcurrentMigration(diskRaw)) return false;
       staleTabLocked = true;
-      showStaleTabModal("另一个标签页保存了更新的游戏进度。当前页面已切换为只读保护，请刷新同步最新存档。");
-      return true;
-    }
-    if (lastKnownDiskRaw !== null && diskRaw !== lastKnownDiskRaw) {
-      staleTabLocked = true;
-      showStaleTabModal("检测到另一个标签页已修改本地存档。当前页面已切换为只读保护，请刷新同步最新存档。");
+      showStaleTabModal(
+        diskRev > Number(gameState.saveRevision || 0)
+          ? "另一个标签页已抢先保存了更新的游戏进度，本次操作未写入。当前页面已切换为只读保护，请刷新同步最新存档。"
+          : "检测到另一个标签页已修改本地存档。当前页面已切换为只读保护，请刷新同步最新存档。"
+      );
       return true;
     }
   } catch {
@@ -286,9 +470,9 @@ function buildSavePayload(revisionOverride) {
   };
 }
 
-function saveGame() {
-  if (!gameReady || inChapterUpdate || saveCorruptedLocked || staleTabLocked) return;
-  if (checkExternalSaveConflict()) return;
+function commitSaveSync() {
+  if (!gameReady || saveCorruptedLocked || staleTabLocked) return false;
+  if (checkExternalSaveConflict()) return false;
   const prevRunId = gameState.runId;
   const prevRev = Number(gameState.saveRevision || 0);
   try {
@@ -297,10 +481,11 @@ function saveGame() {
     const payload = buildSavePayload(nextRev);
     const serialized = JSON.stringify(payload);
     localStorage.setItem(SAVE_KEY, serialized);
-    // N01: Commit in-memory revision & baseline disk snapshot ONLY after setItem succeeds
     gameState.saveRevision = nextRev;
     lastKnownDiskRaw = serialized;
     hasPersistedSave = true;
+    broadcastSaveSync("saved", gameState.runId, nextRev);
+    return true;
   } catch (err) {
     gameState.runId = prevRunId;
     gameState.saveRevision = prevRev;
@@ -309,7 +494,86 @@ function saveGame() {
       saveGame._lastWarnAt = Date.now();
       showToast("存档写入失败，请检查浏览器存储空间或隐私模式");
     }
+    return false;
   }
+}
+
+async function commitSaveInternal(opts = {}) {
+  if (!gameReady || saveCorruptedLocked || staleTabLocked) return false;
+  const isInitMigration = Boolean(opts && opts.isInitMigration);
+  if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) return true;
+  const initStartedAt = Number(opts?.initStartedAt || 0);
+  const prevMeta = hasIndexedDB() ? await idbReadSyncMeta() : null;
+
+  // Handle concurrent init migration of an old-version save without false stale lock
+  if (isInitMigration) {
+    let liveDiskRaw = null;
+    try { liveDiskRaw = localStorage.getItem(SAVE_KEY); } catch {}
+    const idbFreshOther = prevMeta && prevMeta.writerTabId !== TAB_INSTANCE_ID && prevMeta.currentRaw && prevMeta.currentRaw !== lastKnownDiskRaw;
+    if (idbFreshOther && tryAdoptConcurrentMigration(prevMeta.currentRaw)) return true;
+    if (liveDiskRaw && liveDiskRaw !== lastKnownDiskRaw && tryAdoptConcurrentMigration(liveDiskRaw)) return true;
+  }
+
+  // Strong cross-process check via IndexedDB (bypassing Chromium localStorage IPC cache lag) + localStorage check
+  if (prevMeta) {
+    const skipPreInitStaleMeta = isInitMigration && prevMeta.ts < initStartedAt;
+    if (!skipPreInitStaleMeta && checkIdbSyncConflict(prevMeta)) return false;
+  }
+  if (checkExternalSaveConflict()) return false;
+  if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) return true;
+
+  const prevRunId = gameState.runId;
+  const prevRev = Number(gameState.saveRevision || 0);
+  let wroteIdb = false;
+  try {
+    if (!gameState.runId) gameState.runId = generateRunId();
+    const nextRev = prevRev + 1;
+    const payload = buildSavePayload(nextRev);
+    const serialized = JSON.stringify(payload);
+    if (hasIndexedDB()) {
+      wroteIdb = await idbWriteSyncMeta({
+        currentRaw: serialized,
+        runId: gameState.runId,
+        saveRevision: nextRev,
+        writerTabId: TAB_INSTANCE_ID,
+        ts: Date.now()
+      });
+    }
+    localStorage.setItem(SAVE_KEY, serialized);
+    // N01/D01: Commit in-memory revision & baseline disk snapshot ONLY after both IDB & setItem succeed inside lock
+    gameState.saveRevision = nextRev;
+    lastKnownDiskRaw = serialized;
+    hasPersistedSave = true;
+    broadcastSaveSync("saved", gameState.runId, nextRev);
+    return true;
+  } catch (err) {
+    gameState.runId = prevRunId;
+    gameState.saveRevision = prevRev;
+    if (wroteIdb) {
+      await idbWriteSyncMeta(prevMeta || {
+        currentRaw: lastKnownDiskRaw,
+        runId: prevRunId || null,
+        saveRevision: prevRev,
+        writerTabId: TAB_INSTANCE_ID,
+        ts: Date.now()
+      });
+    }
+    console.warn("存档失败:", err);
+    if (!saveGame._lastWarnAt || Date.now() - saveGame._lastWarnAt > 8000) {
+      saveGame._lastWarnAt = Date.now();
+      showToast("存档写入失败，请检查浏览器存储空间或隐私模式");
+    }
+    return false;
+  }
+}
+
+function saveGame(opts) {
+  if (!gameReady || inChapterUpdate || saveCorruptedLocked || staleTabLocked) return Promise.resolve(false);
+  if (opts?.isInitMigration && adoptedConcurrentMigration) return Promise.resolve(true);
+  if (hasWebLocks() || hasIndexedDB()) {
+    return withSaveLock(() => commitSaveInternal(opts));
+  }
+  return Promise.resolve(commitSaveSync());
 }
 
 function loadSavedDataDetailed() {
@@ -373,8 +637,12 @@ function loadSavedDataDetailed() {
       if (Object.keys(parsed.chapterRun).length === 0 || (!hasValidId && !hasLog)) {
         return { status: "corrupted", data: null, raw, error: new Error("章节状态 chapterRun 缺少有效节点或记录") };
       }
-      if (hasLog && parsed.chapterRun.log.some((entry) => !entry || typeof entry !== "object" || Array.isArray(entry))) {
-        return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 包含无效项") };
+      if (hasLog && parsed.chapterRun.log.some((entry) => (
+        !entry || typeof entry !== "object" || Array.isArray(entry)
+        || (entry.sender !== undefined && typeof entry.sender !== "string")
+        || (entry.text !== undefined && typeof entry.text !== "string")
+      ))) {
+        return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 包含无效项或非字符串正文") };
       }
       if (hasLog && !hasValidId && !parsed.chapterRun.ending) {
         return { status: "corrupted", data: null, raw, error: new Error("旧版章节日志缺失有效节点 ID") };
@@ -409,43 +677,87 @@ function showCorruptedSaveModal(raw, errMsg) {
     mask.className = "vn-modal-mask";
     document.body.appendChild(mask);
   }
-  const safeRaw = String(raw || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const safeErr = String(errMsg || "JSON 损坏").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   mask.innerHTML = `
     <div class="vn-name-card">
       <h3>本地存档解析异常（已暂停写入以保护原档）</h3>
-      <p>检测到存档无法正常解析（${errMsg || "JSON 损坏"}）。原始存档已保留，不会被自动覆盖。你可以复制备份，或确认清空后重开。</p>
-      <textarea id="vnCorruptRawBox" readonly style="width:100%;box-sizing:border-box;height:96px;font-size:11px;margin:8px 0 12px;padding:6px;border-radius:6px;background:#101216;color:#e8eaed;border:1px solid #303644;">${safeRaw}</textarea>
+      <p>检测到存档无法正常解析（${safeErr}）。原始存档已保留，不会被自动覆盖。你可以复制备份，或确认清空后重开。</p>
+      <textarea id="vnCorruptRawBox" readonly style="width:100%;box-sizing:border-box;height:96px;font-size:11px;margin:8px 0 12px;padding:6px;border-radius:6px;background:#101216;color:#e8eaed;border:1px solid #303644;"></textarea>
       <div class="vn-name-actions">
         <button class="vn-btn vn-btn-secondary" id="vnCorruptRetryBtn">重新加载</button>
         <button class="vn-btn vn-btn-primary" id="vnCorruptResetBtn">确认清空并开新局</button>
       </div>
     </div>`;
+  const rawBox = document.getElementById("vnCorruptRawBox");
+  if (rawBox) rawBox.value = String(raw ?? "");
   mask.classList.remove("hidden");
   const retryBtn = document.getElementById("vnCorruptRetryBtn");
   if (retryBtn) retryBtn.onclick = () => location.reload();
   const resetBtn = document.getElementById("vnCorruptResetBtn");
   if (resetBtn) {
     resetBtn.onclick = () => {
-      if (staleTabLocked) {
-        showStaleTabModal("另一个标签页已更新存档。当前页面已禁止清空，避免误删最新存档。");
-        return;
-      }
-      let curRaw = null;
-      try { curRaw = localStorage.getItem(SAVE_KEY); } catch {}
-      if (curRaw !== corruptedSaveRaw) {
-        staleTabLocked = true;
+      const doCorruptReset = async () => {
+        if (staleTabLocked) {
+          showStaleTabModal("另一个标签页已更新存档。当前页面已禁止清空，避免误删最新存档。");
+          return false;
+        }
+        if (hasIndexedDB()) {
+          const meta = await idbReadSyncMeta();
+          if (meta && meta.writerTabId !== TAB_INSTANCE_ID && meta.ts >= corruptDetectedAt && meta.currentRaw !== corruptedSaveRaw) {
+            staleTabLocked = true;
+            mask.classList.add("hidden");
+            showStaleTabModal("另一个标签页已清空旧坏档或开启了新周目。当前页面已禁止清空，避免误删最新存档。");
+            return false;
+          }
+        }
+        let curRaw = null;
+        try { curRaw = localStorage.getItem(SAVE_KEY); } catch {}
+        if (curRaw !== corruptedSaveRaw) {
+          staleTabLocked = true;
+          mask.classList.add("hidden");
+          showStaleTabModal("另一个标签页已清空旧坏档或开启了新周目。当前页面已禁止清空，避免误删最新存档。");
+          return false;
+        }
+        if (hasIndexedDB()) {
+          await idbWriteSyncMeta({ currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() });
+        }
+        saveCorruptedLocked = false;
+        corruptedSaveRaw = null;
+        staleTabLocked = false;
+        hasPersistedSave = false;
+        lastKnownDiskRaw = null;
+        localStorage.removeItem(SAVE_KEY);
+        broadcastSaveSync("reset", null, 0);
         mask.classList.add("hidden");
-        showStaleTabModal("另一个标签页已清空旧坏档或开启了新周目。当前页面已禁止清空，避免误删最新存档。");
-        return;
+        location.reload();
+        return true;
+      };
+      if (hasWebLocks() || hasIndexedDB()) {
+        withSaveLock(doCorruptReset);
+      } else {
+        doCorruptReset();
       }
-      saveCorruptedLocked = false;
-      corruptedSaveRaw = null;
-      staleTabLocked = false;
-      localStorage.removeItem(SAVE_KEY);
-      mask.classList.add("hidden");
-      location.reload();
     };
   }
+}
+
+function isChapterOptionTargetValid(opt, stateObj) {
+  if (!opt || typeof opt !== "object") return false;
+  let target = opt;
+  if (Array.isArray(opt.conditionalVariants) && opt.conditionalVariants.length) {
+    const matchedVar = opt.conditionalVariants.find((v) => !v?.condition || checkConditionForState(stateObj, v.condition));
+    if (matchedVar) target = matchedVar;
+  }
+  if (target.triggerEnding !== undefined && target.triggerEnding !== null) {
+    return typeof target.triggerEnding === "string" && Boolean(storyData?.endings?.[target.triggerEnding]);
+  }
+  if (target.addAction !== undefined && target.addAction !== null) {
+    return typeof target.addAction === "string" && Boolean(storyData?.actions?.[target.addAction]);
+  }
+  if (target.next !== undefined && target.next !== null) {
+    return typeof target.next === "string" && chapterIndex.has(target.next);
+  }
+  return false;
 }
 
 function validateSavedAgainstStory(saved) {
@@ -460,32 +772,34 @@ function validateSavedAgainstStory(saved) {
     return { ok: false, reason: `未知的章节节点 (${run.id})` };
   }
   if (!run.ending && !Array.isArray(run.log)) {
-    const savedFlags = saved.flags || {};
-    const savedDoneActions = Array.isArray(saved.doneActions) ? saved.doneActions : [];
-    const checkSavedCond = (cond) => {
-      if (!cond || typeof cond !== "object") return true;
-      if (cond.flag && !savedFlags[cond.flag]) return false;
-      if (cond.notFlag && savedFlags[cond.notFlag]) return false;
-      if (cond.notFlag2 && savedFlags[cond.notFlag2]) return false;
-      if (cond.flagEquals) {
-        for (const [k, v] of Object.entries(cond.flagEquals)) {
-          if (savedFlags[k] !== v) return false;
-        }
-      }
-      if (cond.doneAction && !savedDoneActions.includes(cond.doneAction)) return false;
-      if (cond.minFlag) {
-        for (const [k, v] of Object.entries(cond.minFlag)) {
-          if (Number(savedFlags[k] || 0) < v) return false;
-        }
-      }
-      return true;
-    };
+    const curMoney = Number(saved.money ?? storyData?.initialMoney ?? 8000);
     const charsWithOpts = Object.entries(saved.chars || {}).filter(([, st]) => Array.isArray(st?.pendingOptions) && st.pendingOptions.length > 0);
     if (charsWithOpts.length > 0) {
-      const anyRenderable = charsWithOpts.some(([, st]) => st.pendingOptions.some((o) => o && checkSavedCond(o.condition)));
+      for (const [cid, st] of charsWithOpts) {
+        for (const o of st.pendingOptions) {
+          if (!o || typeof o !== "object") continue;
+          if (o.next !== undefined && o.next !== null && (typeof o.next !== "string" || !chapterIndex.has(o.next))) {
+            return { ok: false, reason: `章节待选指向不存在的节点 (${o.next})` };
+          }
+          if (o.addAction !== undefined && o.addAction !== null && (typeof o.addAction !== "string" || !storyData?.actions?.[o.addAction])) {
+            return { ok: false, reason: `章节待选指向不存在的行动 (${o.addAction})` };
+          }
+          if (o.triggerEnding !== undefined && o.triggerEnding !== null && (typeof o.triggerEnding !== "string" || !storyData?.endings?.[o.triggerEnding])) {
+            return { ok: false, reason: `章节待选指向不存在的结局 (${o.triggerEnding})` };
+          }
+        }
+      }
+      const anyActionable = charsWithOpts.some(([cid, st]) => st.pendingOptions.some((o) => {
+        if (!o || !checkConditionForState(saved, o.condition, cid)) return false;
+        const needed = getOptionMoneyCost(o);
+        const canOverdraft = Boolean(o.allowOverdraft || o.effects?.allowOverdraft || cid === "baibing");
+        if (needed > 0 && curMoney < needed && !canOverdraft) return false;
+        if (!isChapterOptionTargetValid(o, saved)) return false;
+        return true;
+      }));
       const hasValidAction = (saved.pendingActions || []).some((aid) => storyData.actions?.[aid]?.chapterNode === run.id);
-      if (!anyRenderable && !hasValidAction) {
-        return { ok: false, reason: "章节待选条件全部失效，无可用推进入口" };
+      if (!anyActionable && !hasValidAction) {
+        return { ok: false, reason: "章节待选条件全部失效或余额不足，无可用推进入口" };
       }
     }
   }
@@ -496,14 +810,33 @@ function resetGame() {
   if (staleTabLocked || checkExternalSaveConflict()) {
     return false;
   }
-  saveCorruptedLocked = false;
-  corruptedSaveRaw = null;
-  staleTabLocked = false;
-  hasPersistedSave = false;
-  lastKnownDiskRaw = null;
-  localStorage.removeItem(SAVE_KEY);
-  location.reload();
-  return true;
+  const finalizeReset = () => {
+    saveCorruptedLocked = false;
+    corruptedSaveRaw = null;
+    staleTabLocked = false;
+    hasPersistedSave = false;
+    lastKnownDiskRaw = null;
+    localStorage.removeItem(SAVE_KEY);
+    broadcastSaveSync("reset", null, 0);
+    location.reload();
+    return true;
+  };
+  if (hasWebLocks() || hasIndexedDB()) {
+    withSaveLock(async () => {
+      if (staleTabLocked) return false;
+      if (hasIndexedDB()) {
+        const meta = await idbReadSyncMeta();
+        if (checkIdbSyncConflict(meta)) return false;
+      }
+      if (checkExternalSaveConflict()) return false;
+      if (hasIndexedDB()) {
+        await idbWriteSyncMeta({ currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() });
+      }
+      return finalizeReset();
+    });
+    return true;
+  }
+  return finalizeReset();
 }
 
 // ====== 双轨时间与主题 ======
@@ -695,47 +1028,54 @@ function renderWallet() {
 }
 
 // ====== 条件判定 ======
-function checkCondition(cond, charId) {
+function checkConditionForState(stateObj, cond, charId) {
   if (!cond) return true;
-  if (cond.minDepth && (gameState.flags.bb_hypno_depth || 0) < cond.minDepth) return false;
-  if (cond.minResentment && (gameState.flags.ayi_resentment || 0) < cond.minResentment) return false;
+  const s = stateObj || {};
+  const flags = s.flags || {};
+  const chars = s.chars || {};
+  const doneActions = Array.isArray(s.doneActions) ? s.doneActions : [];
+  if (cond.minDepth && (flags.bb_hypno_depth || 0) < cond.minDepth) return false;
+  if (cond.minResentment && (flags.ayi_resentment || 0) < cond.minResentment) return false;
   const targetId = cond.charId || charId;
-  const st = gameState.chars[targetId];
+  const st = chars[targetId];
   const aff = st?.affection ?? 50;
-  if (cond.minStage !== undefined && gameState.stage < cond.minStage) return false;
-  if (cond.minStress !== undefined && gameState.stress < cond.minStress) return false;
-  if (cond.maxStress !== undefined && gameState.stress > cond.maxStress) return false;
-  if (cond.minMoney !== undefined && gameState.money < cond.minMoney) return false;
-  if (cond.maxMoney !== undefined && gameState.money > cond.maxMoney) return false;
+  const stage = s.stage ?? 1;
+  const stress = s.stress ?? 30;
+  const money = s.money ?? (storyData?.initialMoney ?? 8000);
+  if (cond.minStage !== undefined && stage < cond.minStage) return false;
+  if (cond.minStress !== undefined && stress < cond.minStress) return false;
+  if (cond.maxStress !== undefined && stress > cond.maxStress) return false;
+  if (cond.minMoney !== undefined && money < cond.minMoney) return false;
+  if (cond.maxMoney !== undefined && money > cond.maxMoney) return false;
   if (cond.minAffection !== undefined && aff < cond.minAffection) return false;
   if (cond.maxAffection !== undefined && aff > cond.maxAffection) return false;
-  if (cond.flag && !gameState.flags[cond.flag]) return false;
-  if (cond.flag2 && !gameState.flags[cond.flag2]) return false;
-  if (cond.notFlag && gameState.flags[cond.notFlag]) return false;
-  if (cond.notFlag2 && gameState.flags[cond.notFlag2]) return false;
+  if (cond.flag && !flags[cond.flag]) return false;
+  if (cond.flag2 && !flags[cond.flag2]) return false;
+  if (cond.notFlag && flags[cond.notFlag]) return false;
+  if (cond.notFlag2 && flags[cond.notFlag2]) return false;
   if (cond.flagEquals) {
     for (const [k, v] of Object.entries(cond.flagEquals)) {
-      if (gameState.flags[k] !== v) return false;
+      if (flags[k] !== v) return false;
     }
   }
   if (cond.flagNotEquals) {
     for (const [k, v] of Object.entries(cond.flagNotEquals)) {
-      if (gameState.flags[k] === v) return false;
+      if (flags[k] === v) return false;
     }
   }
   if (cond.minFlag) {
     for (const [k, v] of Object.entries(cond.minFlag)) {
-      if ((gameState.flags[k] || 0) < v) return false;
+      if ((flags[k] || 0) < v) return false;
     }
   }
   if (cond.maxFlag) {
     for (const [k, v] of Object.entries(cond.maxFlag)) {
-      if ((gameState.flags[k] || 0) > v) return false;
+      if ((flags[k] || 0) > v) return false;
     }
   }
   if (cond.compareFlags) {
-    const l = gameState.flags[cond.compareFlags.left] || 0;
-    const r = gameState.flags[cond.compareFlags.right] || 0;
+    const l = flags[cond.compareFlags.left] || 0;
+    const r = flags[cond.compareFlags.right] || 0;
     const op = cond.compareFlags.op;
     if (op === ">" && !(l > r)) return false;
     if (op === ">=" && !(l >= r)) return false;
@@ -745,31 +1085,34 @@ function checkCondition(cond, charId) {
   }
   if (cond.minCh2Day !== undefined) {
     let curDay = 1;
-    if (gameState.chapterRun) {
+    if (s.chapterRun) {
       curDay = 99;
     } else {
-      const doneActs = gameState.doneActions || [];
-      if (doneActs.includes("act_thursday_start")) curDay = 4;
-      else if (doneActs.includes("act_wednesday_start")) curDay = 3;
-      else if (doneActs.includes("act_tuesday_start")) curDay = 2;
-      else if (doneActs.includes("act_monday_lunch") || doneActs.includes("act_monday_pure")) curDay = 1;
-      const gt = String(gameState.gameTime || "");
+      if (doneActions.includes("act_thursday_start")) curDay = 4;
+      else if (doneActions.includes("act_wednesday_start")) curDay = 3;
+      else if (doneActions.includes("act_tuesday_start")) curDay = 2;
+      else if (doneActions.includes("act_monday_lunch") || doneActions.includes("act_monday_pure")) curDay = 1;
+      const gt = String(s.gameTime || "");
       if (gt.startsWith("周四")) curDay = Math.max(curDay, 4);
       else if (gt.startsWith("周三")) curDay = Math.max(curDay, 3);
       else if (gt.startsWith("周二")) curDay = Math.max(curDay, 2);
     }
     if (curDay < cond.minCh2Day) return false;
   }
-  if (cond.minTimeline !== undefined && (gameState.timelineRank || 0) < cond.minTimeline) return false;
+  if (cond.minTimeline !== undefined && (s.timelineRank || 0) < cond.minTimeline) return false;
   if (Array.isArray(cond.reachedAnyNode) && cond.reachedAnyNode.length) {
-    const reached = gameState.reachedNodes || [];
+    const reached = s.reachedNodes || [];
     if (!cond.reachedAnyNode.some((nid) => reached.includes(nid))) return false;
   }
-  if (cond.endingEquals && gameState.chapterRun?.ending !== cond.endingEquals) return false;
-  if (Array.isArray(cond.endingIn) && !cond.endingIn.includes(gameState.chapterRun?.ending)) return false;
+  if (cond.endingEquals && s.chapterRun?.ending !== cond.endingEquals) return false;
+  if (Array.isArray(cond.endingIn) && !cond.endingIn.includes(s.chapterRun?.ending)) return false;
   if (cond.doneNode && !st?.doneNodes?.includes(cond.doneNode)) return false;
-  if (cond.doneAction && !gameState.doneActions.includes(cond.doneAction)) return false;
+  if (cond.doneAction && !doneActions.includes(cond.doneAction)) return false;
   return true;
+}
+
+function checkCondition(cond, charId) {
+  return checkConditionForState(gameState, cond, charId);
 }
 
 function getTransferIdempotencyKey(charId, itemOrInfo = {}) {
@@ -2760,13 +3103,30 @@ function renderOptions(charId) {
 
     if (!lackMoney && !isMissingChapterOpt) {
       btn.addEventListener("click", () => handleOptionClick(charId, opt));
+      if (isStaggerGateActive(charId)) {
+        if (!btn.dataset) btn.dataset = {};
+        btn.dataset.staggerLocked = "1";
+        btn.disabled = true;
+      }
     }
     optionsBar.appendChild(btn);
   });
 }
 
-function applyStaggerOptionGate(charId, maxStaggerMs) {
-  if (!maxStaggerMs || maxStaggerMs <= 0 || optionsBar.classList.contains("hidden")) return;
+let activeStaggerGate = null;
+
+function isStaggerGateActive(charId) {
+  return Boolean(activeStaggerGate && activeStaggerGate.charId === charId && Date.now() < activeStaggerGate.unlockAt);
+}
+
+function clearStaggerOptionGate(revealMessages = false) {
+  if (activeStaggerGate) {
+    if (activeStaggerGate.timer) clearTimeout(activeStaggerGate.timer);
+    if (activeStaggerGate.revealHandler && typeof chatBox.removeEventListener === "function") {
+      chatBox.removeEventListener("click", activeStaggerGate.revealHandler);
+    }
+    activeStaggerGate = null;
+  }
   if (openChat._staggerTimer) {
     clearTimeout(openChat._staggerTimer);
     openChat._staggerTimer = null;
@@ -2775,40 +3135,48 @@ function applyStaggerOptionGate(charId, maxStaggerMs) {
     chatBox.removeEventListener("click", openChat._revealHandler);
     openChat._revealHandler = null;
   }
-  const btns = Array.from(optionsBar.children || []);
-  const unlockStaggerOptions = () => {
-    if (openChat._staggerTimer) {
-      clearTimeout(openChat._staggerTimer);
-      openChat._staggerTimer = null;
-    }
-    if (openChat._revealHandler && typeof chatBox.removeEventListener === "function") {
-      chatBox.removeEventListener("click", openChat._revealHandler);
-      openChat._revealHandler = null;
-    }
+  if (revealMessages) {
     Array.from(chatBox.children || []).forEach((node) => {
       if (node?.style && node.style.animationDelay) node.style.animationDelay = "0ms";
     });
-    btns.forEach((b) => {
-      if (b && b.dataset && b.dataset.staggerLocked === "1") {
-        delete b.dataset.staggerLocked;
-        b.disabled = false;
-      }
-    });
+  }
+  Array.from(optionsBar.children || []).forEach((b) => {
+    if (b && b.dataset && b.dataset.staggerLocked === "1") {
+      delete b.dataset.staggerLocked;
+      b.disabled = false;
+    }
+  });
+}
+
+function applyStaggerOptionGate(charId, maxStaggerMs) {
+  if (!maxStaggerMs || maxStaggerMs <= 0 || optionsBar.classList.contains("hidden")) return;
+  clearStaggerOptionGate(false);
+  const gateDuration = maxStaggerMs + 120;
+  const gate = {
+    charId,
+    unlockAt: Date.now() + gateDuration,
+    timer: null,
+    revealHandler: null
   };
-  btns.forEach((b) => {
+  activeStaggerGate = gate;
+  Array.from(optionsBar.children || []).forEach((b) => {
     if (b && !b.disabled) {
       if (!b.dataset) b.dataset = {};
       b.dataset.staggerLocked = "1";
       b.disabled = true;
     }
   });
-  openChat._revealHandler = () => unlockStaggerOptions();
+  gate.revealHandler = () => clearStaggerOptionGate(true);
+  openChat._revealHandler = gate.revealHandler;
   if (typeof chatBox.addEventListener === "function") {
-    chatBox.addEventListener("click", openChat._revealHandler);
+    chatBox.addEventListener("click", gate.revealHandler);
   }
-  openChat._staggerTimer = setTimeout(() => {
-    if (activeCharId === charId) unlockStaggerOptions();
-  }, maxStaggerMs + 120);
+  gate.timer = setTimeout(() => {
+    if (activeStaggerGate === gate) {
+      clearStaggerOptionGate(activeCharId === charId);
+    }
+  }, gateDuration);
+  openChat._staggerTimer = gate.timer;
 }
 
 function openChat(charId) {
@@ -2825,10 +3193,7 @@ function openChat(charId) {
   chatTitleEl.textContent = st.typingText || cfg.name;
   openMomentsBtn.style.visibility = cfg.isGroup ? "hidden" : "visible";
 
-  if (typeof openChat._staggerTimer === "number") {
-    clearTimeout(openChat._staggerTimer);
-    openChat._staggerTimer = null;
-  }
+  clearStaggerOptionGate(false);
   chatBox.innerHTML = "";
   let clearedStagger = false;
   let maxStaggerMs = 0;
@@ -2871,14 +3236,7 @@ function openChat(charId) {
 }
 
 function closeChat() {
-  if (openChat._staggerTimer) {
-    clearTimeout(openChat._staggerTimer);
-    openChat._staggerTimer = null;
-  }
-  if (openChat._revealHandler && typeof chatBox.removeEventListener === "function") {
-    chatBox.removeEventListener("click", openChat._revealHandler);
-    openChat._revealHandler = null;
-  }
+  clearStaggerOptionGate(false);
   AudioManager.stopNonCam(0);
   activeCharId = null;
   viewChat.classList.remove("active");
@@ -2994,7 +3352,7 @@ function confirmPendingClinicBeforeCh3(doneCount = 0, remainingCredits = 1) {
 }
 
 async function handleOptionClick(charId, opt) {
-  if (!gameReady) return;
+  if (!gameReady || isStaggerGateActive(charId)) return;
   if (gameState.chapterRun) return selectChapterOption(charId,opt);
   const isChapterTransition = isChapterTransitionOption(opt);
   if (isChapterTransition && (extraChaptersFailed || !chapterIndex.has(opt.next))) {
@@ -3672,11 +4030,22 @@ async function init() {
   setInterval(tickRecallChallenges, 1000);
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("storage", (e) => {
-      if (e && e.key === SAVE_KEY && (gameReady || saveCorruptedLocked)) checkExternalSaveConflict();
+      if (e && e.key === SAVE_KEY && !isInitializing && (gameReady || saveCorruptedLocked || hasPersistedSave)) checkExternalSaveConflict();
     });
+  }
+  if (typeof BroadcastChannel === "function") {
+    try {
+      saveSyncChannel = new BroadcastChannel(SAVE_SYNC_CHANNEL);
+      saveSyncChannel.onmessage = (e) => {
+        if (!e?.data || e.data.tabId === TAB_INSTANCE_ID) return;
+        if (!isInitializing && (gameReady || saveCorruptedLocked || hasPersistedSave)) checkExternalSaveConflict();
+      };
+    } catch {}
   }
 
   let loadingLabel = "主剧情 (story.json)";
+  isInitializing = true;
+  adoptedConcurrentMigration = false;
   try {
     const res = await fetch(`story.json?v=${APP_ASSET_VERSION}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -3690,15 +4059,25 @@ async function init() {
       globalPlayerAvatar.style.backgroundImage = `url("${storyData.playerAvatar}")`;
     }
 
+    const initStartedAt = Date.now();
     const savedResult = loadSavedDataDetailed();
     if (savedResult.status === "corrupted" || savedResult.status === "read_error") {
       saveCorruptedLocked = true;
       corruptedSaveRaw = savedResult.raw;
+      corruptDetectedAt = Date.now();
+      isInitializing = false;
       showCorruptedSaveModal(savedResult.raw, savedResult.error?.message);
       return;
     }
     const saved = savedResult.data;
     const initialDiskCanonical = saved ? stableStringify(saved) : null;
+    if (saved) {
+      // D05: Record disk baseline immediately before story_ch3_5.json fetch so single-tab 503 reset works cleanly
+      if (saved.runId) gameState.runId = saved.runId;
+      gameState.saveRevision = Number(saved.saveRevision || 0);
+      hasPersistedSave = true;
+      lastKnownDiskRaw = savedResult.raw;
+    }
     gameState.chapterRun = saved?.chapterRun;
     if (!saved) await new Promise(resolve => VN_CH35.openNameSetupModal(gameState, resolve));
     gameState.names = VN_CH35.buildNameMap(saved?.names || gameState.names);
@@ -3729,6 +4108,8 @@ async function init() {
       if (!storyValidation.ok) {
         saveCorruptedLocked = true;
         corruptedSaveRaw = savedResult.raw;
+        corruptDetectedAt = Date.now();
+        isInitializing = false;
         gameReady = false;
         showCorruptedSaveModal(savedResult.raw, storyValidation.reason);
         return;
@@ -3862,7 +4243,14 @@ async function init() {
       || !saved.runId
       || Number(saved.saveRevision || 0) < 1
       || stableStringify(buildSavePayload(gameState.saveRevision)) !== initialDiskCanonical;
-    if (needsInitSave) saveGame();
+    pendingInitMigration = Boolean(saved && needsInitSave && !adoptedConcurrentMigration);
+    isInitializing = false;
+    if (needsInitSave && !adoptedConcurrentMigration) {
+      await saveGame({ isInitMigration: Boolean(saved), initStartedAt });
+      pendingInitMigration = false;
+    } else if (saved) {
+      await syncBaselineToIdb(savedResult.raw, gameState.runId, gameState.saveRevision, initStartedAt);
+    }
     interruptedNodes.forEach(({ id, nodeId }) => playNode(id, nodeId, true));
     if (!gameState.chapterRun) {
       Object.entries(gameState.chars).forEach(([cid, st]) => {
@@ -3877,7 +4265,23 @@ async function init() {
     }
     if (gameState.chapterRun?.ending && !gameState.chapterRun.endingModalDismissed && storyData.routes && !document.getElementById("vn-ending-modal")) showChapterEnding();
   } catch (err) {
+    isInitializing = false;
+    pendingInitMigration = false;
     gameReady = false;
+    if (lastKnownDiskRaw === null && !hasPersistedSave && !saveCorruptedLocked) {
+      try {
+        const rawAtErr = localStorage.getItem(SAVE_KEY);
+        if (rawAtErr !== null) {
+          lastKnownDiskRaw = rawAtErr;
+          hasPersistedSave = true;
+          const parsedAtErr = JSON.parse(rawAtErr);
+          if (parsedAtErr && typeof parsedAtErr === "object" && !Array.isArray(parsedAtErr)) {
+            if (parsedAtErr.runId) gameState.runId = parsedAtErr.runId;
+            gameState.saveRevision = Number(parsedAtErr.saveRevision || 0);
+          }
+        }
+      } catch {}
+    }
     const hasRawSave = (() => { try { return localStorage.getItem(SAVE_KEY) !== null; } catch { return false; } })();
     chatListEl.innerHTML = `
       <div class="moments-empty">
@@ -4953,7 +5357,7 @@ function restoreChapters() {
       }
       if (!owner && m.sender==="me") {
         const first = {hx:"media_group",xt:"xiaotao",ayi:"ayi",bb:"baibing"}[gameState.flags.c4_first_response];
-        if (first && m.text.startsWith("先回")) deliverMessages(first,[m]);
+        if (first && typeof m.text === "string" && m.text.startsWith("先回")) deliverMessages(first,[m]);
         continue;
       }
       deliverMessages(owner,[m]);

@@ -395,12 +395,18 @@
 /* ====== v31 #6: Interactive Multi-Page NDA Document Modal ====== */
 .vn-nda-card {
   width: min(92vw, 400px);
+  max-height: calc(100dvh - 16px);
+  max-height: calc(100vh - 16px);
+  display: flex;
+  flex-direction: column;
   background: #1a1d24;
   color: #f0f2f5;
   border-radius: 14px;
-  padding: 14px;
+  padding: 12px 14px;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .vn-nda-header {
   display: flex;
@@ -413,14 +419,16 @@
 }
 .vn-nda-page-stage {
   position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   background: linear-gradient(180deg, #fcfaf4 0%, #f5efe2 100%);
   color: #1f242d;
   border-radius: 8px;
-  min-height: 310px;
-  padding: 18px 18px 20px;
+  padding: 14px 16px 16px;
   box-shadow: inset 0 0 0 1px rgba(120, 102, 74, 0.25), 0 4px 14px rgba(0, 0, 0, 0.25);
   user-select: none;
-  overflow: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .vn-nda-page-stage::before {
   content: "";
@@ -475,10 +483,11 @@
   margin-top: 8px;
 }
 .vn-nda-sign-actions {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 6px;
+  margin-top: 8px;
 }
 .vn-nda-sign-btn {
   width: 100%;
@@ -529,4 +538,56 @@
   font-size: 11.5px;
   line-height: 1.55;
   text-align: left;
+}
+
+
+/* ====== v32 H11: NDA Modal Short-Screen / Landscape & Narrow-Screen Fit ====== */
+@media (max-height: 560px) {
+  .vn-nda-card {
+    width: min(94vw, 520px);
+    padding: 8px 12px;
+  }
+  .vn-nda-header {
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+  .vn-nda-page-stage {
+    padding: 10px 12px;
+  }
+  .vn-nda-doc-title { font-size: 13px; margin-bottom: 4px; }
+  .vn-nda-doc-sub { font-size: 10px; margin-bottom: 6px; padding-bottom: 4px; }
+  .vn-nda-doc-body { font-size: 11.5px; line-height: 1.5; }
+  .vn-nda-nav-hint { font-size: 10px; margin-top: 4px; }
+  .vn-nda-sign-actions { gap: 4px; margin-top: 6px; }
+  .vn-nda-sign-btn { padding: 6px 10px; font-size: 12px; }
+}
+@media (max-width: 320px) {
+  .vn-nda-card { width: 96vw; padding: 8px 10px; }
+  .vn-nda-sign-btn { padding: 7px 8px; font-size: 11.5px; }
+}
+
+/* ====== v32 H19: Hide Options During First-Read Batch Stagger ====== */
+.options-bar.stagger-hidden {
+  display: none !important;
+}
+
+/* ====== v32 H14: Hub Plan Preview Modal ====== */
+.vn-hub-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+}
+.vn-hub-preview-alt {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.12);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vn-hub-preview-alt:hover {
+  background: rgba(255,255,255,0.12);
 }

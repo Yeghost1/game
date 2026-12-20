@@ -370,7 +370,7 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-chk("?v=31" in html_src and "?v=29" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=31 with Stage Layer DOM")
+chk("?v=32" in html_src and "?v=31" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=32 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -414,7 +414,7 @@ chk(
     "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "31";' in app_src and "SAVE_MIGRATION_VERSION = 31" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v31 Version & Load Guard: Unified v31 cache version, SAVE_MIGRATION_VERSION=31, gameReady save guard, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "32";' in app_src and "SAVE_MIGRATION_VERSION = 32" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v32 Version & Load Guard: Unified v32 cache version, SAVE_MIGRATION_VERSION=32, gameReady save guard, and persistent retry UI")
 chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
 chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
 
@@ -525,7 +525,7 @@ chk("function resolveEffectiveChapterOption(" in app_src and "const resolvedOpt 
 chk("已有进度的存档仅含空壳会话记录" in app_src and "missingByEvidence" in app_src, "v30 F05 (P1): Progressed saves with empty-shell or stripped core chars lock as corrupted without overwrite")
 chk("章节日志 chapterRun.log 为空数组" in app_src and "Array.isArray(run.log) || run.log.length === 0" in app_src, "v30 F06 (P1): Empty chapterRun.log=[] rejected on first load instead of bypassing validation")
 chk("if (staleTabLocked || saveCorruptedLocked) return;" in app_src and "finalizeChapterRender" in app_src, "v30 F07 (P2): Ending card & archive write wait for saveGame() success and skip when staleTabLocked")
-chk("deferChapterDomRender" in app_src and "if (!inChapterUpdate) {" in app_src, "v30 F08 (P2): Async chapter transitions defer next-step UI rendering until saveGame() commits")
+chk("deferChapterDomRender" in app_src and "if (!inChapterUpdate" in app_src, "v30 F08 (P2): Async chapter transitions defer next-step UI rendering until saveGame() commits")
 chk("function isChapterActionAllowedForState(" in app_src and "当前节点无法执行该待办" in app_src, "v30 F09 (P2): Validation, action bar, startCutscene & completeChapterAction share isChapterActionAllowedForState")
 
 for good, msg in checks:
@@ -541,8 +541,27 @@ chk("syncUnlockedMoments(true, { commitSave: false, updateDom: false })" in app_
 chk("BB_HUB_DOCTOR_ACTIONS" in app_src and "!act.chapterNode" in app_src, "v31 G06 & Wade #13: Ch1-2 rejects stray chapterNode actions & doctor hub keeps sibling options")
 chk("rollbackChapterState" in app_src, "v31 G07 (P2): Chapter save failure rolls back state and restores clickable buttons")
 chk("openNdaAgreementModal" in app_src and "vnNdaPrevZone" in app_src and "vnNdaNextZone" in app_src, "v31 Wade #6: Interactive multi-page NDA modal with left/right flip and 3 signing options")
-chk(s35["actions"]["act_c3a_sat_ayi_dom"]["camEvent"]["frames"][0] == "media/cam_hx_cafe_f1.webp", "v31 Wade #5: Cafe booth scene uses media/cam_hx_cafe_f1.webp")
+chk(len(s35["actions"]["act_c3a_sat_ayi_dom"]["camEvent"]["frames"]) == 0, "v32 H16 (P2): act_c3a_sat_ayi_dom uses neutral cafe stage without mismatched person image")
 chk("width: 11px; height: 11px;" in open(f"{BASE}/style.css", encoding="utf-8").read(), "v31 Wade #8: Moments tab red dot enlarged to 11px")
+
+# ====== v32 Codex Audit Static Assertions (H01-H19) ======
+addon_css_src = open(f"{BASE}/ch3_5_addon.css", encoding="utf-8").read()
+chk("function isSavePayloadReloadable(" in app_src, "v32 H01 (P0): Write-time save reloadability invariant & atomic Ch2->Ch3 transition guard present")
+chk("function migratePreValidationLegacySave(" in app_src, "v32 H02 (P1): Pre-validation v30 c3b_mon_xt_rules save migration present")
+chk("function isLegalPreChapterTransitionOption(" in app_src, "v32 H03 (P1): Pre-chapter cross-chapter transition whitelist enforced at load & runtime")
+chk("function getExpectedEndingForSettlementAction(" in app_src, "v32 H04 (P1): Strict ending settlement action & active branch outcome validation present")
+chk("function validateCoreHistoryEvidence(" in app_src, "v32 H05 (P1): Non-empty history evidence required for progressed saves")
+chk("function simulateLegacyChapterLogImport(" in app_src, "v32 H06 (P1): Legacy chapterRun.log dry-run attribution & post-import validation present")
+chk("max-height: calc(100dvh - 16px)" in addon_css_src and "@media (max-height: 560px)" in addon_css_src, "v32 H11 (P2): NDA modal responsive viewport constraints present")
+chk(next((m.get("minTimeline") for m in s35["characters"]["linqing"]["moments"] if m.get("id") == "lq_m_ch3b_audit"), None) == "次周二 09:30", "v32 H12 (P2): lq_m_ch3b_audit gated by minTimeline 次周二 09:30")
+chk(s35["characters"]["xiaotao"]["nodes"]["c3b_mon_xt_rules"]["gameTime"] == "次周一 19:20" and s35["characters"]["xiaotao"]["nodes"]["c3b_mon_xt_rules_home"]["gameTime"] == "次周一 20:15", "v32 H13 (P2): Xiaotao Monday timeline strictly monotonic")
+chk(s35["actions"]["act_c4_sat_bb_escape"]["next"] == "c4_mon_audit_hearing" and "function openHubPlanPreviewModal(" in app_src, "v32 H14 (P2): act_c4_sat_bb_escape leads to c4_mon_audit_hearing & hub uses pre-commit preview modal")
+chk("周一中午的「悦宴私房菜」" in s1["actions"]["act_monday_lunch"]["lines"][0]["text"], "v32 H15 (P2): act_monday_lunch opening uses 周一中午")
+chk(all(s35["actions"][aid]["camEvent"]["frames"] == ["media/cg_work_tue.jpg"] for aid in ["act_c4_hearing_win", "act_c4_hearing_yield", "act_c4_hearing_mutual", "act_c4_hearing_lose"]), "v32 H16 (P2): Monday audit hearing actions use daytime office media/cg_work_tue.jpg")
+chk("function resolveDynamicEndingHintLabel(" in app_src, "v32 H17 (P2): Dynamic END-01A/B & END-06A/B label resolver present")
+chk(len(s35["actions"]["act_c3b_mon_xt_todo"]["conditionalVariants"][0]["lines"]) <= 12 and len(s35["actions"]["act_c3b_mon_xt_todo"]["conditionalVariants"][1]["lines"]) >= 5, "v32 H18 (P2): act_c3b_mon_xt_todo queen vs equal pacing balanced")
+chk(".options-bar.stagger-hidden" in addon_css_src and "stagger-hidden" in app_src, "v32 H19 (P2): Options bar hidden until dialogue stagger finishes")
+
 beh_path = os.path.join(BASE, "test_v19_behavior.js")
 if os.path.isfile(beh_path):
     beh = subprocess.run(["node", beh_path], capture_output=True, text=True)
@@ -557,7 +576,7 @@ if os.path.isfile(beh_path):
         if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
             fail(f"v23 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
         else:
-            ok(f"v31 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            ok(f"v32 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
             for line in pass_lines:
                 print(f"       {line}")
 else:

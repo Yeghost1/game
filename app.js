@@ -1,7 +1,7 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "29";
-const SAVE_MIGRATION_VERSION = 29;
+const APP_ASSET_VERSION = "30";
+const SAVE_MIGRATION_VERSION = 30;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
@@ -125,6 +125,10 @@ const SAVE_SYNC_STORE_NAME = "meta";
 const SAVE_SYNC_META_KEY = "latest";
 const TAB_INSTANCE_ID = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 let inChapterUpdate = false;
+let deferChapterDomRender = false;
+let pendingChapterDomMsgs = [];
+let chapterCommitInFlight = false;
+let baseStoryCharIds = [];
 let saveCorruptedLocked = false;
 let corruptedSaveRaw = null;
 let corruptDetectedAt = 0;
@@ -583,6 +587,7 @@ function commitSaveSync() {
 async function commitSaveInternal(opts = {}) {
   if (!gameReady || saveCorruptedLocked || staleTabLocked) return false;
   const isInitMigration = Boolean(opts && opts.isInitMigration);
+  const isNewRunInit = Boolean(opts && opts.isNewRunInit);
   if (isInitMigration && (adoptedConcurrentMigration || !pendingInitMigration)) return true;
   const initStartedAt = Number(opts?.initStartedAt || pageInitStartedAt || 0);
   const prevRunId = gameState.runId;
@@ -616,8 +621,10 @@ async function commitSaveInternal(opts = {}) {
         }
       }
 
+      const allowIgnorePreInit = isInitMigration
+        || (isNewRunInit && liveDiskRaw === null && !hasPersistedSave && lastKnownDiskRaw === null);
       const idbConflictReason = getIdbSyncConflictReason(prevMeta, {
-        ignorePreInitBefore: isInitMigration ? initStartedAt : 0
+        ignorePreInitBefore: allowIgnorePreInit ? initStartedAt : 0
       });
       if (idbConflictReason) {
         return { action: "noop", conflictReason: idbConflictReason };
@@ -859,7 +866,15 @@ function loadSavedDataDetailed() {
         return { status: "corrupted", data: null, raw, error: new Error("章节状态 chapterRun 结构无效") };
       }
       const hasValidId = typeof parsed.chapterRun.id === "string" && parsed.chapterRun.id.trim().length > 0;
-      const hasLog = Array.isArray(parsed.chapterRun.log);
+      if (parsed.chapterRun.log !== undefined) {
+        if (!Array.isArray(parsed.chapterRun.log)) {
+          return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 结构损坏") };
+        }
+        if (parsed.chapterRun.log.length === 0) {
+          return { status: "corrupted", data: null, raw, error: new Error("章节日志 chapterRun.log 为空数组，结构异常") };
+        }
+      }
+      const hasLog = Array.isArray(parsed.chapterRun.log) && parsed.chapterRun.log.length > 0;
       if (Object.keys(parsed.chapterRun).length === 0 || (!hasValidId && !hasLog)) {
         return { status: "corrupted", data: null, raw, error: new Error("章节状态 chapterRun 缺少有效节点或记录") };
       }
@@ -883,8 +898,8 @@ function loadSavedDataDetailed() {
         return { status: "corrupted", data: null, raw, error: new Error("章节存档缺失全部会话记录") };
       }
     }
-    const hasLegacyChapterLog = Boolean(parsed.chapterRun && Array.isArray(parsed.chapterRun.log));
-    if (Object.keys(parsed.chars).length === 0 && !hasLegacyChapterLog) {
+    const hasLegacyChapterLog = Boolean(parsed.chapterRun && Array.isArray(parsed.chapterRun.log) && parsed.chapterRun.log.length > 0);
+    if (!hasLegacyChapterLog) {
       const hasProgressEvidence = (Array.isArray(parsed.doneActions) && parsed.doneActions.length > 0)
         || (Array.isArray(parsed.pendingActions) && parsed.pendingActions.length > 0)
         || (Array.isArray(parsed.transactions) && parsed.transactions.some((tx) => tx && tx.id !== "tx_init"))
@@ -893,7 +908,25 @@ function loadSavedDataDetailed() {
         || Number(parsed.saveRevision || 0) > 0
         || (parsed.flags && typeof parsed.flags === "object" && Object.keys(parsed.flags).some((k) => Boolean(parsed.flags[k])));
       if (hasProgressEvidence) {
-        return { status: "corrupted", data: null, raw, error: new Error("已有进度的存档缺失全部会话记录(chars)") };
+        const charValues = Object.values(parsed.chars);
+        if (charValues.length === 0) {
+          return { status: "corrupted", data: null, raw, error: new Error("已有进度的存档缺失全部会话记录(chars)") };
+        }
+        const hasStrongProgressEvidence = (Array.isArray(parsed.doneActions) && parsed.doneActions.length > 0)
+          || (Array.isArray(parsed.reachedNodes) && parsed.reachedNodes.length > 0)
+          || Number(parsed.stage || 1) >= 3;
+        const hasAnyRealCharProgress = charValues.some((c) => c && (
+          (Array.isArray(c.history) && c.history.length > 0)
+          || (Array.isArray(c.doneNodes) && c.doneNodes.length > 0)
+          || c.started === true
+        ));
+        if (hasStrongProgressEvidence && !hasAnyRealCharProgress) {
+          return { status: "corrupted", data: null, raw, error: new Error("已有进度的存档仅含空壳会话记录，缺少对话历史") };
+        }
+        const hasEmptyShellChar = charValues.some((c) => c && c.history === undefined && c.started === undefined && c.unlocked === undefined);
+        if (hasEmptyShellChar) {
+          return { status: "corrupted", data: null, raw, error: new Error("已有进度的存档包含空壳会话对象") };
+        }
       }
     }
     return { status: "ok", data: parsed, raw, error: null };
@@ -1033,13 +1066,17 @@ function showCorruptedSaveModal(raw, errMsg) {
   }
 }
 
+function resolveEffectiveChapterOption(opt, stateObj) {
+  if (!opt || typeof opt !== "object") return null;
+  const matchedVar = Array.isArray(opt.conditionalVariants) && opt.conditionalVariants.length
+    ? opt.conditionalVariants.find((v) => !v?.condition || checkConditionForState(stateObj, v.condition))
+    : null;
+  return matchedVar ? { ...opt, ...matchedVar } : opt;
+}
+
 function isChapterOptionTargetValid(opt, stateObj) {
-  if (!opt || typeof opt !== "object") return false;
-  let target = opt;
-  if (Array.isArray(opt.conditionalVariants) && opt.conditionalVariants.length) {
-    const matchedVar = opt.conditionalVariants.find((v) => !v?.condition || checkConditionForState(stateObj, v.condition));
-    if (matchedVar) target = matchedVar;
-  }
+  const target = resolveEffectiveChapterOption(opt, stateObj);
+  if (!target) return false;
   if (target.triggerEnding !== undefined && target.triggerEnding !== null) {
     return typeof target.triggerEnding === "string" && Boolean(storyData?.endings?.[target.triggerEnding]);
   }
@@ -1053,16 +1090,92 @@ function isChapterOptionTargetValid(opt, stateObj) {
 }
 
 function getEffectiveChapterOptionTarget(opt, stateObj) {
-  if (!opt || typeof opt !== "object") return null;
-  let target = opt;
-  if (Array.isArray(opt.conditionalVariants) && opt.conditionalVariants.length) {
-    const matchedVar = opt.conditionalVariants.find((v) => !v?.condition || checkConditionForState(stateObj, v.condition));
-    if (matchedVar) target = matchedVar;
-  }
+  const target = resolveEffectiveChapterOption(opt, stateObj);
+  if (!target) return null;
   if (typeof target.triggerEnding === "string" && target.triggerEnding) return { kind: "ending", value: target.triggerEnding };
   if (typeof target.addAction === "string" && target.addAction) return { kind: "action", value: target.addAction };
   if (typeof target.next === "string" && target.next) return { kind: "next", value: target.next };
   return null;
+}
+
+function isChapterActionAllowedForState(actionId, stateObj) {
+  const act = storyData?.actions?.[actionId];
+  if (!act) return false;
+  const doneActions = Array.isArray(stateObj?.doneActions) ? stateObj.doneActions : [];
+  if (!act.repeatable && doneActions.includes(actionId)) return false;
+  if (!checkConditionForState(stateObj, act.condition)) return false;
+  if (stateObj?.chapterRun) {
+    if (stateObj.chapterRun.ending) return false;
+    const runId = stateObj.chapterRun.id;
+    if (!act.chapterNode || act.chapterNode !== runId) return false;
+    const entry = chapterIndex.get(runId);
+    const node = entry?.node;
+    if (!node) return false;
+    if (node.addAction === actionId) return true;
+    if (Array.isArray(node.options)) {
+      const matchingOpts = node.options.filter((o) => (
+        o && (o.addAction === actionId || (Array.isArray(o.conditionalVariants) && o.conditionalVariants.some((v) => v?.addAction === actionId)))
+      ));
+      if (!matchingOpts.length) return false;
+      return matchingOpts.some((o) => {
+        if (o.condition && !checkConditionForState(stateObj, o.condition, entry.charId || o.charId || null)) return false;
+        const eff = resolveEffectiveChapterOption(o, stateObj);
+        return eff?.addAction === actionId;
+      });
+    }
+    return false;
+  }
+  return true;
+}
+
+function canStageChapterNodeProduceInput(startNodeId, stateObj) {
+  const curMoney = Number(stateObj?.money ?? storyData?.initialMoney ?? 8000);
+  const visited = new Set();
+  let curId = startNodeId;
+  while (curId && !visited.has(curId)) {
+    visited.add(curId);
+    const entry = chapterIndex.get(curId);
+    const node = entry?.node;
+    if (!node) return false;
+    if (node.addAction) {
+      return isChapterActionAllowedForState(node.addAction, {
+        ...stateObj,
+        chapterRun: { ...(stateObj?.chapterRun || {}), id: curId, ending: null }
+      });
+    }
+    if (Array.isArray(node.options)) {
+      if (entry.charId) {
+        return node.options.some((o) => {
+          if (!o || !checkConditionForState(stateObj, o.condition, entry.charId)) return false;
+          const needed = getOptionMoneyCost(o);
+          const canOverdraft = Boolean(o.allowOverdraft || o.effects?.allowOverdraft || entry.charId === "baibing");
+          if (needed > 0 && curMoney < needed && !canOverdraft) return false;
+          return isChapterOptionTargetValid(o, stateObj);
+        });
+      }
+      const simState = { ...stateObj, chapterRun: { ...(stateObj?.chapterRun || {}), id: curId, ending: null } };
+      return node.options.some((opt) => {
+        if (!opt) return false;
+        if (opt.condition && !checkConditionForState(stateObj, opt.condition, opt.charId || null)) return false;
+        if (opt.charId) {
+          const needed = getOptionMoneyCost(opt);
+          const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || opt.charId === "baibing");
+          if (needed > 0 && curMoney < needed && !canOverdraft) return false;
+          return isChapterOptionTargetValid(opt, stateObj);
+        }
+        if (opt.addAction) {
+          return isChapterActionAllowedForState(opt.addAction, simState);
+        }
+        return false;
+      });
+    }
+    if (node.resolveChapter5 && typeof VN_CH35?.resolveChapter5Node === "function") {
+      curId = VN_CH35.resolveChapter5Node(stateObj?.flags || {}, stateObj?.chapterRun || {});
+    } else {
+      curId = node.branches?.find((b) => !b?.condition || checkConditionForState(stateObj, b.condition))?.next || node.next;
+    }
+  }
+  return false;
 }
 
 function collectExpectedChapterNodeTargets(entry) {
@@ -1113,7 +1226,29 @@ function collectExpectedChapterNodeTargets(entry) {
 }
 
 function validateSavedAgainstStory(saved) {
-  if (!saved || !saved.chapterRun) return { ok: true };
+  if (!saved) return { ok: true };
+  const hasLegacyChapterLog = Boolean(saved.chapterRun && Array.isArray(saved.chapterRun.log) && saved.chapterRun.log.length > 0);
+  if (!hasLegacyChapterLog && saved.chars && typeof saved.chars === "object") {
+    const doneActs = Array.isArray(saved.doneActions) ? saved.doneActions : [];
+    const reached = Array.isArray(saved.reachedNodes) ? saved.reachedNodes : [];
+    const fl = (saved.flags && typeof saved.flags === "object") ? saved.flags : {};
+    const hasMultiDayProgress = Number(saved.stage || 1) >= 4
+      || doneActs.length >= 2
+      || reached.length > 0
+      || Boolean(fl.ch2_day4_started);
+    if (hasMultiDayProgress) {
+      const savedCharKeys = Object.keys(saved.chars);
+      const missingByEvidence = [];
+      if ((fl.lq_overtime || fl.lq_offer_accepted) && !saved.chars.linqing) missingByEvidence.push("linqing");
+      if ((fl.hx_cold_once || fl.hx_r3_pure || fl.ch2_pure_start || fl.pure_love_route) && !saved.chars.hexuan) missingByEvidence.push("hexuan");
+      if ((fl.ch2_day4_started || reached.some((n) => String(n).includes("xt"))) && !saved.chars.xiaotao) missingByEvidence.push("xiaotao");
+      if ((fl.bb_deposit_paid || fl.bb_trigger_planted) && !saved.chars.baibing) missingByEvidence.push("baibing");
+      if (missingByEvidence.length >= 2) {
+        return { ok: false, reason: `已有进度的存档缺失对应核心会话记录 (${missingByEvidence.join(", ")})` };
+      }
+    }
+  }
+  if (!saved.chapterRun) return { ok: true };
   const run = saved.chapterRun;
   if (run.ending) {
     if (!storyData?.endings?.[run.ending]) {
@@ -1123,7 +1258,7 @@ function validateSavedAgainstStory(saved) {
   if (run.id && !chapterIndex.has(run.id) && !run.ending) {
     return { ok: false, reason: `未知的章节节点 (${run.id})` };
   }
-  if (!run.ending && !Array.isArray(run.log)) {
+  if (!run.ending && !hasLegacyChapterLog) {
     const curMoney = Number(saved.money ?? storyData?.initialMoney ?? 8000);
     const doneActions = Array.isArray(saved.doneActions) ? saved.doneActions : [];
     const entry = run.id ? chapterIndex.get(run.id) : null;
@@ -1183,13 +1318,8 @@ function validateSavedAgainstStory(saved) {
     }
 
     const matchingActions = (saved.pendingActions || []).filter((aid) => storyData.actions?.[aid]?.chapterNode === run.id);
-    const executableActions = matchingActions.filter((aid) => {
-      const act = storyData.actions?.[aid];
-      if (!act) return false;
-      if (!act.repeatable && doneActions.includes(aid)) return false;
-      return checkConditionForState(saved, act.condition);
-    });
-    if (matchingActions.length > 0 && executableActions.length === 0) {
+    const executableActions = (saved.pendingActions || []).filter((aid) => isChapterActionAllowedForState(aid, saved));
+    if (matchingActions.length > 0 && executableActions.length === 0 && !canStageChapterNodeProduceInput(run.id, saved)) {
       return { ok: false, reason: "当前节点的待办行动已标记完成或条件不满足，无可用推进入口" };
     }
     if (entry?.node?.addAction && !matchingActions.includes(entry.node.addAction) && doneActions.includes(entry.node.addAction)) {
@@ -1197,6 +1327,9 @@ function validateSavedAgainstStory(saved) {
       if (act && !act.repeatable) {
         return { ok: false, reason: `当前节点唯一待办 (${entry.node.addAction}) 已完成但未推进` };
       }
+    }
+    if (charsWithOpts.length === 0 && executableActions.length === 0 && run.id && !canStageChapterNodeProduceInput(run.id, saved)) {
+      return { ok: false, reason: `当前节点 (${run.id}) 的全部可推进选项或待办均已完成或条件失效，无可用推进入口` };
     }
   }
   return { ok: true };
@@ -1697,8 +1830,10 @@ function addPendingAction(actionId) {
 
   gameState.pendingActions.push(actionId);
   saveGame();
-  renderActionBar();
-  if (!inChapterUpdate) showToast(`新增待办：${formatTextWithTime(act.title)}`);
+  if (!inChapterUpdate) {
+    renderActionBar();
+    showToast(`新增待办：${formatTextWithTime(act.title)}`);
+  }
 }
 
 function isChapterTransitionOption(opt) {
@@ -1715,7 +1850,8 @@ function getBlockingChatForActionBar(excludeCharId = null, opts = {}) {
   for (const [id, st] of Object.entries(gameState.chars || {})) {
     if (!st || !st.unlocked || id === excludeCharId) continue;
     const cfg = storyData.characters?.[id];
-    const name = formatTextWithTime(cfg?.name || id);
+    if (!cfg) continue;
+    const name = formatTextWithTime(cfg.name || id);
     if (st.playing) return { id, name, kind: "playing", shortTag: "输入中", reason: "正在输入消息" };
     const skipChapterTrans = ignoreChapterTransition && !gameState.chapterRun && isOnlyChapterTransitionOptions(st);
     if ((st.unread || 0) > 0 && st.history && st.history.length > 0) {
@@ -1743,13 +1879,7 @@ function highlightBlockingChat(charId) {
 }
 
 function renderActionBar() {
-  const visible = gameState.pendingActions.filter((id) => {
-    const act = storyData.actions?.[id];
-    if (!act) return false;
-    if (gameState.chapterRun && !act.chapterNode) return false;
-    if (!act.repeatable && gameState.doneActions.includes(id)) return false;
-    return checkCondition(act.condition);
-  });
+  const visible = gameState.pendingActions.filter((id) => isChapterActionAllowedForState(id, gameState));
 
   if (!visible.length) {
     if (gameState.chapterRun?.ending) {
@@ -2120,6 +2250,11 @@ function mountStepMedia(step, act) {
 function startCutscene(actionId) {
   const baseAct = storyData.actions?.[actionId];
   if (!baseAct) return;
+  if (baseAct.chapterNode && (!gameState.pendingActions.includes(actionId) || !isChapterActionAllowedForState(actionId, gameState))) {
+    showToast("当前节点无法执行该待办");
+    renderActionBar();
+    return;
+  }
 
   const condVar = Array.isArray(baseAct.conditionalVariants)
     ? baseAct.conditionalVariants.find((v) => !v.condition || checkCondition(v.condition))
@@ -3475,8 +3610,12 @@ function pushHistory(charId, item, previewText) {
   }
 
   if (activeCharId === charId) {
-    chatBox.appendChild(createMessageNode(item, charId, true));
-    scrollToBottom(true);
+    if (deferChapterDomRender) {
+      pendingChapterDomMsgs.push({ charId, item });
+    } else {
+      chatBox.appendChild(createMessageNode(item, charId, true));
+      scrollToBottom(true);
+    }
   } else if (item.side === "left" || item.chapterNotice) {
     st.unread += 1;
     if (item.mentionMe) st.hasMention = true;
@@ -4504,6 +4643,7 @@ async function init() {
     const res = await fetch(`story.json?v=${APP_ASSET_VERSION}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     storyData = await res.json();
+    baseStoryCharIds = Object.keys(storyData.characters || {});
 
     // SVG avatars contain single quotes, including in CSS url() attributes.
     const avatarUrl = src => src?.replaceAll("'", "%27");
@@ -4710,7 +4850,7 @@ async function init() {
     pendingInitMigration = Boolean(saved && needsInitSave && !adoptedConcurrentMigration);
     isInitializing = false;
     if (needsInitSave && !adoptedConcurrentMigration) {
-      await saveGame({ isInitMigration: Boolean(saved), initStartedAt });
+      await saveGame({ isInitMigration: Boolean(saved), isNewRunInit: !saved, initStartedAt });
       pendingInitMigration = false;
     } else if (saved) {
       await syncBaselineToIdb(savedResult.raw, gameState.runId, gameState.saveRevision, initStartedAt);
@@ -5643,8 +5783,13 @@ function stageChapter(id,resume=false) {
 
 let activeChatBatchMaxDelayMs = 0;
 function updateChapter(change) {
+  const shouldDeferAsyncRender = !isInitializing && gameReady && (hasWebLocks() || hasIndexedDB());
   inChapterUpdate = true;
+  deferChapterDomRender = shouldDeferAsyncRender;
+  pendingChapterDomMsgs = [];
   activeChatBatchMaxDelayMs = 0;
+  let queuedDomMsgs = [];
+  let batchDelayMs = 0;
   try {
     for (const st of Object.values(gameState.chars)) {
       st.pendingOptions = [];
@@ -5653,6 +5798,23 @@ function updateChapter(change) {
       st.typingText = null;
     }
     change();
+    queuedDomMsgs = pendingChapterDomMsgs.slice();
+    batchDelayMs = activeChatBatchMaxDelayMs;
+  } finally {
+    pendingChapterDomMsgs = [];
+    deferChapterDomRender = false;
+    inChapterUpdate = false;
+  }
+
+  const finalizeChapterRender = (savedOk) => {
+    if (!savedOk || staleTabLocked || saveCorruptedLocked) return false;
+    if (queuedDomMsgs.length) {
+      for (const entry of queuedDomMsgs) {
+        if (activeCharId === entry.charId) {
+          chatBox.appendChild(createMessageNode(entry.item, entry.charId, true));
+        }
+      }
+    }
     updateGameTimeUI();
     syncUnlockedMoments(true);
     renderGlobalMoments();
@@ -5662,23 +5824,41 @@ function updateChapter(change) {
       chatTitleEl.textContent = storyData.characters[activeCharId].name;
       renderOptions(activeCharId);
       scrollToBottom(false);
-      if (activeChatBatchMaxDelayMs > 0) {
-        applyStaggerOptionGate(activeCharId, activeChatBatchMaxDelayMs);
+      if (batchDelayMs > 0) {
+        applyStaggerOptionGate(activeCharId, batchDelayMs);
       }
     }
-  } finally {
-    inChapterUpdate = false;
+    if (gameState.chapterRun?.ending) {
+      if (!gameState.chapterRun.endingModalDismissed && !staleTabLocked) showChapterEnding();
+      return true;
+    }
+    const waiting = Object.keys(gameState.chars).filter(id=>gameState.chars[id].pendingOptions.length);
+    const current = chapterIndex.get(gameState.chapterRun.id);
+    const notice = !current.charId && current.node.messages?.find(m=>m.type==="notice");
+    if (notice) showToast(formatTextWithTime(notice.text));
+    if (activeCharId && !waiting.includes(activeCharId)) {
+      const name = storyData.characters[waiting[0]]?.name;
+      showToast(waiting.length>1 ? "多个会话有新消息" : name ? name+" 发来新消息" : "请返回联系人查看待办");
+    }
+    return true;
+  };
+
+  if (isInitializing || !gameReady) {
+    finalizeChapterRender(true);
+    return Promise.resolve(true);
   }
-  saveGame();
-  if (gameState.chapterRun.ending) { if (!gameState.chapterRun.endingModalDismissed) showChapterEnding(); return; }
-  const waiting = Object.keys(gameState.chars).filter(id=>gameState.chars[id].pendingOptions.length);
-  const current = chapterIndex.get(gameState.chapterRun.id);
-  const notice = !current.charId && current.node.messages?.find(m=>m.type==="notice");
-  if (notice) showToast(formatTextWithTime(notice.text));
-  if (activeCharId && !waiting.includes(activeCharId)) {
-    const name = storyData.characters[waiting[0]]?.name;
-    showToast(waiting.length>1 ? "多个会话有新消息" : name ? name+" 发来新消息" : "请返回联系人查看待办");
+  if (!shouldDeferAsyncRender) {
+    const ok = commitSaveSync();
+    finalizeChapterRender(ok);
+    return Promise.resolve(ok);
   }
+  chapterCommitInFlight = true;
+  return saveGame().then((ok) => {
+    finalizeChapterRender(ok);
+    return ok;
+  }).finally(() => {
+    chapterCommitInFlight = false;
+  });
 }
 function archiveSkippedCh12Chats() {
   Object.entries(gameState.chars || {}).forEach(([, st]) => {
@@ -5725,7 +5905,7 @@ function finishChapterStep(owner,entry) {
 }
 let choosingChapter = false;
 async function selectChapterOption(id,opt) {
-  if (choosingChapter || !gameState.chars[id].pendingOptions.includes(opt)) return;
+  if (choosingChapter || chapterCommitInFlight || !gameState.chars[id].pendingOptions.includes(opt)) return;
   const neededMoney = getOptionMoneyCost(opt);
   const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || id === "baibing");
   if (neededMoney > 0 && gameState.money < neededMoney && !canOverdraft) {
@@ -5741,18 +5921,15 @@ async function selectChapterOption(id,opt) {
       if (opt.audio) AudioManager.playSfx(opt.audio);
       await new Promise(done=>VN_CH35.hijackChoices(buttons,text,done));
     }
-    updateChapter(()=>{
+    await updateChapter(()=>{
       deliverMessages(id,[{sender:"me",text}]);
-      const optVar = Array.isArray(opt.conditionalVariants)
-        ? opt.conditionalVariants.find((v) => !v.condition || checkCondition(v.condition))
-        : null;
-      finishChapterStep(id, optVar ? { ...opt, ...optVar } : opt);
+      finishChapterStep(id, resolveEffectiveChapterOption(opt, gameState));
     });
   } finally { choosingChapter = false; }
 }
 function completeChapterAction(key,act) {
-  if (!gameState.pendingActions.includes(key) || gameState.chapterRun?.id!==act.chapterNode) return;
-  updateChapter(()=>{
+  if (chapterCommitInFlight || !gameState.pendingActions.includes(key) || !isChapterActionAllowedForState(key, gameState)) return;
+  return updateChapter(()=>{
     gameState.pendingActions = gameState.pendingActions.filter(id=>storyData.actions[id]?.chapterNode!==act.chapterNode);
     gameState.doneActions.push(key);
     gameState.actionCounts[key] = (gameState.actionCounts[key] || 0)+1;
@@ -5766,6 +5943,7 @@ window.onEndingModalDismissed = () => {
   saveGame();
 };
 function showChapterEnding() {
+  if (staleTabLocked || saveCorruptedLocked) return;
   captureEndingSnapshot();
   VN_CH35.showEndingCard(storyData,gameState.chapterRun.ending,gameState,resetGame);
 }
@@ -5786,18 +5964,14 @@ function restoreChapters() {
     return;
   }
   archiveSkippedCh12Chats();
-  if (!Array.isArray(run.log)) {
+  if (!Array.isArray(run.log) || run.log.length === 0) {
     if (run.ending) {
       captureEndingSnapshot();
       return;
     }
     if (run.id && chapterIndex.has(run.id)) {
-      const hasAction = (gameState.pendingActions || []).some((aid) => {
-        const act = storyData.actions?.[aid];
-        if (!act || act.chapterNode !== run.id) return false;
-        if (!act.repeatable && (gameState.doneActions || []).includes(aid)) return false;
-        return checkCondition(act.condition);
-      });
+      gameState.pendingActions = (gameState.pendingActions || []).filter((aid) => isChapterActionAllowedForState(aid, gameState));
+      const hasAction = gameState.pendingActions.length > 0;
       const hasOption = Object.values(gameState.chars || {}).some((st) => st && st.unlocked !== false && Array.isArray(st.pendingOptions) && st.pendingOptions.length > 0);
       if (!hasAction && !hasOption) {
         updateChapter(() => stageChapter(run.id, true));

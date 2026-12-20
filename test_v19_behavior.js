@@ -3123,7 +3123,7 @@ registerTest("v28-r2 D01 (P0): IndexedDB + Web Locks blocks stale-localStorage-I
   assert.strictEqual(migCheck.extConflict, false, "checkExternalSaveConflict must adopt identical concurrent v27->v28 migration");
   assert.strictEqual(migCheck.idbConflict, false, "checkIdbSyncConflict must adopt identical concurrent v27->v28 migration");
   assert.strictEqual(migCheck.locked, false, "Concurrent v27->v28 migration must not trigger staleTabLocked");
-  assert.strictEqual(migCheck.migVer, 29);
+  assert.strictEqual(migCheck.migVer, 30);
 
   // Calling saveGame({ isInitMigration: true }) after adoption must do 0 setItem writes and keep saveRevision unchanged
   let postAdoptWrites = 0;
@@ -3216,7 +3216,7 @@ registerTest("v29 E01 (P0): Plain HTTP (no Web Locks) atomic IDB readwrite CAS s
   const sharedIdb = createSerializedIndexedDB();
   const sharedStore = new Map();
   const baseSave = JSON.stringify({
-    msgSeq: 200, runId: "run_http_e01", saveRevision: 272, migrationVersion: 29, stage: 5, money: 7765, stress: 30,
+    msgSeq: 200, runId: "run_http_e01", saveRevision: 272, migrationVersion: 30, stage: 5, money: 7765, stress: 30,
     chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
     pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {},
     chars: {
@@ -3429,7 +3429,7 @@ registerTest("v29 E04 (P1): Restoring older v27 backup with stale pre-init IDB m
 registerTest("v29 E05 (P2): Losing tab in moment-like race suppresses reward toast & reverts optimistic state", async () => {
   const sharedStore = new Map();
   const baseSave = JSON.stringify({
-    msgSeq: 200, runId: "run_toast_e05", saveRevision: 272, migrationVersion: 29, stage: 5, money: 7765, stress: 30,
+    msgSeq: 200, runId: "run_toast_e05", saveRevision: 272, migrationVersion: 30, stage: 5, money: 7765, stress: 30,
     chapterRun: { id: "c4_sat_morning_hub", chapter: 4, xtAffection: 10, ending: null },
     pendingActions: ["act_morning_1"], doneActions: [], flags: { bb_hypno_depth: 40 }, likedMoments: {}, likeRewarded: {},
     momentUnlockTimes: { lq_m_ch2: 1 },
@@ -3567,7 +3567,7 @@ registerTest("v29 E08 (P2): Dual-tab Ch1-2 when Tab B gets 503 on story_ch3_5.js
 // =========================================================================
 registerTest("v29 E09 (P2): END-05 cutscene has 0 editor markers, hides bb_escaped memory when false, and gates Ayi bonus structurally", async () => {
   const env = await bootApp({ savedRaw: JSON.stringify({
-    msgSeq: 200, runId: "r_e09", saveRevision: 200, migrationVersion: 29, stage: 5, money: 10000,
+    msgSeq: 200, runId: "r_e09", saveRevision: 200, migrationVersion: 30, stage: 5, money: 10000,
     chapterRun: { id: "c5_end05_todo", chapter: 5, xtAffection: 10 },
     pendingActions: ["act_c5_end05_todo"], doneActions: [],
     flags: { bb_escaped: false, ayi_route: "fwb_ally", ayi_end_locked: false },
@@ -3822,6 +3822,364 @@ registerTest("v29-r4: Duplicate adoption of identical rev 272 between IDB req.on
   assert.strictEqual(commitRes, true, "commitSaveInternal must return true on idempotent dec.adoptRaw");
   assert.strictEqual(vm.runInContext(`staleTabLocked`, tabB.ctx), false, "Tab B must NOT lock on duplicate adoption of rev 272");
   assert.strictEqual(vm.runInContext(`gameState.saveRevision`, tabB.ctx), 272);
+});
+
+// =========================================================================
+// Behavior 98: v30 F01 (P1): Empty localStorage + stale pre-init IDB allows single-tab new run while blocking post-init concurrent tab
+// =========================================================================
+registerTest("v30 F01 (P1): Empty localStorage + stale pre-init IDB allows single-tab new run & still blocks live concurrent tab", async () => {
+  const nowMs = Date.now();
+  const makeIdb = (initialMeta) => {
+    const stores = new Map([["meta", new Map()]]);
+    if (initialMeta) stores.get("meta").set("latest", { key: "latest", ...initialMeta });
+    let txQueue = Promise.resolve();
+    return {
+      stores,
+      api: {
+        open() {
+          const req = {};
+          const db = {
+            objectStoreNames: { contains: (n) => stores.has(n) },
+            createObjectStore: (n) => { if (!stores.has(n)) stores.set(n, new Map()); return {}; },
+            transaction(storeName) {
+              const map = stores.get(storeName);
+              const tx = {};
+              const ops = [];
+              tx.objectStore = () => ({
+                get(k) {
+                  const r = {};
+                  ops.push(() => {
+                    r.result = map.has(k) ? JSON.parse(JSON.stringify(map.get(k))) : undefined;
+                    if (r.onsuccess) r.onsuccess();
+                  });
+                  return r;
+                },
+                put(val) {
+                  ops.push(() => { map.set(val.key, JSON.parse(JSON.stringify(val))); });
+                  return {};
+                }
+              });
+              txQueue = txQueue.then(() => new Promise((resolve) => {
+                setTimeout(() => {
+                  for (let i = 0; i < ops.length; i++) ops[i]();
+                  if (tx.oncomplete) tx.oncomplete();
+                  resolve();
+                }, 2);
+              }));
+              return tx;
+            }
+          };
+          setTimeout(() => { req.result = db; if (req.onupgradeneeded) req.onupgradeneeded(); if (req.onsuccess) req.onsuccess(); }, 1);
+          return req;
+        }
+      }
+    };
+  };
+
+  // Case A: Stale pre-init IDB (ts < initStartedAt) with empty localStorage -> must succeed!
+  const staleIdb = makeIdb({
+    currentRaw: JSON.stringify({ runId: "old_run_f01", saveRevision: 99, chars: {} }),
+    runId: "old_run_f01", saveRevision: 99, writerTabId: "stale_tab_prev", ts: nowMs - 5000
+  });
+  const envA = await bootApp({ savedRaw: null, initialNowMs: nowMs });
+  envA.ctx.indexedDB = staleIdb.api;
+  envA.ctx.navigator = {};
+  const okA = await vm.runInContext(`(() => {
+    gameReady = true;
+    hasPersistedSave = false;
+    lastKnownDiskRaw = null;
+    staleTabLocked = false;
+    gameState.runId = "new_run_f01_a";
+    gameState.saveRevision = 0;
+    localStorage.removeItem(SAVE_KEY);
+    return commitSaveInternal({ isInitMigration: false, isNewRunInit: true, initStartedAt: ${nowMs} });
+  })()`, envA.ctx);
+  assert.strictEqual(okA, true, "F01: Single-tab new run with stale pre-init IDB must succeed");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, envA.ctx), false, "F01: Single-tab new run must not lock");
+  assert.strictEqual(JSON.parse(envA.store.get("wechat_vn_save_v7")).runId, "new_run_f01_a", "F01: New run must persist to localStorage");
+
+  // Case B: Fresh post-init IDB (ts >= initStartedAt) from another live tab -> must STILL lock!
+  const liveIdb = makeIdb({
+    currentRaw: JSON.stringify({ runId: "live_other_run", saveRevision: 1, chars: {} }),
+    runId: "live_other_run", saveRevision: 1, writerTabId: "live_tab_b", ts: nowMs + 50
+  });
+  const envB = await bootApp({ savedRaw: null, initialNowMs: nowMs });
+  envB.ctx.indexedDB = liveIdb.api;
+  envB.ctx.navigator = {};
+  const okB = await vm.runInContext(`(() => {
+    gameReady = true;
+    hasPersistedSave = false;
+    lastKnownDiskRaw = null;
+    staleTabLocked = false;
+    gameState.runId = "new_run_f01_b";
+    gameState.saveRevision = 0;
+    localStorage.removeItem(SAVE_KEY);
+    return commitSaveInternal({ isInitMigration: false, isNewRunInit: true, initStartedAt: ${nowMs} });
+  })()`, envB.ctx);
+  assert.strictEqual(okB, false, "F01: Post-init concurrent live tab must still block new-run overwrite");
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, envB.ctx), true, "F01: Losing new-run tab must lock read-only");
+});
+
+// =========================================================================
+// Behavior 99: v30 F02 (P1): Unknown unread chat entry (chars.removed) does NOT block action bar
+// =========================================================================
+registerTest("v30 F02 (P1): Unknown unconfigured unread chat (chars.removed) does not lock action bar", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`jumpToNode("c4_sat_morning_hub")`, baseEnv.ctx);
+  const saveObj = JSON.parse(baseEnv.store.get("wechat_vn_save_v7"));
+  for (const st of Object.values(saveObj.chars)) { st.unread = 0; st.pendingOptions = []; }
+  saveObj.chars.removed = { unlocked: true, unread: 1, history: [{ id: "m_rm", type: "text", side: "left", text: "phantom" }], doneNodes: [], pendingOptions: [] };
+  const env = await bootApp({ savedRaw: JSON.stringify(saveObj) });
+  const out = vm.runInContext(`({
+    bad: saveCorruptedLocked,
+    blocker: getBlockingChatForActionBar(null, { ignoreChapterTransition: true }),
+    hasLockIcon: actionBarEl.innerHTML.includes("🔒"),
+    btns: (actionBarEl.innerHTML.match(/data-action-id="/g) || []).length
+  })`, env.ctx);
+  assert.strictEqual(out.bad, false, "F02: save with unknown char must still load");
+  assert.strictEqual(out.blocker, null, `F02: unconfigured char 'removed' must not block action bar, got ${JSON.stringify(out.blocker)}`);
+  assert.strictEqual(out.hasLockIcon, false, "F02: action bar buttons must not be locked");
+  assert(out.btns >= 1, "F02: hub action buttons must render");
+});
+
+// =========================================================================
+// Behavior 100: v30 F03 (P1): Saturday hub with all candidate actions in doneActions locks (0 writes); bare hub self-heals
+// =========================================================================
+registerTest("v30 F03 (P1): Hub with all candidate actions already in doneActions locks (0 writes); bare hub self-heals", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`jumpToNode("c4_sat_morning_hub")`, baseEnv.ctx);
+  const bareObj = JSON.parse(baseEnv.store.get("wechat_vn_save_v7"));
+  bareObj.pendingActions = [];
+  bareObj.flags.bb_suspicion = 0;
+  bareObj.flags.bb_hypno_depth = 45;
+  for (const st of Object.values(bareObj.chars)) { st.pendingOptions = []; st.unread = 0; }
+  bareObj.chars.hexuan.started = true;
+  bareObj.chars.hexuan.history = [{ id: "m_hx_1", type: "text", text: "ok" }];
+
+  // Bare hub (actions not done) -> self-heals
+  const envBare = await bootApp({ savedRaw: JSON.stringify(bareObj) });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envBare.ctx), false, "F03: bare hub must self-heal");
+  assert.strictEqual(vm.runInContext(`gameState.pendingActions.length`, envBare.ctx), 4, "F03: bare hub must recover 4 actions");
+
+  // All candidate hub actions already done -> corrupt lock with 0 writes
+  const allDoneObj = JSON.parse(JSON.stringify(bareObj));
+  allDoneObj.doneActions = (allDoneObj.doneActions || []).concat(["act_morning_0", "act_morning_1", "act_morning_2", "act_morning_3"]);
+  const allDoneRaw = JSON.stringify(allDoneObj);
+  const envAllDone = await bootApp({ savedRaw: allDoneRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envAllDone.ctx), true, "F03: all-done hub must lock as corrupted");
+  assert.strictEqual(envAllDone.store.get("wechat_vn_save_v7"), allDoneRaw, "F03: all-done hub must not overwrite raw save");
+});
+
+// =========================================================================
+// Behavior 101: v30 F04 (P1): Conditional variant validation uses same merged target as execution (blocks warp & variant)
+// =========================================================================
+registerTest("v30 F04 (P1): Merged conditionalVariants target validation rejects parent triggerEnding/addAction bypass", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`jumpToNode("c3a_fri_xt_movein")`, baseEnv.ctx);
+  const baseObj = JSON.parse(baseEnv.store.get("wechat_vn_save_v7"));
+
+  // Warp: parent has triggerEnding="END-05" while variant has valid next
+  const warpObj = JSON.parse(JSON.stringify(baseObj));
+  warpObj.chars.xiaotao.pendingOptions = [{
+    text: "打车去接你", next: "c3a_fri_xt_movein_todo",
+    conditionalVariants: [{ next: "c3a_fri_xt_movein_todo" }],
+    triggerEnding: "END-05"
+  }];
+  const warpRaw = JSON.stringify(warpObj);
+  const envWarp = await bootApp({ savedRaw: warpRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envWarp.ctx), true, "F04: warp option must lock as corrupted");
+  assert.strictEqual(envWarp.store.get("wechat_vn_save_v7"), warpRaw, "F04: warp raw save must be preserved untouched");
+
+  // Variant: parent has foreign addAction="act_morning_1" while variant has valid next
+  const varObj = JSON.parse(JSON.stringify(baseObj));
+  varObj.chars.xiaotao.pendingOptions = [{
+    text: "打车去接你", next: "c3a_fri_xt_movein_todo",
+    addAction: "act_morning_1",
+    conditionalVariants: [{ next: "c3a_fri_xt_movein_todo" }]
+  }];
+  const varRaw = JSON.stringify(varObj);
+  const envVar = await bootApp({ savedRaw: varRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envVar.ctx), true, "F04: variant foreign addAction must lock as corrupted");
+  assert.strictEqual(envVar.store.get("wechat_vn_save_v7"), varRaw, "F04: variant raw save must be preserved untouched");
+});
+
+// =========================================================================
+// Behavior 102: v30 F05 (P1): Progressed save with empty-shell chars or single stripped char locks with 0 writes
+// =========================================================================
+registerTest("v30 F05 (P1): Progressed save with empty-shell chars or stripped single char locks with 0 writes", async () => {
+  const shellRaw = JSON.stringify({
+    migrationVersion: 24, stage: 5, money: 7765, stress: 88,
+    flags: { lq_overtime: true, hx_r3_pure: true, ch2_day4_started: true },
+    doneActions: ["act_monday_pure", "act_tuesday_start", "act_wednesday_start", "act_thursday_start"],
+    reachedNodes: ["c3a_fri_xt_movein"],
+    chars: { xiaotao: {} }
+  });
+  const envShell = await bootApp({ savedRaw: shellRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envShell.ctx), true, "F05: empty-shell chars must lock as corrupted");
+  assert.strictEqual(envShell.store.get("wechat_vn_save_v7"), shellRaw, "F05: empty-shell raw save must not be overwritten");
+
+  const singleRaw = JSON.stringify({
+    migrationVersion: 24, stage: 5, money: 7765, stress: 88,
+    flags: { lq_overtime: true, hx_r3_pure: true, ch2_day4_started: true },
+    doneActions: ["act_monday_pure", "act_tuesday_start", "act_wednesday_start", "act_thursday_start"],
+    reachedNodes: ["c3a_fri_xt_movein"],
+    chars: { work_group: { unlocked: true, started: true, history: [{ id: "m1", type: "text", text: "ok" }], doneNodes: ["wg_01"] } }
+  });
+  const envSingle = await bootApp({ savedRaw: singleRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envSingle.ctx), true, "F05: single stripped char with multi-day evidence must lock");
+  assert.strictEqual(envSingle.store.get("wechat_vn_save_v7"), singleRaw, "F05: single stripped char raw save must not be overwritten");
+});
+
+// =========================================================================
+// Behavior 103: v30 F06 (P1): Empty chapterRun.log = [] rejects on FIRST load with 0 writes
+// =========================================================================
+registerTest("v30 F06 (P1): Empty chapterRun.log=[] locks immediately on first load without rewriting save", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`jumpToNode("c3a_fri_xt_movein_todo")`, baseEnv.ctx);
+  const badObj = JSON.parse(baseEnv.store.get("wechat_vn_save_v7"));
+  badObj.chapterRun.log = [];
+  badObj.doneActions = (badObj.doneActions || []).concat(["act_c3a_fri_xt_movein_todo"]);
+  const badRaw = JSON.stringify(badObj);
+  const env = await bootApp({ savedRaw: badRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, "F06: empty chapterRun.log=[] must lock on first load");
+  assert.strictEqual(env.store.get("wechat_vn_save_v7"), badRaw, "F06: original raw save with log:[] must remain untouched");
+});
+
+// =========================================================================
+// Behavior 104: v30 F07 (P2): Losing ending tab does NOT write END-05 to wechat_vn_endings_v1 archive
+// =========================================================================
+registerTest("v30 F07 (P2): Losing ending tab in dual-tab race does not write ending archive wechat_vn_endings_v1", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`jumpToNode("c5_end05_todo")`, baseEnv.ctx);
+  const baseRaw = baseEnv.store.get("wechat_vn_save_v7");
+  const parsed = JSON.parse(baseRaw);
+
+  const stores = new Map([["meta", new Map([["latest", { key: "latest", currentRaw: baseRaw, runId: parsed.runId, saveRevision: parsed.saveRevision, writerTabId: "init", ts: Date.now() - 2000 }]])]]);
+  let txQueue = Promise.resolve();
+  const mockIdb = {
+    open() {
+      const req = {};
+      const db = {
+        objectStoreNames: { contains: (n) => stores.has(n) },
+        createObjectStore: (n) => { if (!stores.has(n)) stores.set(n, new Map()); return {}; },
+        transaction(storeName) {
+          const map = stores.get(storeName);
+          const tx = {};
+          const ops = [];
+          tx.objectStore = () => ({
+            get(k) { const r = {}; ops.push(() => { r.result = map.has(k) ? JSON.parse(JSON.stringify(map.get(k))) : undefined; if (r.onsuccess) r.onsuccess(); }); return r; },
+            put(val) { ops.push(() => { map.set(val.key, JSON.parse(JSON.stringify(val))); }); return {}; }
+          });
+          txQueue = txQueue.then(() => new Promise((res) => setTimeout(() => { ops.forEach((f) => f()); if (tx.oncomplete) tx.oncomplete(); res(); }, 3)));
+          return tx;
+        }
+      };
+      setTimeout(() => { req.result = db; if (req.onupgradeneeded) req.onupgradeneeded(); if (req.onsuccess) req.onsuccess(); }, 1);
+      return req;
+    }
+  };
+
+  const sharedStore = new Map([["wechat_vn_save_v7", baseRaw]]);
+  const tabA = await bootApp({ sharedStore, initialNowMs: Date.now() });
+  const tabB = await bootApp({ sharedStore, initialNowMs: Date.now() });
+  tabA.ctx.indexedDB = mockIdb;
+  tabB.ctx.indexedDB = mockIdb;
+
+  // Tab B wins first (moment like)
+  await vm.runInContext(`(() => { gameState.likedMoments.bb_m_ch4_closed = true; return saveGame(); })()`, tabB.ctx);
+  // Tab A completes ending action and loses CAS race
+  await vm.runInContext(`completeChapterAction("act_c5_end05_todo", storyData.actions.act_c5_end05_todo)`, tabA.ctx);
+
+  assert.strictEqual(vm.runInContext(`staleTabLocked`, tabA.ctx), true, "F07: losing ending tab must lock");
+  assert.strictEqual(sharedStore.get("wechat_vn_endings_v1"), undefined, "F07: losing ending tab must NOT write END-05 to archive");
+});
+
+// =========================================================================
+// Behavior 105: v30 F08 (P2): Async chapter transition renders next UI strictly AFTER saveGame commits to localStorage
+// =========================================================================
+registerTest("v30 F08 (P2): Chapter transition renders next node UI strictly after async saveGame commits", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`(() => { gameState.flags.bb_hypno_depth = 45; gameState.chars.hexuan.started = true; gameState.chars.hexuan.history = [{ id: "m_hx_1", type: "text", text: "ok" }]; jumpToNode("c4_sat_morning_hub"); })()`, baseEnv.ctx);
+  const baseRaw = baseEnv.store.get("wechat_vn_save_v7");
+  const parsed = JSON.parse(baseRaw);
+
+  const stores = new Map([["meta", new Map([["latest", { key: "latest", currentRaw: baseRaw, runId: parsed.runId, saveRevision: parsed.saveRevision, writerTabId: "init", ts: Date.now() - 2000 }]])]]);
+  const mockIdb = {
+    open() {
+      const req = {};
+      const db = {
+        objectStoreNames: { contains: (n) => stores.has(n) },
+        createObjectStore: (n) => { if (!stores.has(n)) stores.set(n, new Map()); return {}; },
+        transaction(storeName) {
+          const map = stores.get(storeName);
+          const tx = {};
+          const ops = [];
+          tx.objectStore = () => ({
+            get(k) { const r = {}; ops.push(() => { r.result = map.has(k) ? JSON.parse(JSON.stringify(map.get(k))) : undefined; if (r.onsuccess) r.onsuccess(); }); return r; },
+            put(val) { ops.push(() => { map.set(val.key, JSON.parse(JSON.stringify(val))); }); return {}; }
+          });
+          setTimeout(() => { ops.forEach((f) => f()); if (tx.oncomplete) tx.oncomplete(); }, 8);
+          return tx;
+        }
+      };
+      setTimeout(() => { req.result = db; if (req.onupgradeneeded) req.onupgradeneeded(); if (req.onsuccess) req.onsuccess(); }, 1);
+      return req;
+    }
+  };
+
+  const env = await bootApp({ savedRaw: baseRaw, initialNowMs: Date.now() });
+  env.ctx.indexedDB = mockIdb;
+  const p = vm.runInContext(`completeChapterAction("act_morning_1", storyData.actions.act_morning_1)`, env.ctx);
+  const domBefore = vm.runInContext(`actionBarEl.innerHTML`, env.ctx);
+  assert.strictEqual(domBefore.includes("单人深度交权"), false, "F08: next node UI must NOT appear before save commits");
+  await p;
+  const domAfter = vm.runInContext(`actionBarEl.innerHTML`, env.ctx);
+  const diskRev = JSON.parse(env.store.get("wechat_vn_save_v7")).saveRevision;
+  assert.strictEqual(domAfter.includes("单人深度交权"), true, "F08: next node UI must appear once save commits");
+  assert.strictEqual(diskRev, parsed.saveRevision + 1, "F08: disk revision must already be committed when UI appears");
+});
+
+// =========================================================================
+// Behavior 106: v30 F09 (P2): Stale/wrong-node & gate-bypassing pendingActions are pruned, hidden & blocked in startCutscene
+// =========================================================================
+registerTest("v30 F09 (P2): Foreign-node & route-gated pendingActions (act_c5_end05_todo, act_morning_4) are pruned & blocked", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`jumpToNode("c4_sat_morning_hub")`, baseEnv.ctx);
+  const baseObj = JSON.parse(baseEnv.store.get("wechat_vn_save_v7"));
+  baseObj.flags.bb_suspicion = 0;
+  baseObj.flags.bb_hypno_depth = 45;
+  baseObj.chars.hexuan.started = true;
+  baseObj.chars.hexuan.history = [{ id: "m_hx_1", type: "text", text: "ok" }];
+
+  for (const badAct of ["act_c5_end05_todo", "act_morning_4"]) {
+    const obj = JSON.parse(JSON.stringify(baseObj));
+    obj.pendingActions = [badAct];
+    const env = await bootApp({ savedRaw: JSON.stringify(obj) });
+    const res = vm.runInContext(`(() => {
+      const pending = gameState.pendingActions.slice();
+      const visible = Array.from(actionBarEl.innerHTML.matchAll(/data-action-id="([^"]+)"/g)).map((m) => m[1]);
+      startCutscene(${JSON.stringify(badAct)});
+      return { pending, visible, opened: Boolean(activeCutscene) };
+    })()`, env.ctx);
+    assert.strictEqual(res.pending.includes(badAct), false, `F09: ${badAct} must be pruned from pendingActions`);
+    assert.strictEqual(res.visible.includes(badAct), false, `F09: ${badAct} must not render in action bar`);
+    assert.strictEqual(res.opened, false, `F09: startCutscene(${badAct}) must be blocked`);
+    assert.strictEqual(res.visible.length, 4, `F09: 4 valid hub actions must be recovered`);
+  }
 });
 
 async function runTests() {

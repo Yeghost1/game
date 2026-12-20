@@ -340,7 +340,7 @@ chk((o4.get("condition", {}).get("flagEquals") or {}).get("xt_route_locked") == 
 chk(xt_actions.get("act_c4_sat_xt_handover", {}).get("next") == "c4_route_resolver", "act_c4_sat_xt_handover skips Monday hearing -> c4_route_resolver")
 app_src = open(f"{BASE}/app.js", encoding="utf-8").read()
 sel = app_src.split("async function selectChapterOption")[1] if "async function selectChapterOption" in app_src else ""
-chk("opt.conditionalVariants" in sel, "app.js selectChapterOption applies option-level conditionalVariants")
+chk(("opt.conditionalVariants" in sel or "resolveEffectiveChapterOption" in sel) and "opt.conditionalVariants" in app_src, "app.js selectChapterOption applies option-level conditionalVariants")
 chk(o3.get("next") == "c4_sat_pure_confront", "Sat 14:00 option 3 -> c4_sat_pure_confront")
 
 
@@ -370,7 +370,7 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-chk("?v=29" in html_src and "?v=23" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=29 with Stage Layer DOM")
+chk("?v=30" in html_src and "?v=29" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=30 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -414,7 +414,7 @@ chk(
     "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "29";' in app_src and "SAVE_MIGRATION_VERSION = 29" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v28 Version & Load Guard: Unified v28 cache version, SAVE_MIGRATION_VERSION=28, gameReady save guard, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "30";' in app_src and "SAVE_MIGRATION_VERSION = 30" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v30 Version & Load Guard: Unified v30 cache version, SAVE_MIGRATION_VERSION=30, gameReady save guard, and persistent retry UI")
 chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
 chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
 
@@ -517,6 +517,17 @@ chk("preMigrationAdoptedDiskRaw" in app_src and "diskRaw === preMigrationAdopted
 chk("alreadyAdopted: true" in app_src and "if (dec.alreadyAdopted) return true;" in app_src, "v29-r3: idbAtomicUpdate re-checks adoptedConcurrentMigration and uses fresh gameState.saveRevision")
 chk("if (adoptedConcurrentMigration && dec.adoptRaw === lastKnownDiskRaw) return true;" in app_src, "v29-r4: idempotent adoption prevents false lock when event adopts same rev before tx.oncomplete")
 
+# ====== v30 Codex Audit Static Assertions (F01-F09) ======
+chk("isNewRunInit" in app_src and "allowIgnorePreInit" in app_src, "v30 F01 (P1): Fresh new run with empty localStorage ignores stale pre-init IDB while keeping post-init live-tab protection")
+chk("const cfg = storyData.characters?.[id];" in app_src and "if (!cfg) continue;" in app_src, "v30 F02 (P1): getBlockingChatForActionBar ignores unconfigured chars not in storyData.characters")
+chk("function canStageChapterNodeProduceInput(" in app_src, "v30 F03 (P1): validateSavedAgainstStory verifies stageChapter can produce actionable input before allowing self-heal")
+chk("function resolveEffectiveChapterOption(" in app_src and "finishChapterStep(id, resolveEffectiveChapterOption(opt, gameState));" in app_src, "v30 F04 (P1): Validation and execution share unified resolveEffectiveChapterOption merge")
+chk("已有进度的存档仅含空壳会话记录" in app_src and "missingByEvidence" in app_src, "v30 F05 (P1): Progressed saves with empty-shell or stripped core chars lock as corrupted without overwrite")
+chk("章节日志 chapterRun.log 为空数组" in app_src and "Array.isArray(run.log) || run.log.length === 0" in app_src, "v30 F06 (P1): Empty chapterRun.log=[] rejected on first load instead of bypassing validation")
+chk("if (staleTabLocked || saveCorruptedLocked) return;" in app_src and "finalizeChapterRender" in app_src, "v30 F07 (P2): Ending card & archive write wait for saveGame() success and skip when staleTabLocked")
+chk("deferChapterDomRender" in app_src and "if (!inChapterUpdate) {" in app_src, "v30 F08 (P2): Async chapter transitions defer next-step UI rendering until saveGame() commits")
+chk("function isChapterActionAllowedForState(" in app_src and "当前节点无法执行该待办" in app_src, "v30 F09 (P2): Validation, action bar, startCutscene & completeChapterAction share isChapterActionAllowedForState")
+
 for good, msg in checks:
     (ok if good else fail)(msg)
 
@@ -536,7 +547,7 @@ if os.path.isfile(beh_path):
         if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
             fail(f"v23 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
         else:
-            ok(f"v29 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            ok(f"v30 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
             for line in pass_lines:
                 print(f"       {line}")
 else:

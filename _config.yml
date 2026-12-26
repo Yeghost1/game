@@ -1,0 +1,16 @@
+# The game draws anonymous cards for these legacy attachment IDs.
+exclude:
+  - media/ayi_counter_evidence_ss.jpg
+  - media/ayi_end08_exposed_ss.jpg
+  - media/ayi_recall_rebate_ss.jpg
+  - media/ayi_warn_moments_ss.jpg
+  - media/bb_nda_scan.jpg
+  - media/bb_tribute_receipt_3b.jpg
+  - media/boss_dm_pure_ss.jpg
+  - media/boss_expense_proof.jpg
+  - media/boss_leak_pyq.jpg
+  - media/gf_end_block.jpg
+  - media/gf_sick_leave_ss.jpg
+  - media/work_audit_notice_ss.jpg
+  - media/xt_boss_chat_ss.jpg
+  - media/xt_resort_invite.jpg

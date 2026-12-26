@@ -684,7 +684,7 @@
               "sender": "xiaotao",
               "type": "image",
               "src": "media/xt_boss_chat_ss.jpg",
-              "placeholder": "{{boss}}私下预约外派的聊天截图"
+              "placeholder": "外派预约记录"
             },
             {
               "sender": "xiaotao",
@@ -966,7 +966,7 @@
               "sender": "xiaotao",
               "type": "image",
               "src": "media/xt_resort_invite.jpg",
-              "placeholder": "[截图: {{bossTitle}} 发来 ¥3,000 定金，约 {{xt}} 明晚去栖云温泉度假村出诊]"
+              "placeholder": "周五晚的预约记录与三千元定金"
             },
             {
               "sender": "me",
@@ -1004,7 +1004,7 @@
               "sender": "xiaotao",
               "type": "image",
               "src": "media/xt_boss_chat_ss.jpg",
-              "placeholder": "[截图: 备注“{{bossTitle}}”私聊试探{{xt}}关于新合租室友的话]"
+              "placeholder": "关于新室友的聊天记录"
             },
             {
               "sender": "xiaotao",
@@ -1221,7 +1221,7 @@
                   "charId": "baibing",
                   "type": "image",
                   "src": "media/bb_tribute_receipt_3b.jpg",
-                  "placeholder": "向{{bbTitle}}转账 ¥500.00"
+                  "placeholder": "五百元转账回执"
                 },
                 {
                   "sender": "baibing",
@@ -1275,7 +1275,7 @@
               "sender": "ayi",
               "type": "image",
               "src": "media/ayi_sat_ootd.jpg",
-              "placeholder": "{{ayi}}周六赴约穿搭"
+              "placeholder": "周六赴约穿搭"
             },
             {
               "sender": "ayi",
@@ -1392,7 +1392,7 @@
               "sender": "ayi",
               "type": "image",
               "src": "media/ayi_warn_moments_ss.jpg",
-              "placeholder": "{{ayi}}周二 21:00 警告朋友圈截图"
+              "placeholder": "周二晚的朋友圈截图"
             },
             {
               "sender": "ayi",
@@ -1414,7 +1414,7 @@
               "sender": "ayi",
               "type": "image",
               "src": "media/ayi_audit_draft.jpg",
-              "placeholder": "[图片: 红笔重重圈出你名字的纸质审计报告]"
+              "placeholder": "[图片: 红笔圈注的纸质审计报告]"
             },
             {
               "sender": "ayi",
@@ -1841,7 +1841,7 @@
               "charId": "hexuan",
               "type": "image",
               "src": "media/gf_sat_migraine.jpg",
-              "placeholder": "{{gf}}偏头痛在家敷冷毛巾"
+              "placeholder": "偏头痛时敷冷毛巾的照片"
             },
             {
               "sender": "hexuan",
@@ -1854,7 +1854,7 @@
               "charId": "hexuan",
               "type": "image",
               "src": "media/gf_sick_leave_ss.jpg",
-              "placeholder": "HR 批准急性偏头痛病假截图"
+              "placeholder": "病假获批记录"
             },
             {
               "sender": "baibing",
@@ -2222,7 +2222,7 @@
               "sender": "hexuan",
               "type": "image",
               "src": "media/xt_moments_movein.jpg",
-              "placeholder": "{{boss}}发给{{gf}}的搬家动态截图"
+              "placeholder": "搬家动态截图"
             }
           ],
           "branches": [
@@ -2598,7 +2598,7 @@
               "sender": "me",
               "type": "image",
               "src": "media/boss_expense_proof.jpg",
-              "placeholder": "{{boss}}公款私用与渠道返点实锤"
+              "placeholder": "费用报销凭证"
             },
             {
               "sender": "me",
@@ -7100,7 +7100,7 @@
               "sender": "ayi",
               "type": "image",
               "src": "media/ayi_sat_outing.jpg",
-              "placeholder": "{{ayi}}周末午后街角咖啡馆浅笑"
+              "placeholder": "周末午后的咖啡馆照片"
             }
           ],
           "lines": [

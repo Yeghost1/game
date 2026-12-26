@@ -706,11 +706,11 @@
       "members": {
         "xiaowang": {
           "name": "策划-{{planner}}",
-          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%237F8C8D'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E{{initial}}%3C/text%3E%3C/svg%3E"
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%237F8C8D'/%3E%3Ccircle cx='50' cy='34' r='17' fill='white'/%3E%3Cpath d='M18 86a32 32 0 0 1 64 0' fill='white'/%3E%3C/svg%3E"
         },
         "colleague_a": {
           "name": "设计-{{designer}}",
-          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%235B7FA6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E{{initial}}%3C/text%3E%3C/svg%3E"
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%235B7FA6'/%3E%3Ccircle cx='50' cy='34' r='17' fill='white'/%3E%3Cpath d='M18 86a32 32 0 0 1 64 0' fill='white'/%3E%3C/svg%3E"
         }
       },
       "nodes": {
@@ -1026,7 +1026,7 @@
             {
               "type": "image",
               "src": "media/work_audit_notice_ss.jpg",
-              "placeholder": "集团审计组进场通知"
+              "placeholder": "审计进场通知"
             }
           ]
         }
@@ -1046,11 +1046,11 @@
       "members": {
         "mom": {
           "name": "{{mom}}",
-          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23E74C3C'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E{{initial}}%3C/text%3E%3C/svg%3E"
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23E74C3C'/%3E%3Ccircle cx='50' cy='34' r='17' fill='white'/%3E%3Cpath d='M18 86a32 32 0 0 1 64 0' fill='white'/%3E%3C/svg%3E"
         },
         "aunt": {
           "name": "{{aunt}}",
-          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%239B59B6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E{{initial}}%3C/text%3E%3C/svg%3E"
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%239B59B6'/%3E%3Ccircle cx='50' cy='34' r='17' fill='white'/%3E%3Cpath d='M18 86a32 32 0 0 1 64 0' fill='white'/%3E%3C/svg%3E"
         }
       },
       "nodes": {
@@ -1555,7 +1555,7 @@
             {
               "type": "image",
               "src": "media/boss_dinner_invite.jpg",
-              "placeholder": "悦宴私房菜·兰亭包间"
+              "placeholder": "餐厅包间"
             }
           ]
         },
@@ -2608,7 +2608,7 @@
             {
               "type": "image",
               "src": "media/xt_spa_room.jpg",
-              "placeholder": "悦享SPA 302包间实拍"
+              "placeholder": "理疗室照片"
             },
             {
               "type": "voice",
@@ -2878,7 +2878,7 @@
             {
               "type": "image",
               "src": "media/bb_clinic_card.jpg",
-              "placeholder": "静谧心理工作室名片"
+              "placeholder": "工作室名片"
             },
             {
               "type": "text",

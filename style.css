@@ -278,10 +278,16 @@ body {
 .shot-note { color: #777; font-size: .8em; text-align: center; margin: 4cqw; }
 .shot-line { display: flex; align-items: flex-start; gap: 2.5cqw; margin: 4cqw; }
 .shot-line.mine { flex-direction: row-reverse; }
-.shot-line img, .shot-feed img:first-child { width: 11cqw; height: 11cqw; border-radius: 1cqw; object-fit: cover; }
+.shot-line::before {
+  content: ""; flex: 0 0 11cqw; height: 11cqw; border-radius: 1.4cqw;
+  background: radial-gradient(circle at 50% 34%, #edf2f6 18%, transparent 19%),
+              radial-gradient(circle at 50% 92%, #edf2f6 33%, transparent 34%), #98aabb;
+}
+.shot-line.mine::before { background-color: #74a286; }
+.shot-line .shot-photo { display: block; width: 50cqw; }
 .shot-line > div { background: white; border-radius: 1.6cqw; padding: 2.4cqw 3cqw; max-width: 68cqw; }
 .shot-line.mine > div { background: #95ec69; }
-.shot-line small, .shot-feed small { color: #777; }
+.shot-feed small { color: #777; }
 .shot-pay { background: #fa9d3b; color: #fff; padding: 4cqw; font-weight: 600; }
 .shot-line .shot-pay { margin: -2.4cqw -3cqw; border-radius: 1.6cqw; width: 62cqw; }
 .shot-page dl { display: grid; grid-template-columns: 30% 1fr; text-align: left; row-gap: .7em; margin: 1em 0; }
@@ -297,10 +303,9 @@ body {
 .shot-page.receipt strong { display: block; font-size: 2.1em; margin-top: .6em; }
 .shot-page.receipt dl { margin: 6%; padding-top: 6%; border-top: 1px solid #eee; }
 .shot-cover { height: 45cqw; background: url("media/moments_ay_ally_bar.jpg") center/cover; }
-.shot-feed { position: relative; margin: 5cqw 5cqw 0 18cqw; }
-.shot-feed img:first-child { position: absolute; left: -14cqw; }
-.shot-feed img:nth-of-type(2) { display: block; width: 52cqw; margin: .6em 0; }
-.shot-feed strong, .shot-feed p:last-child { color: #53678f; }
+.shot-feed { margin: 5cqw 6cqw 0; }
+.shot-feed img { display: block; width: 52cqw; margin: .6em 0; }
+.shot-feed p:last-child { color: #53678f; }
 .shot-feed p:last-child { background: #f5f6f8; margin-top: .5em; padding: .4em; }
 .msg-sticker { max-width: 110px; max-height: 110px; object-fit: contain; display: block; }
 .image-preview-overlay {

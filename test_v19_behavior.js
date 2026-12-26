@@ -4924,13 +4924,13 @@ registerTest("v34: all setup fields persist and older saves keep their main cast
   assert(vm.runInContext('gameReady && gameState.names.zhou === "老周" && gameState.names.bbTitle === "顾大夫" && storyData.characters.linqing.name === "欧阳桐"', legacy.ctx));
 });
 
-registerTest("v34: members, avatars, group replies, evidence and comments use role keys", async () => {
+registerTest("v35: group names stay personalized while avatar icons contain no text", async () => {
   const {run} = await namedRun34();
   for (const [group, key, name] of [["work_group","xiaowang","策划-胡松"],["work_group","colleague_a","设计-纪琳"],
       ["family_group","mom","母上"],["family_group","aunt","姑姑"]]) {
     const sender = run(`resolveSender(storyData.characters.${group},"${key}")`);
     assert.equal(sender.name, name);
-    assert(decodeURIComponent(sender.avatar).includes(">"+name.slice(-1)+"<"));
+    assert(!decodeURIComponent(sender.avatar).includes("<text"));
   }
   assert(run('gameState.chars.family_group.lastMsg.includes("母上: 小岚")'));
   assert(run('formatTextWithTime(storyData.characters.work_group.nodes.wg_ch2_tue.options[0].sendText).includes("欧阳总，下午过去盯。胡松")'));
@@ -4939,15 +4939,54 @@ registerTest("v34: members, avatars, group replies, evidence and comments use ro
   assert(run('storyData.characters.xiaotao.moments.some(m => m.comments?.some(c => formatTextWithTime(c.user) === "美甲店-婷婷"))'));
 });
 
-registerTest("v34: stage speakers, all eight personalized attachments and ending text", async () => {
+registerTest("v35: stage speakers and endings remain personalized", async () => {
   const {run} = await namedRun34();
   const speakers = run('["act_c3a_sat_hx_cafe_pure","act_c4_sat_resort_evidence"].flatMap(id => normalizeCutsceneSteps(storyData.actions[id]).map(s => formatTextWithTime(s.speaker)))');
   for (const name of ["欧阳桐","唐越","陶雨","杨岚"]) assert(speakers.includes(name));
-  const cards = run('Array.from(chapterMedia).map(src=>buildStoryAttachment(src)?.innerHTML).filter(Boolean)');
-  assert.equal(cards.length,8);
-  assert(!/陈默|林总|小桃|老周|小王|白冰|阿艺|林清|[{]{2}/.test(cards.join("")));
-  for (const name of ["欧阳桐","唐越","欧阳总","陶雨","夏莉","胡松","顾含","顾大夫"]) assert(cards.some(html => html.includes(name)));
   assert(run('formatTextWithTime(storyData.endings["END-06A"].summary).includes("欧阳桐")'));
+});
+
+registerTest("v35: current and legacy attachments are independent of names and portrait URLs", async () => {
+  const {run,names} = await namedRun34();
+  const getCards = 'Array.from(chapterMedia).map(src=>buildStoryAttachment(src)).filter(Boolean)';
+  const cards = run(getCards);
+  const excluded = fs.readFileSync(path.join(BASE,"_config.yml"),"utf8")
+    .split("\n").filter(line => line.startsWith("  - media/")).map(line => line.slice(4));
+  assert.equal(cards.length,14);
+  assert.deepStrictEqual(Array.from(cards,c=>c.dataset.source).sort(),excluded.sort());
+  const defaults = run('VN_CH35.buildNameMap()');
+  for (const card of cards) {
+    assert(!/avatar_|[{]{2}|姓林的|艺姐/.test(card.innerHTML));
+    for (const value of [...Object.values(names),...Object.values(defaults)]) {
+      assert(!card.innerHTML.includes(value),card.dataset.source+" contains "+value);
+    }
+  }
+  run('gameState.names = VN_CH35.buildNameMap()');
+  const other = run(getCards);
+  assert.deepStrictEqual(Array.from(other,c=>c.innerHTML),Array.from(cards,c=>c.innerHTML));
+  assert(cards.find(c=>c.dataset.source.includes("expense_proof")).innerHTML.includes("3,000.00"));
+  assert(cards.find(c=>c.dataset.source.includes("receipt")).innerHTML.includes("500.00"));
+  assert(cards.find(c=>c.dataset.source.includes("audit_notice")).innerHTML.includes("上一年度"));
+});
+
+registerTest("v35: old captions and URL variants cannot reveal identities on reload or fallback", async () => {
+  const {run} = await namedRun34();
+  const html = run('buildStoryAttachment("https://example.org/game/media/xt_resort_invite.jpg?v=34#old").innerHTML');
+  assert(html.includes("定金") && !html.includes("欧阳"));
+  const img = run('createMessageNode({type:"image", side:"left", src:"media/ayi_sat_ootd.jpg", placeholder:"夏莉周六赴约穿搭"}, "ayi",false).querySelector(".msg-image")');
+  assert.equal(img.alt,"周六赴约穿搭");
+  assert(!run('Array.from(imageDescriptions.values()).some(v=>v.includes("{{"))'));
+});
+
+registerTest("v35: all pages of the agreement hide names, signature status follows the save", async () => {
+  const {run,names} = await namedRun34();
+  for (const signed of [false,true]) {
+    run(`gameState.flags.bb_nda_signed = ${signed}`);
+    const pages = run('buildNdaDocumentPages(true)');
+    assert.equal(pages.length,4);
+    for (const value of Object.values(names)) assert(!JSON.stringify(pages).includes(value));
+    assert(pages[3].html.includes(signed ? "已签署" : "待签署"));
+  }
 });
 
 registerTest("v34: same names do not merge likes, entered names cannot inject templates", async () => {

@@ -1,6 +1,6 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "34";
+const APP_ASSET_VERSION = "35";
 const SAVE_MIGRATION_VERSION = 32;
 let gameReady = false;
 let extraChaptersFailed = false;
@@ -3058,18 +3058,17 @@ function finishCutscene() {
   if (act.finishToast) showToast(formatTextWithTime(act.finishToast));
 }
 
-function buildNdaDocumentPages() {
-  const me = formatTextWithTime("{{me}}");
-  const bbTitle = formatTextWithTime("{{bbTitle}}");
-  const bb = formatTextWithTime("{{bb}}");
-  const docNo = "BB-NDA-2026-04";
+function buildNdaDocumentPages(readOnly = false) {
+  const docNo = "NDA-2026-04";
+  const signed = readOnly && gameState.flags?.bb_nda_signed;
+  const status = signed ? "已签署" : readOnly ? "待签署" : "待确认落笔";
   return [
     {
       title: "《私人情绪管理补充保密协议》",
       sub: `协议编号：${docNo} · 第 1 页 / 共 4 页`,
       html: `
-        <p><strong>甲方（机构方）：</strong>${bbTitle}（${bb}）私人情绪与行为脱敏工作室</p>
-        <p><strong>乙方（受训方）：</strong>${me}</p>
+        <p><strong>甲方（机构方）：</strong>私人情绪管理工作室</p>
+        <p><strong>乙方（受训方）：</strong>课程参与者</p>
         <p><strong>第一条【场域与内容保密】</strong></p>
         <p>乙方确认自愿进入甲方诊室接受第一阶段及后续进阶课程。凡在诊室门内进行的评估记录、语音引导、节拍指令、呼吸锚点与个人反馈，均属双方绝对私密事项，乙方不得以录音、录屏、转述或书面形式向任何第三方披露。</p>
       `
@@ -3098,12 +3097,12 @@ function buildNdaDocumentPages() {
       title: "补充保密协议 · 签署确认页",
       sub: `协议编号：${docNo} · 第 4 页 / 共 4 页（末页）`,
       html: `
-        <p>本人（<strong>${me}</strong>）已逐页完整阅览本协议全部五条内容，确认 2,000 元预缴金已全部返还清零，并自愿遵守上述全部保密及进阶课程约定。</p>
+        <p>本人已逐页完整阅览本协议全部五条内容，确认 2,000 元预缴金已全部返还清零，并自愿遵守上述全部保密及进阶课程约定。</p>
         <div class="vn-nda-seal">
           <div>
-            <div>甲方签章：${bb}</div>
-            <div>乙方签名：<strong>${me}</strong></div>
-            <div>签署状态：待确认落笔</div>
+            <div>甲方签章：机构专用章</div>
+            <div>乙方签名：${signed ? "已隐去" : "________________"}</div>
+            <div>签署状态：${status}</div>
           </div>
           <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r="28" fill="none" stroke="#c62828" stroke-width="2.2" stroke-dasharray="3 1.5"/>
@@ -3119,7 +3118,7 @@ function buildNdaDocumentPages() {
 
 function openNdaAgreementModal(options = {}) {
   const { readOnly = false, onSigned = null } = options;
-  const pages = buildNdaDocumentPages();
+  const pages = buildNdaDocumentPages(readOnly);
   let pageIdx = 0;
   let mask = document.getElementById("vn-nda-modal");
   if (!mask) {
@@ -3545,7 +3544,7 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
     img.addEventListener("error", () => {
       const ph = document.createElement("div");
       ph.className = "media-placeholder";
-      ph.innerHTML = `<span>🖼️ 待填充朋友圈配图</span><span class="ph-path">${img.getAttribute("src") || ""}</span>`;
+      ph.textContent = "朋友圈图片暂时无法显示";
       img.replaceWith(ph);
     });
   });
@@ -3705,89 +3704,114 @@ function openRecorderPreview(meta) {
   overlay.classList.add("show");
 }
 
-// These attachments contain names baked into the original JPEGs. Keep the
-// source path in history, but typeset the evidence for the current playthrough.
+// Saved messages still carry the original asset paths. Resolve those paths to
+// anonymous layouts before loading any image, including in the zoomed preview.
+const imageDescriptions = new Map();
+function attachmentPath(src) {
+  return typeof src === "string" ? src.split(/[?#]/, 1)[0].replace(/^.*\/media\//, "media/") : "";
+}
+
 function buildStoryAttachment(src) {
-  const msg = (who, text, mine = false) => `
-    <div class="shot-line${mine ? " mine" : ""}">
-      <img alt="" src="${who === "me" ? storyData.playerAvatar : storyData.characters[who].avatar}">
-      <div>${text}</div>
-    </div>`;
+  const path = attachmentPath(src);
+  const msg = (text, mine = false) => `
+    <div class="shot-line${mine ? " mine" : ""}"><div>${text}</div></div>`;
   const note = text => `<p class="shot-note">${text}</p>`;
   const rows = data => `<dl>${data.map(([key,value]) => `<dt>${key}</dt><dd>${value}</dd>`).join("")}</dl>`;
-  const expense = () => `<section class="shot-paper"><strong>栖云温泉度假村</strong>
-    <p>消费授权单 / 费用报销凭证</p>${rows([
-      ["单据编号","QY-0412-0087"], ["日期","周六"], ["客户姓名","{{boss}}"],
-      ["付款单位","公司账户（对公转账）"], ["消费项目","私人按摩出诊服务"],
-      ["房间类型","别墅套房"], ["金额","<b>¥3,000.00</b>"], ["费用类别","业务招待费"],
-      ["经办人签名","<b>{{boss}}</b>"]
+  const expense = () => `<section class="shot-paper"><strong>费用报销凭证</strong>
+    <p>消费授权单 · 存档联</p>${rows([
+      ["消费日期","周六"], ["付款方式","公司账户（对公转账）"],
+      ["消费项目","私人按摩出诊服务"], ["房间类型","别墅套房"],
+      ["金额","<b>¥3,000.00</b>"], ["费用类别","业务招待费"]
     ])}</section>`;
-  let title, body, theme = "chat";
-  switch (src) {
+  let title = "聊天记录", body, theme = "chat";
+  switch (path) {
     case "media/xt_boss_chat_ss.jpg":
-      title = "{{bossTitle}}";
-      body = note("周一 20:00") + msg("linqing","{{xt}}，听说你最近搬家了？") +
-        msg("linqing","新合租的室友怎么样？好处得来吗？") +
-        msg("xiaotao","还行吧，普通上班族，不怎么熟～",true) +
-        msg("linqing","是个男的吧？在哪家公司上班？方便的话发个你们小区的位置给我看看。");
+      body = note("周一 20:00") + msg("听说最近搬家了？") +
+        msg("新室友怎么样？好相处吗？") +
+        msg("还行吧，普通上班族，不怎么熟～",true) +
+        msg("在哪家公司上班？方便发个小区定位吗？");
       break;
     case "media/xt_resort_invite.jpg":
-      title = "{{bossTitle}}";
-      body = note("周五 21:30") + msg("linqing","{{xt}}，明晚周六有空吗？") +
-        msg("linqing","明晚八点，栖云温泉度假村，老规矩上门出诊。") +
-        msg("linqing",'<div class="shot-pay">⇄　¥3,000.00<br>微信转账 · 定金</div>') +
-        msg("linqing","三千定金先转你，到了联系我，别跟别人说。");
+      body = note("周五 21:30") + msg("明晚有空吗？") +
+        msg("晚上八点，度假村，老规矩上门出诊。") +
+        msg('<div class="shot-pay">⇄　¥3,000.00<br>转账 · 定金</div>') +
+        msg("定金先转过去，到了联系，别声张。");
       break;
     case "media/ayi_warn_moments_ss.jpg":
       title = "朋友圈";
       theme = "post";
       body = `<div class="shot-cover"></div><div class="shot-feed">
-        <img alt="" src="${storyData.characters.ayi.avatar}">
-        <strong>{{ayi}}</strong><p>有些账，迟早要一笔一笔算清楚。</p>
+        <p>有些账，迟早要一笔一笔算清楚。</p>
         <img alt="倒下的棋子" src="media/moments_ay_warning.jpg">
-        <small>次周二 21:00</small><p>♡　{{boss}}，{{planner}}</p></div>`;
+        <small>次周二 21:00</small><p>♡　2 人赞过</p></div>`;
       break;
     case "media/ayi_end08_exposed_ss.jpg":
-      title = "集团审计听证群（9）";
-      body = note("周一 15:00") + note("❗ {{me}} 已被移出项目组工作权限") +
-        msg("group_audit","经核查，项目一组 {{me}} 涉嫌违规获取、传播他人聊天记录，并以此要挟同事，相关情况已记录在案。") +
-        msg("ayi","<small>{{ayi}}</small><br>我已经把情况如实向审计组说明了。") +
-        note("“{{me}}”已被移出群聊") + note("❗ 你的账号已被暂停使用企业邮箱与内部系统");
+      title = "群聊记录";
+      body = note("周一 15:00") + note("项目访问权限已撤销") +
+        msg("经核查，存在违规获取、传播聊天记录并以此要挟同事的行为，相关情况已记录在案。") +
+        msg("情况已经如实向审计组说明了。") +
+        note("1 名成员已被移出群聊") + note("企业邮箱与内部系统已暂停使用");
       break;
     case "media/ayi_counter_evidence_ss.jpg":
-      title = "{{ayi}}";
-      body = note("次周三 20:46") + msg("ayi","别以为拿那张返点截图就能一直压着我。") +
+      body = note("次周三 20:46") + msg("一张返点截图，还想拿来威胁多久？") +
         `<div class="shot-inset">${expense()}</div>` +
-        msg("me","我也留了一手。这份公款报销凭证，你要不要一起看看？",true);
+        msg("还有这份公款报销凭证，要不要一起看看？",true);
       break;
     case "media/boss_expense_proof.jpg":
-      title = "报销凭证";
+      title = "报销记录";
       theme = "document";
       body = expense();
       break;
     case "media/bb_tribute_receipt_3b.jpg":
       title = "转账详情";
       theme = "receipt";
-      body = `<div class="shot-pay">⇄　转账给 {{bb}}</div><strong>¥500.00</strong>
-        ${note("对方已收款")}${rows([["转账说明","情绪失控违约罚金 / 诚意押金"],["付款方","{{me}}"],
-          ["收款方","{{bb}}"],["转账时间","次周二 22:30:48"],["收款时间","次周二 22:31:05"],
-          ["转账单号","1000 0522 3100 ********"]])}`;
+      body = `<div class="shot-pay">⇄　转账成功</div><strong>¥500.00</strong>
+        ${note("已收款")}${rows([["转账说明","情绪失控违约罚金 / 诚意押金"],
+          ["转账时间","次周二 22:30:48"],["收款时间","次周二 22:31:05"]])}`;
       break;
     case "media/bb_nda_scan.jpg":
-      title = "保密协议";
+      title = "协议预览";
       theme = "document";
       body = `<section class="shot-paper"><strong>私人情绪管理补充保密协议</strong>
-        ${rows([["甲方","{{bbTitle}}（{{bb}}）"],["乙方","{{me}}"]])}
         <p>第一条　场域与内容保密</p><p>第二条　预缴费用清零确认</p>
         <p>第三条　通讯静默与声音锚点</p><p>第四条　第三方知情限制</p><p>第五条　进阶方案准入</p>
-        <p>乙方签名　<b>{{me}}</b></p></section>`;
+        <p>共 4 页 · 点击查看全文</p></section>`;
+      break;
+    case "media/gf_sick_leave_ss.jpg":
+      body = note("09:34") + msg("今天早上突发急性偏头痛，身体不适，想申请一天病假，在家休息，望批准，谢谢。",true) +
+        msg("病假已批准。好好休息，注意身体。");
+      break;
+    case "media/work_audit_notice_ss.jpg":
+      title = "邮件详情";
+      theme = "document";
+      body = `<section class="shot-paper"><strong>审计进场通知</strong>
+        <p>下周一起对上一年度渠道费用、返点结算及相关报销流程开展专项审计。</p>
+        <p>请准备渠道合作合同、返点结算明细、业务招待费及差旅报销凭证、相关审批流程与邮件往来记录。</p>
+        <p>审计期间请勿删改、转移任何业务资料。</p></section>`;
+      break;
+    // Older releases also used these screenshots.
+    case "media/ayi_recall_rebate_ss.jpg":
+      body = note("上午 10:15") + msg("上季度的底表先整理了一半，放共享盘里了。") + msg("上个月那笔三万的渠道返点别走这张卡，最近在查账。") + note("一条消息已撤回");
+      break;
+    case "media/boss_dm_pure_ss.jpg":
+      body = note("周三 19:42") + msg("最近实习还顺利吗？有问题随时说。") +
+        msg("周末有空的话，一起吃个饭聊聊？") + note("以上是打招呼的内容");
+      break;
+    case "media/boss_leak_pyq.jpg":
+      body = note("周六 20:30") + msg("看看这个。") +
+        msg('<img class="shot-photo" alt="搬家动态里的客厅" src="media/xt_moments_movein.jpg">') +
+        msg("住在这间房子里的另一个人，认识吗？");
+      break;
+    case "media/gf_end_block.jpg":
+      title = "朋友权限";
+      body = note("消息和朋友圈") + msg("已加入黑名单") + note("将不再收到新消息");
       break;
     default: return null;
   }
   const card = document.createElement("div");
   card.className = "msg-image story-shot";
-  card.dataset.source = src;
-  card.innerHTML = formatTextWithTime(`<div class="shot-page ${theme}"><div class="shot-heading">${title}</div>${body}</div>`);
+  card.dataset.source = path;
+  card.innerHTML = `<div class="shot-page ${theme}"><div class="shot-heading">${title}</div>${body}</div>`;
   return card;
 }
 
@@ -4229,7 +4253,7 @@ function createMessageNode(item, charId, animate = false) {
       const makeImgPh = () => {
         const ph = document.createElement("div");
         ph.className = "media-placeholder";
-        ph.innerHTML = `<span>🖼️ ${formatTextWithTime(item.placeholder || "待填充照片")}</span><span class="ph-path">${item.src || "未指定路径"}</span>`;
+        ph.textContent = "图片暂时无法显示";
         return ph;
       };
       if (!item.src) {
@@ -4239,13 +4263,13 @@ function createMessageNode(item, charId, animate = false) {
         const img = card || document.createElement("img");
         if (!card) {
           img.className = "msg-image";
-          img.alt = formatTextWithTime(item.placeholder || "图片");
+          img.alt = imageDescriptions.get(attachmentPath(item.src)) || "聊天图片";
           img.onload = () => scrollToBottom(false);
           img.onerror = () => img.replaceWith(makeImgPh());
           img.src = item.src;
         }
         img.addEventListener("click", () => {
-          if (item.src === "media/bb_nda_scan.jpg") {
+          if (attachmentPath(item.src) === "media/bb_nda_scan.jpg") {
             openNdaAgreementModal({ readOnly: true });
           } else {
             openImagePreview(item.src);
@@ -5506,10 +5530,6 @@ async function init() {
       cfg.name = formatTextWithTime(cfg.name);
       for (const member of Object.values(cfg.members || {})) {
         member.name = formatTextWithTime(member.name);
-        const initial = Array.from(member.name).pop();
-        if (member.avatar?.includes("{{initial}}")) {
-          member.avatar = member.avatar.replace("{{initial}}", encodeURIComponent(initial));
-        }
       }
     }
     try {
@@ -5523,6 +5543,15 @@ async function init() {
       if (saved?.chapterRun) throw error;
       console.error("扩展章节加载失败", error);
       showToast("第 3–5 章加载失败，请点击重试加载");
+    }
+    // Use current captions, never captions already expanded with names in old saves.
+    imageDescriptions.clear();
+    for (const cfg of Object.values(storyData.characters)) {
+      for (const node of Object.values(cfg.nodes || {})) {
+        for (const m of node.messages || []) {
+          if (m.type === "image" && m.src && m.placeholder) imageDescriptions.set(m.src, m.placeholder);
+        }
+      }
     }
     if (saved) {
       migratePreValidationLegacySave(saved);

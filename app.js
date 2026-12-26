@@ -2606,7 +2606,7 @@ function renderStagePhoneUi(step, act) {
 function mountStepMedia(step, act) {
   const m = step.media;
   if (!m) return;
-  cutsceneMedia.innerHTML = "";
+  releaseStageMedia();
   const fallback = m.fallbackColor || act.bgStyle || "radial-gradient(circle at 50% 35%, #243447, #0b0f14)";
   cutsceneMedia.style.background = fallback;
 
@@ -2783,7 +2783,7 @@ function startCutscene(actionId) {
     inIntro: false
   };
 
-  cutsceneMedia.innerHTML = "";
+  releaseStageMedia();
   cutsceneMedia.style.background = act.bgStyle || "radial-gradient(circle at 50% 35%, #243447, #0b0f14)";
 
   if (act.camEvent) {
@@ -3003,6 +3003,17 @@ function applyBufferedStageChoice(ch, act) {
   }
 }
 
+function releaseStageMedia() {
+  // Removing a video from the DOM alone can leave its download running.
+  for (const video of cutsceneMedia.querySelectorAll("video")) {
+    video.onerror = null;
+    video.pause?.();
+    video.removeAttribute?.("src");
+    video.load?.();
+  }
+  cutsceneMedia.innerHTML = "";
+}
+
 function finishCutscene() {
   if (!activeCutscene) return;
   const { actionId, act, bufferedEffects } = activeCutscene;
@@ -3020,10 +3031,10 @@ function finishCutscene() {
     stageTimers.closeModal = setTimeout(() => {
       stageTimers.closeModal = null;
       cutsceneModal.classList.remove("closing");
-      if (!activeCutscene) cutsceneMedia.innerHTML = "";
+      if (!activeCutscene) releaseStageMedia();
     }, 220);
   } else {
-    cutsceneMedia.innerHTML = "";
+    releaseStageMedia();
   }
 
   if (act.chapterNode) {
@@ -3546,7 +3557,7 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
   const baseLikes = (post.likes || []).filter((u) => !isPlayerLikeEntry(u)).map((u) => formatTextWithTime(u));
   const displayLikes = isLiked ? [...baseLikes, "我"] : baseLikes;
 
-  const imgsHtml = (post.images || []).map((src) => `<img src="${src}" alt="朋友圈图片" />`).join("");
+  const imgsHtml = (post.images || []).map((src) => `<img loading="lazy" decoding="async" src="${src}" alt="朋友圈图片" />`).join("");
 
   const hasLikes = displayLikes.length > 0;
   const hasComments = post.comments && post.comments.length > 0;
@@ -3601,6 +3612,8 @@ function buildMomentCard(post, postKey, charId, cfg, clickableAuthor = false) {
 function renderGlobalMoments() {
   syncUnlockedMoments(false);
   globalMomentsFeed.innerHTML = "";
+  // switchTab renders the feed on entry. Only update unlocks in the background.
+  if (activeTab !== "moments") return;
 
   const allPosts = [];
   Object.entries(storyData.characters || {}).forEach(([charId, cfg]) => {
@@ -4309,8 +4322,10 @@ function createMessageNode(item, charId, animate = false) {
         const img = card || document.createElement("img");
         if (!card) {
           img.className = "msg-image";
+          img.loading = "lazy";
+          img.decoding = "async";
           img.alt = imageDescriptions.get(attachmentPath(item.src)) || "聊天图片";
-          img.onload = () => scrollToBottom(false);
+          img.onload = () => { if (img.isConnected && activeCharId === charId) scrollToBottom(false); };
           img.onerror = () => img.replaceWith(makeImgPh());
           img.src = item.src;
         }
@@ -4340,7 +4355,7 @@ function createMessageNode(item, charId, animate = false) {
       vid.src = item.src;
       vid.controls = true;
       vid.playsInline = true;
-      vid.preload = "metadata";
+      vid.preload = "none";
       vid.addEventListener("error", () => wrap.replaceWith(makeVidPh()));
       wrap.appendChild(vid);
       contentHost.appendChild(wrap);
@@ -4357,8 +4372,9 @@ function createMessageNode(item, charId, animate = false) {
     } else {
       const img = document.createElement("img");
       img.className = "msg-sticker";
+      img.loading = "lazy";
       img.src = item.src;
-      img.onload = () => scrollToBottom(false);
+      img.onload = () => { if (img.isConnected && activeCharId === charId) scrollToBottom(false); };
       img.onerror = () => img.replaceWith(makeStkPh());
       contentHost.appendChild(img);
     }

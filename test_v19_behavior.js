@@ -5109,6 +5109,23 @@ registerTest("v36: every ending survives three afterword deliveries, duplicate c
   }
 });
 
+registerTest("v36.1: hidden feed defers images and stage changes release videos",async()=>{
+  const {run}=await freshRun31();
+  assert.equal(run('globalMomentsFeed.children.length'),0);
+  run('switchTab("moments")');
+  assert(run('globalMomentsFeed.children.length > 0'));
+  run('switchTab("contacts");renderGlobalMoments()');
+  assert.equal(run('globalMomentsFeed.children.length'),0);
+  const calls=run(`(()=>{
+    const calls=[], old=cutsceneMedia.querySelectorAll;
+    const video={onerror:()=>{},pause:()=>calls.push('pause'),removeAttribute:k=>calls.push(k),load:()=>calls.push('load')};
+    cutsceneMedia.querySelectorAll=()=>[video];
+    try { releaseStageMedia(); } finally { cutsceneMedia.querySelectorAll=old; }
+    return calls.join(',')+'|'+String(video.onerror);
+  })()`);
+  assert.equal(calls,"pause,src,load|null");
+});
+
 async function runTests() {
   const total = registeredTests.length;
   assert(total > 0, "No behavioral tests registered!");

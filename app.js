@@ -1,13 +1,18 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "36";
+const APP_ASSET_VERSION = "37";
 const SAVE_MIGRATION_VERSION = 32;
 let gameReady = false;
 let extraChaptersFailed = false;
 let DEBUG_SHOW_HINTS = false;
 let guideMode = false;
 try { guideMode = localStorage.getItem("wechat_vn_reading") === "guide"; } catch {}
-let manualTheme = null;
+const THEME_KEY = "wechat_vn_theme";
+function useDarkTheme(dark) {
+  document.body.classList.toggle("dark-mode", dark);
+  try { localStorage.setItem(THEME_KEY, dark ? "dark" : "light"); }
+  catch { showToast("外观已切换，本次浏览结束后可能无法保留"); }
+}
 const MONEY_SHOCK_WINDOW_MS = 60 * 1000;
 const MONEY_SHOCK_THRESHOLD = 1500;
 
@@ -128,7 +133,6 @@ const SAVE_SYNC_STORE_NAME = "meta";
 const SAVE_SYNC_META_KEY = "latest";
 const TAB_INSTANCE_ID = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 let inChapterUpdate = false;
-let deferChapterDomRender = false;
 let pendingChapterDomMsgs = [];
 let chapterCommitInFlight = false;
 let baseStoryCharIds = [];
@@ -1753,7 +1757,6 @@ function getGameClockShort() {
 }
 
 function updateGameTimeUI() {
-  applyThemeByTime();
   const ch = gameState.chapterRun?.chapter;
   if (gameTimeBadge) gameTimeBadge.textContent = Number.isFinite(ch)
     ? "第" + ch + "章 · " + gameState.gameTime : gameState.gameTime;
@@ -1811,16 +1814,6 @@ function formatTextWithTime(text = "") {
     .replaceAll("{{period}}", periodText)
     .replaceAll("{{money}}", String(gameState.money));
 }
-
-function applyThemeByTime() {
-  const hour = parseInt(getGameClockShort(), 10);
-  const night = hour >= 21 || hour < 6;
-  if (document.body.dataset) document.body.dataset.phase = night ? "night" : hour >= 17 ? "dusk" : hour < 9 ? "morning" : "day";
-  document.body.classList.toggle("dark-mode", manualTheme ?? night);
-}
-
-listHeaderTitle.addEventListener("dblclick", () => { manualTheme = document.body.classList.toggle("dark-mode"); });
-chatTitleEl.addEventListener("dblclick", () => { manualTheme = document.body.classList.toggle("dark-mode"); });
 
 // ====== 经济、账单与短时资金波动压力判定 ======
 function checkMoneyShock() {
@@ -3651,7 +3644,9 @@ function renderChatList() {
   charIds.forEach((charId) => {
     const cfg = storyData.characters[charId];
     const st = gameState.chars[charId];
-    totalUnread += st.unread || 0;
+    const unread = gameState.chapterRun && st.history.find(awaitsReading);
+    const count = unread ? 1 : st.unread || 0;
+    totalUnread += count;
 
     const mentionHtml = st.hasMention ? `<span class="at-mention">[有人@我]</span>` : "";
 
@@ -3663,14 +3658,14 @@ function renderChatList() {
     item.innerHTML = `
       <div class="list-avatar-wrap">
         <div class="list-avatar" style="background-image: url('${cfg.avatar}')"></div>
-        ${st.unread > 0 ? `<span class="unread-badge">${st.unread}</span>` : ""}
+        ${count > 0 ? `<span class="unread-badge">${count}</span>` : ""}
       </div>
       <div class="chat-item-info">
         <div class="chat-item-top">
           <div class="chat-item-name">${formatTextWithTime(cfg.name)}<span class="chat-item-role">${formatTextWithTime(cfg.role || "")}</span></div>
           <div class="chat-item-time">${st.lastTime || ""}</div>
         </div>
-        <div class="chat-item-preview">${pending}${mentionHtml}${formatTextWithTime(st.lastMsg || "点击开始聊天")}</div>
+        <div class="chat-item-preview">${pending}${mentionHtml}${formatTextWithTime(unread ? chapterPreview(unread, cfg) : st.lastMsg || "点击开始聊天")}</div>
       </div>
     `;
     item.addEventListener("click", () => openChat(charId));
@@ -4102,10 +4097,7 @@ function createMessageNode(item, charId, animate = false) {
 
   const side = item.side || "left";
   const msgEl = document.createElement("div");
-  msgEl.className = `message ${side} ${animate ? "animate-in" : ""}${animate && item._fadeDelayMs ? " ch35-fade-in" : ""}`;
-  if (animate && item._fadeDelayMs && msgEl.style) {
-    msgEl.style.animationDelay = `${item._fadeDelayMs}ms`;
-  }
+  msgEl.className = `message ${side} ${animate ? "animate-in" : ""}`;
   msgEl.dataset.msgId = item.id;
 
   const senderInfo = side === "left" ? resolveSender(cfg, item.sender) : null;
@@ -4434,6 +4426,12 @@ function pushHistory(charId, item, previewText) {
   // A delayed reply from the previous chapter may finish after the transition.
   if (gameState.chapterRun && !inChapterUpdate) return item;
   item.id = item.id || `m_${msgSeq++}`;
+  if (inChapterUpdate && gameState.chapterRun) {
+    // Keep scripted outgoing lines in order when they follow incoming bubbles.
+    if ((item.type !== "time_divider" && item.side !== "right") || awaitsReading(st.history.at(-1))) {
+      item._awaitingRead = true;
+    }
+  }
   st.history.push(item);
 
   if (previewText) {
@@ -4447,7 +4445,7 @@ function pushHistory(charId, item, previewText) {
   }
 
   if (activeCharId === charId) {
-    if (deferChapterDomRender) {
+    if (inChapterUpdate) {
       pendingChapterDomMsgs.push({ charId, item });
     } else {
       chatBox.appendChild(createMessageNode(item, charId, true));
@@ -4589,78 +4587,117 @@ function renderOptions(charId) {
   if (wasAtBottom) scrollToBottom(false);
 }
 
+// Chapter 3–5 writes a complete transaction, then shows one bubble at a time.
+// The old delay field is a first-read marker in saves through v36.1.
+function awaitsReading(item) {
+  return item?._awaitingRead === true || item?._unseenBatchDelayMs !== undefined;
+}
+
+function chapterPreview(item, cfg) {
+  const label = { image:"[图片]", voice:"[语音]", sticker:"[动画表情]", transfer:"[转账]" };
+  const prefix = cfg.isGroup && item.sender && item.side === "left" && item.type !== "notice"
+    ? resolveSender(cfg, item.sender).name + ": " : "";
+  return prefix + (label[item.type] || item.text || "新消息");
+}
+
+function messagePause(item, previous) {
+  const previousLength = previous?.type === "text" ? (previous.text || "").length : 0;
+  const reading = Math.min(850, previousLength * 16);
+  const gap = previous?.chapterTime && item.chapterTime !== previous.chapterTime ? 500 : 0;
+  const typing = item.type === "text" ? Math.min(2300, 850 + (item.text || "").length * 32)
+    : item.type === "voice" ? 1250 : 820;
+  return Math.max(typing, reading + 640) + gap;
+}
+
 let activeStaggerGate = null;
 
 function isStaggerGateActive(charId) {
-  return Boolean(activeStaggerGate && activeStaggerGate.charId === charId && Date.now() < activeStaggerGate.unlockAt);
+  return activeStaggerGate?.charId === charId;
 }
 
-function clearStaggerOptionGate(revealMessages = false) {
-  if (activeStaggerGate) {
-    if (activeStaggerGate.timer) clearTimeout(activeStaggerGate.timer);
-    if (activeStaggerGate.revealHandler && typeof chatBox.removeEventListener === "function") {
-      chatBox.removeEventListener("click", activeStaggerGate.revealHandler);
-    }
-    activeStaggerGate = null;
-  }
-  if (openChat._staggerTimer) {
-    clearTimeout(openChat._staggerTimer);
-    openChat._staggerTimer = null;
-  }
-  if (openChat._revealHandler && typeof chatBox.removeEventListener === "function") {
-    chatBox.removeEventListener("click", openChat._revealHandler);
-    openChat._revealHandler = null;
-  }
-  if (revealMessages) {
-    Array.from(chatBox.children || []).forEach((node) => {
-      if (node?.style && node.style.animationDelay) node.style.animationDelay = "0ms";
-    });
-  }
-  // The replies had display:none during stagger. Keep the bottom message in view
-  // when the chat shrinks, unless the reader scrolled back in the meantime.
-  const follow = optionsBar.classList.contains("stagger-hidden") &&
-    chatBox.scrollHeight - chatBox.clientHeight - chatBox.scrollTop < 32;
+function clearStaggerOptionGate() {
+  const gate = activeStaggerGate;
+  if (!gate) return;
+  activeStaggerGate = null;
+  clearTimeout(gate.timer);
+  if (chatTitleEl.dataset) delete chatTitleEl.dataset.typing;
+  const follow = chatBox.scrollHeight - chatBox.clientHeight - chatBox.scrollTop < 40;
   optionsBar.classList.remove("stagger-hidden");
-  syncReplyHint();
-  if (follow) scrollToBottom(false);
-  Array.from(optionsBar.children || []).forEach((b) => {
-    if (b && b.dataset && b.dataset.staggerLocked === "1") {
+  for (const b of Array.from(optionsBar.children || [])) {
+    if (b?.dataset?.staggerLocked === "1") {
       delete b.dataset.staggerLocked;
       b.disabled = false;
     }
-  });
+  }
+  syncReplyHint();
+  if (follow) scrollToBottom(false);
 }
 
-function applyStaggerOptionGate(charId, maxStaggerMs) {
-  if (!maxStaggerMs || maxStaggerMs <= 0 || optionsBar.classList.contains("hidden")) return;
-  clearStaggerOptionGate(false);
-  const gateDuration = maxStaggerMs + 120;
-  const gate = {
-    charId,
-    unlockAt: Date.now() + gateDuration,
-    timer: null,
-    revealHandler: null
-  };
+function showOneBubble(gate) {
+  if (activeStaggerGate !== gate || gate.charId !== activeCharId) return;
+  clearTimeout(gate.timer);
+  if (staleTabLocked || saveCorruptedLocked) {
+    clearStaggerOptionGate();
+    return;
+  }
+  if (document.hidden || viewMoments.classList.contains("active")) {
+    gate.timer = setTimeout(() => showOneBubble(gate), 500);
+    return;
+  }
+  const follow = chatBox.scrollHeight - chatBox.clientHeight - chatBox.scrollTop < 60;
+  let item;
+  do {
+    item = gate.items.shift();
+    delete item._awaitingRead;
+    delete item._unseenBatchDelayMs;
+    delete item._fadeDelayMs;
+    chatBox.appendChild(createMessageNode(item, gate.charId, true));
+  } while (item.type === "time_divider" && gate.items.length);
+  if (follow) scrollToBottom(false);
+  // Never repeat branch effects or costs when returning from a different chat.
+  if (gameReady && !chapterCommitInFlight) saveGame();
+  if (gate.items.length) {
+    scheduleBubble(gate, item);
+  } else {
+    if (chatTitleEl.dataset) delete chatTitleEl.dataset.typing;
+    gate.timer = setTimeout(() => {
+      if (gate !== activeStaggerGate) return;
+      clearStaggerOptionGate();
+      gate.onComplete?.();
+    }, 380);
+  }
+}
+
+function scheduleBubble(gate, previous) {
+  const next = gate.items.find(item => item.type !== "time_divider") || gate.items[0];
+  if (chatTitleEl.dataset) {
+    const cfg = storyData.characters[gate.charId];
+    if (next.side === "left" && (next.type === "text" || next.type === "voice")) {
+      const who = cfg.isGroup ? resolveSender(cfg, next.sender).name : "对方";
+      chatTitleEl.dataset.typing = who + (next.type === "voice" ? "正在录音…" : "正在输入…");
+    } else delete chatTitleEl.dataset.typing;
+  }
+  gate.timer = setTimeout(() => showOneBubble(gate), messagePause(next, previous));
+}
+
+// A tap in empty chat space advances one line. Playing voice, opening an
+// attachment, and reading a previous message must not fast-forward the chat.
+chatBox.addEventListener("click", event => {
+  const gate = activeStaggerGate;
+  if (event.target === chatBox && gate?.items.length) showOneBubble(gate);
+});
+
+function presentMessages(charId, items, opening = false) {
+  clearStaggerOptionGate();
+  const start = items.findIndex(awaitsReading);
+  const past = start < 0 ? items : items.slice(0, start);
+  for (const item of past) chatBox.appendChild(createMessageNode(item, charId, !opening));
+  if (start < 0) return;
+  const gate = { charId, items: items.slice(start), timer: null };
   activeStaggerGate = gate;
   optionsBar.classList.add("stagger-hidden");
-  Array.from(optionsBar.children || []).forEach((b) => {
-    if (b && !b.disabled) {
-      if (!b.dataset) b.dataset = {};
-      b.dataset.staggerLocked = "1";
-      b.disabled = true;
-    }
-  });
-  gate.revealHandler = () => clearStaggerOptionGate(true);
-  openChat._revealHandler = gate.revealHandler;
-  if (typeof chatBox.addEventListener === "function") {
-    chatBox.addEventListener("click", gate.revealHandler);
-  }
-  gate.timer = setTimeout(() => {
-    if (activeStaggerGate === gate) {
-      clearStaggerOptionGate(activeCharId === charId);
-    }
-  }, gateDuration);
-  openChat._staggerTimer = gate.timer;
+  if (opening) showOneBubble(gate);
+  else scheduleBubble(gate, past.at(-1));
 }
 
 function openChat(charId) {
@@ -4678,22 +4715,9 @@ function openChat(charId) {
   chatTitleEl.textContent = st.typingText || cfg.name;
   openMomentsBtn.style.visibility = cfg.isGroup ? "hidden" : "visible";
 
-  clearStaggerOptionGate(false);
   chatBox.innerHTML = "";
-  let clearedStagger = false;
-  let maxStaggerMs = 0;
-  st.history.forEach((item) => {
-    const shouldStagger = Boolean(item && item._unseenBatchDelayMs !== undefined);
-    if (shouldStagger) {
-      const delayVal = Number(item._unseenBatchDelayMs || item._fadeDelayMs || 0);
-      if (delayVal > maxStaggerMs) maxStaggerMs = delayVal;
-    }
-    chatBox.appendChild(createMessageNode(item, charId, shouldStagger));
-    if (shouldStagger) {
-      delete item._unseenBatchDelayMs;
-      clearedStagger = true;
-    }
-  });
+  const clearedStagger = st.history.some(awaitsReading);
+  presentMessages(charId, st.history, true);
   if (gameState.chapterRun && (!Array.isArray(st.history) || st.history.length === 0)) {
     const emptyNotice = document.createElement("div");
     emptyNotice.className = "system-notice";
@@ -4702,7 +4726,6 @@ function openChat(charId) {
   }
   renderOptions(charId);
   scrollToBottom(false);
-  if (maxStaggerMs > 0) applyStaggerOptionGate(charId, maxStaggerMs);
   renderChatList();
 
   if (!viewChat.classList.contains("active")) {
@@ -4715,13 +4738,13 @@ function openChat(charId) {
     saveGame();
     playNode(charId, cfg.startNode);
   } else {
-    if (hadUnreadOrMention || clearedStagger) saveGame();
+    if (hadUnreadOrMention && !clearedStagger) saveGame();
     flushTriggers(charId);
   }
 }
 
 function closeChat() {
-  clearStaggerOptionGate(false);
+  clearStaggerOptionGate();
   AudioManager.stopNonCam(0);
   activeCharId = null;
   viewChat.classList.remove("active");
@@ -5468,6 +5491,20 @@ function renderDebugPanel() {
     if (activeCharId) renderOptions(activeCharId);
   };
   debugBody.appendChild(reading);
+  const theme = document.createElement("button");
+  theme.id = "themeMode";
+  theme.className = "reading-switch";
+  const paintTheme = () => {
+    const dark = document.body.classList.contains("dark-mode");
+    theme.textContent = dark ? "深色外观 · 不随剧情时间变化" : "浅色外观 · 不随剧情时间变化";
+    theme.title = dark ? "切换至浅色" : "切换至深色";
+  };
+  theme.onclick = () => {
+    useDarkTheme(!document.body.classList.contains("dark-mode"));
+    paintTheme();
+  };
+  paintTheme();
+  debugBody.appendChild(theme);
   const advanced = document.createElement("details");
   advanced.className = "reading-advanced";
   advanced.innerHTML = "<summary>调整数值与重开游戏</summary>";
@@ -5590,8 +5627,6 @@ async function fetchStory(url) {
 
 async function init() {
   history.replaceState({ view: "list" }, "");
-  applyThemeByTime();
-  setInterval(applyThemeByTime, 60000);
   setInterval(tickRecallChallenges, 1000);
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("storage", (e) => {
@@ -6715,7 +6750,6 @@ function activateContact(id) {
 
 function deliverMessages(owner,messages=[],nodeId="") {
   let nodeAutoStickers = 0;
-  let ch35BatchIdx = 0;
   for (const m of messages) {
     if (m.condition && !checkCondition(m.condition)) continue;
     const dest = chapterRecipient(owner,m);
@@ -6741,12 +6775,6 @@ function deliverMessages(owner,messages=[],nodeId="") {
     if (type==="transfer") Object.assign(item,{amount:m.amount,note:text,accepted:true});
     if (type==="voice") item.audio = item.src || "";
     const label = {image:"[图片]",voice:"[语音]",transfer:"[转账]",sticker:"[动画表情]"}[type];
-    if (type !== "notice") {
-      item._fadeDelayMs = Math.min(ch35BatchIdx * 260, 1820);
-      if (activeCharId !== dest) item._unseenBatchDelayMs = item._fadeDelayMs;
-      else if (item._fadeDelayMs > activeChatBatchMaxDelayMs) activeChatBatchMaxDelayMs = item._fadeDelayMs;
-      ch35BatchIdx += 1;
-    }
     pushHistory(dest,item,label || text);
     if (m.blockedAfter) pushHistory(dest,{type:"notice",text:"对方已拒收消息"});
     const autoSticker = VN_CH35.maybeAttachRandomSticker(dest, item.sender, nodeId, m, storyData, gameState, chapterMedia, nodeAutoStickers);
@@ -6814,7 +6842,6 @@ function stageChapter(id,resume=false) {
   }
 }
 
-let activeChatBatchMaxDelayMs = 0;
 // Keep the staged result in memory. Retry only persistence, never the effects or payment.
 function offerChapterRetry(retry) {
   if (staleTabLocked || saveCorruptedLocked) return;
@@ -6859,11 +6886,8 @@ function updateChapter(change) {
   const preLastDelivery = lastDelivery;
   const preMsgSeq = msgSeq;
   inChapterUpdate = true;
-  deferChapterDomRender = shouldDeferAsyncRender;
   pendingChapterDomMsgs = [];
-  activeChatBatchMaxDelayMs = 0;
   let queuedDomMsgs = [];
-  let batchDelayMs = 0;
   try {
     for (const st of Object.values(gameState.chars)) {
       st.pendingOptions = [];
@@ -6875,10 +6899,8 @@ function updateChapter(change) {
     // G05: Compute newly unlocked moments & unread flag BEFORE the single saveGame() commit
     syncUnlockedMoments(true, { commitSave: false, updateDom: false });
     queuedDomMsgs = pendingChapterDomMsgs.slice();
-    batchDelayMs = activeChatBatchMaxDelayMs;
   } finally {
     pendingChapterDomMsgs = [];
-    deferChapterDomRender = false;
     inChapterUpdate = false;
   }
 
@@ -6903,9 +6925,7 @@ function updateChapter(change) {
       renderChatList();
       if (activeCharId && gameState.chars[activeCharId]) {
         chatBox.innerHTML = "";
-        (gameState.chars[activeCharId].history || []).forEach((item) => {
-          chatBox.appendChild(createMessageNode(item, activeCharId, false));
-        });
+        presentMessages(activeCharId, gameState.chars[activeCharId].history, true);
         renderOptions(activeCharId);
         scrollToBottom(false);
       }
@@ -6921,17 +6941,12 @@ function updateChapter(change) {
       return false;
     }
     document.getElementById("vn-save-retry")?.classList.add("hidden");
-    if (retryState && activeCharId) {
+    if (activeCharId && (retryState || isStaggerGateActive(activeCharId))) {
       chatBox.innerHTML = "";
-      for (const item of gameState.chars[activeCharId].history) {
-        chatBox.appendChild(createMessageNode(item, activeCharId, false));
-      }
-    } else if (queuedDomMsgs.length) {
-      for (const entry of queuedDomMsgs) {
-        if (activeCharId === entry.charId) {
-          chatBox.appendChild(createMessageNode(entry.item, entry.charId, true));
-        }
-      }
+      presentMessages(activeCharId, gameState.chars[activeCharId].history, true);
+    } else if (activeCharId && queuedDomMsgs.length) {
+      const items = queuedDomMsgs.filter(entry => entry.charId === activeCharId).map(entry => entry.item);
+      if (items.length) presentMessages(activeCharId, items);
     }
     updateGameTimeUI();
     if (gameState.hasUnreadMoment && activeTab !== "moments") {
@@ -6944,9 +6959,6 @@ function updateChapter(change) {
       chatTitleEl.textContent = storyData.characters[activeCharId].name;
       renderOptions(activeCharId);
       scrollToBottom(false);
-      if (batchDelayMs > 0) {
-        applyStaggerOptionGate(activeCharId, batchDelayMs);
-      }
     }
     if (gameState.chapterRun?.ending) {
       if (!gameState.chapterRun.endingModalDismissed && !staleTabLocked) showChapterEnding();
@@ -6958,7 +6970,9 @@ function updateChapter(change) {
     if (notice) showToast(formatTextWithTime(notice.text));
     if (activeCharId && !waiting.includes(activeCharId)) {
       const name = storyData.characters[waiting[0]]?.name;
-      showToast(waiting.length>1 ? "多个会话有新消息" : name ? name+" 发来新消息" : "请返回联系人查看待办");
+      const notify = () => showToast(waiting.length>1 ? "多个会话有新消息" : name ? name+" 发来新消息" : "请返回联系人查看待办");
+      if (isStaggerGateActive(activeCharId)) activeStaggerGate.onComplete = notify;
+      else notify();
     }
     return true;
   };

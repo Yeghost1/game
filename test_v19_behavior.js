@@ -2174,9 +2174,9 @@ registerTest("v25-r2 V14 & V20 (P2): Real altEnd.json, end05.json & end07.json m
 });
 
 // =========================================================================
-// Behavior 60: v25-r2 V10 & V15 (P2): Ch3 skipped-chat empty notice & raised batch stagger cap
+// Behavior 60: v25-r2 V10 & V15 (P2): Ch3 skipped-chat empty notice & sequential message arrivals
 // =========================================================================
-registerTest("v25-r2 V10 & V15 (P2): Skipped Ch1-2 empty chat shows centered notice in Ch3 & batch stagger scales to 1820ms", async () => {
+registerTest("v25-r2 V10 & V15 (P2): Skipped Ch1-2 empty chat shows centered notice in Ch3 & eight messages arrive separately", async () => {
   const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, flags: {}, chars: { work_group: { unlocked: true, history: [] } } }) });
   const out = vm.runInContext(`(() => {
     gameState.chapterRun = { id: "c3a_sat_hx_split", chapter: 3, xtAffection: 10 };
@@ -2192,14 +2192,19 @@ registerTest("v25-r2 V10 & V15 (P2): Skipped Ch1-2 empty chat shows centered not
     const batch = Array.from({ length: 8 }, (_, i) => ({ sender: "hexuan", type: "text", text: "消息" + i }));
     gameState.chars.hexuan.history = [];
     updateChapter(() => deliverMessages("hexuan", batch, "test_stagger"));
-    const delays = gameState.chars.hexuan.history.filter(h => h.type === "text").map(h => h._fadeDelayMs);
-    return { noticeTexts, histLen, delays };
+    openChat("hexuan");
+    return { noticeTexts, histLen };
   })()`, env.ctx);
-  assert(out.noticeTexts.includes("前两章未展开这段对话"), `Expected centered skipped-chat notice, got ${JSON.stringify(out.noticeTexts)}`);
-  assert.strictEqual(out.histLen, 0, "Skipped-chat notice must be view-only and not pollute history");
-  assert.strictEqual(out.delays[0], 0, `First message delay should be 0, got ${out.delays[0]}`);
-  assert.strictEqual(out.delays[5], 1300, `6th message delay should be 1300ms (5*260), got ${out.delays[5]}`);
-  assert.strictEqual(out.delays[7], 1820, `8th message delay should cap at 1820ms, got ${out.delays[7]}`);
+  assert(out.noticeTexts.includes("前两章未展开这段对话"));
+  assert.strictEqual(out.histLen, 0, "Skipped-chat notice must be view-only");
+  const visible = () => vm.runInContext('chatBox.children.filter(el=>el.dataset?.msgId).length',env.ctx);
+  assert.equal(visible(),1);
+  for(let arrived=2;arrived<=8;arrived++){
+    await env.clock.advance(946);
+    assert.equal(visible(),arrived);
+  }
+  await env.clock.advance(500);
+  assert.equal(vm.runInContext('isStaggerGateActive("hexuan")',env.ctx),false);
 });
 
 
@@ -2495,8 +2500,8 @@ registerTest("v26 C05 (P2): First-read batch stagger gates options until reveal 
   assert.strictEqual(before.disabledInitially, true, "Option button must be disabled while batch messages are still staggering");
   assert.strictEqual(before.lockedFlag, "1", "Option button must carry staggerLocked=1");
 
-  // Advancing past maxStaggerMs (5*260=1300) + 120ms unlocks the button
-  await env.clock.advance(1500);
+  // Advance through five individual typing intervals and the final reading pause
+  await env.clock.advance(6500);
   const after = vm.runInContext(`(() => {
     const btn = optionsBar.children[0];
     return { disabledAfter: !!btn?.disabled, lockedFlag: btn?.dataset?.staggerLocked };
@@ -2731,7 +2736,7 @@ registerTest("v27 N06 (P2): Keeping chat open during Ch3 transition gates option
   assert.strictEqual(before.disabled, true, "Options must be gated even when chat was already open during Ch3 transition");
   assert.strictEqual(before.locked, "1");
 
-  await env.clock.advance(1100);
+  await env.clock.advance(5500);
   const after = vm.runInContext(`({ disabled: !!optionsBar.children[0]?.disabled, locked: optionsBar.children[0]?.dataset?.staggerLocked })`, env.ctx);
   assert.strictEqual(after.disabled, false, "Options must unlock after batch stagger completes");
   assert.strictEqual(after.locked, undefined);
@@ -2975,7 +2980,7 @@ registerTest("v28 D06 (P2): Personal Moments like side-trip during first-read st
   assert.strictEqual(during.moneyAfterAttempt, 7765, "Clicking during active stagger gate must not spend money");
 
   // After stagger duration expires, live button unlocks cleanly
-  await env.clock.advance(1100);
+  await env.clock.advance(5500);
   const after = vm.runInContext(`({
     disabled: !!optionsBar.children[0]?.disabled,
     locked: optionsBar.children[0]?.dataset?.staggerLocked
@@ -4764,7 +4769,7 @@ registerTest("v32 H11 & H19 (P2): NDA modal responsive CSS fits short/narrow vie
     };
   })()`, env.ctx);
   assert.strictEqual(during.hidden, true, "H19: optionsBar must be hidden via .stagger-hidden while dialogue bubbles are still fading in");
-  await env.clock.advance(2000);
+  await env.clock.advance(14000);
   const after = vm.runInContext(`({
     hidden: optionsBar.classList.contains("stagger-hidden"),
     disabled: Boolean(optionsBar.children[0] && optionsBar.children[0].disabled)
@@ -5124,6 +5129,81 @@ registerTest("v36.1: hidden feed defers images and stage changes release videos"
     return calls.join(',')+'|'+String(video.onerror);
   })()`);
   assert.equal(calls,"pause,src,load|null");
+});
+
+registerTest("v37: one tap advances one bubble, with no cross-chat timer or duplicate message on reload",async()=>{
+  let env = await freshRun31();
+  const run = code => vm.runInContext(code, env.ctx);
+  const count = () => run('chatBox.children.filter(n => n.dataset?.msgId).length');
+  await run('jumpToNode("c3a_fri_xt_movein")');
+  run('openChat("xiaotao")');
+  assert.equal(count(),1);
+  assert(run('chatTitleEl.dataset.typing.includes("输入")'));
+  assert(run('optionsBar.classList.contains("stagger-hidden")'));
+  run('chatBox.click()');
+  assert.equal(count(),2);
+  assert(run('chatTitleEl.dataset.typing.includes("录音")'));
+  const raw = env.store.get("wechat_vn_save_v7");
+  const saved = JSON.parse(raw);
+  const remaining = saved.chars.xiaotao.history.filter(h=>h._awaitingRead).length;
+  assert(remaining>=3);
+  run('closeChat();openChat("hexuan")');
+  const other=count();
+  await env.clock.advance(9000);
+  assert.equal(count(),other);
+  env = await bootApp({savedRaw:raw});
+  run('openChat("xiaotao")');
+  assert.equal(count(),3);
+  assert(run('isStaggerGateActive("xiaotao")'));
+  await env.clock.advance(18000);
+  assert.equal(count(),remaining+2);
+  assert(!run('isStaggerGateActive("xiaotao")'));
+  assert(!run('gameState.chars.xiaotao.history.some(awaitsReading)'));
+  run('closeChat();openChat("xiaotao")');
+  assert.equal(count(),remaining+2);
+  assert(!run('isStaggerGateActive("xiaotao")'));
+  assert.equal(run('gameState.money'),saved.money);
+});
+
+registerTest("v37: invitations, inline replies, auto stickers and notices share one clock per chat",async()=>{
+  const env=await freshRun31();
+  const {run}=env;
+  await run('jumpToNode("c3a_fri_xt_movein")');
+  run('openChat("xiaotao")');
+  await env.clock.advance(15000);
+  const before=run('chatBox.children.length');
+  await run(`updateChapter(()=>{
+    deliverMessages("xiaotao",[{sender:"me",text:"好。"}]);
+    deliverMessages("xiaotao",[{sender:"xiaotao",text:"等一下。"}]);
+    pushHistory("xiaotao",{type:"sticker",side:"left",sender:"xiaotao",chapterTime:gameState.gameTime,src:"media/stickers/hx_happy.png"});
+    deliverMessages("xiaotao",[{type:"notice",text:"提示"}]);
+    offerChapterOptions("xiaotao",storyData.characters.xiaotao.nodes.c3a_fri_xt_movein.options);
+  })`);
+  assert.equal(run('chatBox.children.length'),before+1);
+  assert(run('optionsBar.classList.contains("stagger-hidden")'));
+  await env.clock.advance(690);
+  assert.equal(run('chatBox.children.length'),before+1);
+  run('viewMoments.classList.add("active")');
+  await env.clock.advance(5000);
+  assert.equal(run('chatBox.children.length'),before+1);
+  run('viewMoments.classList.remove("active")');
+  await env.clock.advance(510);
+  assert.equal(run('chatBox.children.length'),before+2);
+  await env.clock.advance(6000);
+  assert.equal(run('chatBox.children.length'),before+4);
+  assert(!run('isStaggerGateActive("xiaotao")'));
+});
+
+registerTest("v37: story time cannot toggle the reader's theme",async()=>{
+  const env=await freshRun31();
+  for(const dark of [false,true,false]) {
+    env.run(`useDarkTheme(${dark})`);
+    assert.equal(env.store.get("wechat_vn_theme"),dark?"dark":"light");
+    for (const hour of ["03","10","18","23","07"]) {
+      env.run(`gameState.gameTime="周六 ${hour}:15";updateGameTimeUI()`);
+      assert.equal(env.run('document.body.classList.contains("dark-mode")'),dark);
+    }
+  }
 });
 
 async function runTests() {

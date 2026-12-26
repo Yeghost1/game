@@ -4,11 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>微信</title>
-  <link rel="stylesheet" href="style.css?v=36" />
-  <link rel="stylesheet" href="ch3_5_addon.css?v=36">
+  <link rel="stylesheet" href="style.css?v=37" />
+  <link rel="stylesheet" href="ch3_5_addon.css?v=37">
   <link rel="icon" href="data:,">
 </head>
 <body>
+  <script>
+    // Restore the reader's choice before the first screen is painted.
+    try {
+      if (localStorage.getItem("wechat_vn_theme") === "dark") document.body.classList.add("dark-mode");
+    } catch {}
+  </script>
   <!-- 第一层：三栏主界面（联系人 / 朋友圈 / 余额） -->
   <section class="view view-list" id="viewList">
     <header class="header">
@@ -221,7 +227,7 @@
   <!-- 轻量状态提示条 -->
   <div class="toast" id="toast"></div>
 
-  <script src="ch3_5_engine.js?v=36"></script>
-  <script src="app.js?v=36.1"></script>
+  <script src="ch3_5_engine.js?v=37"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>

@@ -4182,6 +4182,118 @@ registerTest("v30 F09 (P2): Foreign-node & route-gated pendingActions (act_c5_en
   }
 });
 
+async function freshRun31() {
+  const env = await bootApp();
+  env.run = code => vm.runInContext(code,env.ctx);
+  env.run('document.getElementById("nm-default-btn").onclick()');
+  await env.clock.advance(20);
+  assert.equal(env.run('gameReady'),true);
+  return env;
+}
+
+registerTest("v31: retry a failed chapter commit without replaying the taxi charge",async()=>{
+  const env = await freshRun31();
+  env.run('jumpToNode("c3a_fri_xt_movein")');
+  const key = "wechat_vn_save_v7";
+  const before = env.store.get(key);
+  const original = env.ctx.localStorage.setItem;
+  env.ctx.localStorage.setItem = ()=>{ throw Error("QuotaExceededError") };
+  await env.run('selectChapterOption("xiaotao",gameState.chars.xiaotao.pendingOptions[0])');
+  assert.equal(env.store.get(key),before);
+  assert.equal(env.run('chapterCommitInFlight || choosingChapter'),false);
+  env.ctx.localStorage.setItem = original;
+  await env.run('document.getElementById("vnRetrySave").onclick()');
+  const after=JSON.parse(env.store.get(key));
+  assert.equal(after.money,JSON.parse(before).money-45);
+  assert.equal(after.pendingActions.filter(id=>id==='act_c3a_fri_xt_movein_todo').length,1);
+  assert(env.run('actionBarEl.innerHTML.includes("act_c3a_fri_xt_movein_todo")'));
+});
+
+registerTest("v31: stalled Web Lock releases the queue and a late grant cannot save again",async()=>{
+  const env=await freshRun31();
+  let late;
+  env.ctx.navigator={locks:{request(name,opts,callback){late=callback;return new Promise(()=>{})}}};
+  const rev=env.run("gameState.saveRevision");
+  const wait=env.run("saveGame()");
+  await env.clock.advance(10001);
+  assert.equal(await wait,false);
+  delete env.ctx.navigator;
+  assert.equal(await env.run("saveGame()"),true);
+  await late();
+  assert.equal(env.run("gameState.saveRevision"),rev+1);
+});
+
+registerTest("v31: stalled IDB open and transaction time out without leaving chapter input locked",async()=>{
+  const env=await freshRun31();
+  env.ctx.indexedDB={open(){return {}}};
+  const wait=env.run("saveGame()");
+  await env.clock.advance(10001);
+  assert.equal(await wait,false);
+  env.run('saveSyncDbPromise=Promise.resolve({transaction(){return {objectStore(){return {get(){return {}}}}}}})');
+  const hung=env.run("saveGame()");
+  await env.clock.advance(10001);
+  assert.equal(await hung,false);
+  delete env.ctx.indexedDB;
+  assert.equal(await env.run("saveGame()"),true);
+});
+
+registerTest("v31: cancelled timer cannot resurrect a removed trigger or starve its successor",async()=>{
+  const env=await freshRun31();
+  env.run(`
+    enqueueTrigger("linqing","lq_01_refuse",{delay:50});
+    gameState.chars.linqing.pendingTriggers=[];
+    enqueueTrigger("linqing","lq_01_overtime",{delay:50});
+  `);
+  await env.clock.advance(15000);
+  assert(env.run('gameState.chars.linqing.doneNodes.includes("lq_01_overtime")'));
+  assert(!env.run('gameState.chars.linqing.doneNodes.includes("lq_01_refuse")'));
+});
+
+registerTest("v31: scheduled reply survives overlapping playback and is delivered exactly once",async()=>{
+  const env=await freshRun31();
+  env.run(`
+    playNode("work_group","wg_done_ok");
+    enqueueTrigger("work_group","wg_recall_safe",{delay:1,waitReply:false,allowBeforeStart:true});
+    consumeScheduledTrigger("work_group","wg_recall_safe");
+  `);
+  await env.clock.advance(18000);
+  assert.equal(env.run('gameState.chars.work_group.doneNodes.filter(id=>id==="wg_recall_safe").length'),1);
+  assert.equal(env.run('gameState.chars.work_group.pendingOptions.length'),2);
+});
+
+registerTest("v31: automatic routing rejects cycles and missing exits before play",async()=>{
+  const env=await freshRun31();
+  assert.throws(()=>env.run('checkAutomaticRoutes(new Map([["a",{next:"b"}],["b",{next:"a"}]]))'),/循环/);
+  assert.throws(()=>env.run('checkAutomaticRoutes(new Map([["a",{}]]))'),/出口/);
+});
+
+registerTest("v31: old Hexuan saves recover missing decision flags from the work conversation",async()=>{
+  for(const [decision,expected] of [["wg_done_ok","hx_02_overtime"],["wg_done_refuse","hx_02_ok"]]){
+    const env=await freshRun31();
+    env.run(`
+      gameState.chars.work_group.doneNodes=["wg_01","${decision}"];
+      gameState.chars.hexuan.pendingOptions=storyData.characters.hexuan.nodes.hx_02.options;
+      saveGame();
+    `);
+    const restored=await bootApp({savedRaw:env.store.get("wechat_vn_save_v7")});
+    const available=vm.runInContext('gameState.chars.hexuan.pendingOptions.filter(o=>checkCondition(o.condition,"hexuan")).map(o=>o.next)',restored.ctx);
+    assert.deepEqual([...available],[expected]);
+  }
+});
+
+registerTest("v31: a partially completed hub still offers newly unlocked actions",async()=>{
+  const env=await freshRun31();
+  env.run(`
+    gameState.doneActions.push("act_morning_0");
+    jumpToNode("c4_sat_morning_hub");
+    gameState.flags.bb_hypno_depth=40;
+    refreshCurrentChapterHubActions();
+  `);
+  assert(env.run('gameState.pendingActions.includes("act_morning_1")'));
+  assert(!env.run('gameState.pendingActions.includes("act_morning_0")'));
+});
+
+
 async function runTests() {
   const total = registeredTests.length;
   assert(total > 0, "No behavioral tests registered!");

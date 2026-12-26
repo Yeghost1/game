@@ -1,6 +1,6 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "30";
+const APP_ASSET_VERSION = "31";
 const SAVE_MIGRATION_VERSION = 30;
 let gameReady = false;
 let extraChaptersFailed = false;
@@ -152,10 +152,15 @@ function hasIndexedDB() {
   return typeof indexedDB !== "undefined" && Boolean(indexedDB) && typeof indexedDB.open === "function";
 }
 
+const SAVE_WAIT_MS = 10000;
 function openSaveSyncDb() {
   if (!hasIndexedDB()) return Promise.resolve(null);
   if (saveSyncDbPromise) return saveSyncDbPromise;
-  saveSyncDbPromise = new Promise((resolve) => {
+  saveSyncDbPromise = new Promise((resolve,reject) => {
+    const timer = setTimeout(() => {
+      saveSyncDbPromise = null;
+      reject(new Error("等待存档数据库超时"));
+    }, SAVE_WAIT_MS);
     try {
       const req = indexedDB.open(SAVE_SYNC_DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -166,10 +171,16 @@ function openSaveSyncDb() {
           }
         } catch {}
       };
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => { saveSyncDbPromise = null; resolve(null); };
-      req.onblocked = () => { saveSyncDbPromise = null; resolve(null); };
+      req.onsuccess = () => {
+        clearTimeout(timer);
+        const db = req.result;
+        if (db) db.onversionchange = () => { db.close?.(); saveSyncDbPromise = null; };
+        resolve(db || null);
+      };
+      req.onerror = () => { clearTimeout(timer); saveSyncDbPromise = null; resolve(null); };
+      req.onblocked = () => { clearTimeout(timer); saveSyncDbPromise = null; reject(new Error("存档数据库被占用")); };
     } catch {
+      clearTimeout(timer);
       saveSyncDbPromise = null;
       resolve(null);
     }
@@ -221,14 +232,23 @@ async function idbAtomicUpdate(decideFn) {
   const db = await openSaveSyncDb();
   if (!db) return { ok: false, noDb: true, decision: null };
   return new Promise((resolve) => {
-    let settled = false;
-    const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
-    let decision = null;
+    let settled = false, tx, decision = null;
+    const timer = setTimeout(() => {
+      try { tx?.abort?.(); } catch {}
+      finish({ok:false, error:new Error("存档事务超时")});
+    }, SAVE_WAIT_MS);
+    function finish(v) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(v);
+    }
     try {
-      const tx = db.transaction(SAVE_SYNC_STORE_NAME, "readwrite");
+      tx = db.transaction(SAVE_SYNC_STORE_NAME, "readwrite");
       const store = tx.objectStore(SAVE_SYNC_STORE_NAME);
       const req = store.get(SAVE_SYNC_META_KEY);
       req.onsuccess = () => {
+        if (settled) return;
         const prevMeta = req.result || null;
         try {
           decision = decideFn(prevMeta);
@@ -262,12 +282,35 @@ function broadcastSaveSync(type, runId, saveRevision) {
 }
 
 function withSaveLock(fn) {
-  const exec = () => {
-    if (hasWebLocks()) {
-      return navigator.locks.request(SAVE_LOCK_NAME, { mode: "exclusive" }, async () => fn());
+  async function exec() {
+    try {
+      if (!hasWebLocks()) return await fn();
+      // Only cancel a queued request. Never race a running writer against a second writer.
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      let expired = false, timer;
+      const timeout = new Promise(resolve => {
+        timer = setTimeout(() => {
+          expired = true;
+          controller?.abort();
+          showToast("等待存档锁超时，请检查其他游戏标签页后重试");
+          resolve(false);
+        }, SAVE_WAIT_MS);
+      });
+      try {
+        const opts = {mode:"exclusive"};
+        if (controller) opts.signal = controller.signal;
+        const request = navigator.locks.request(SAVE_LOCK_NAME, opts, async () => {
+          clearTimeout(timer);
+          return expired ? false : fn();
+        });
+        return await Promise.race([request, timeout]);
+      } finally { clearTimeout(timer); }
+    } catch (error) {
+      console.warn("存档同步失败",error);
+      showToast("存档同步失败，请稍后重试");
+      return false;
     }
-    return Promise.resolve().then(() => fn());
-  };
+  }
   saveLockQueue = saveLockQueue.then(exec, exec);
   return saveLockQueue;
 }
@@ -1030,6 +1073,7 @@ function showCorruptedSaveModal(raw, errMsg) {
               record: { currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() }
             };
           });
+          if (!txRes.ok && !txRes.noDb) { showToast("存档同步失败，已取消清空"); return false; }
           if (txRes.ok && txRes.decision?.conflict) {
             staleTabLocked = true;
             mask.classList.add("hidden");
@@ -1102,6 +1146,7 @@ function isChapterActionAllowedForState(actionId, stateObj) {
   const act = storyData?.actions?.[actionId];
   if (!act) return false;
   const doneActions = Array.isArray(stateObj?.doneActions) ? stateObj.doneActions : [];
+  if (act.chapterNode && !stateObj?.chapterRun) return false;
   if (!act.repeatable && doneActions.includes(actionId)) return false;
   if (!checkConditionForState(stateObj, act.condition)) return false;
   if (stateObj?.chapterRun) {
@@ -1328,6 +1373,9 @@ function validateSavedAgainstStory(saved) {
         return { ok: false, reason: `当前节点唯一待办 (${entry.node.addAction}) 已完成但未推进` };
       }
     }
+    if (charsWithOpts.length && executableActions.length) {
+      return {ok:false,reason:"同一剧情节点同时记录了已选择的待办和未完成的回复，无法确定进度"};
+    }
     if (charsWithOpts.length === 0 && executableActions.length === 0 && run.id && !canStageChapterNodeProduceInput(run.id, saved)) {
       return { ok: false, reason: `当前节点 (${run.id}) 的全部可推进选项或待办均已完成或条件失效，无可用推进入口` };
     }
@@ -1372,6 +1420,7 @@ function resetGame() {
             record: { currentRaw: null, runId: null, saveRevision: 0, writerTabId: TAB_INSTANCE_ID, ts: Date.now() }
           };
         });
+        if (!txRes.ok && !txRes.noDb) { showToast("存档同步失败，已取消清空"); return false; }
         if (txRes.ok && txRes.decision?.conflictReason) {
           staleTabLocked = true;
           showStaleTabModal(txRes.decision.conflictReason);
@@ -1799,11 +1848,10 @@ function refreshCurrentChapterHubActions() {
   if (!run?.id || run.ending) return;
   const entry = chapterIndex.get(run.id);
   if (!entry || entry.charId || !Array.isArray(entry.node?.options)) return;
-  const anyDone = entry.node.options.some((o) => o.addAction && gameState.doneActions.includes(o.addAction));
-  if (anyDone) return;
+
   let added = false;
   for (const opt of entry.node.options) {
-    if (opt.addAction && !opt.charId && checkCondition(opt.condition)) {
+    if (opt.addAction && !opt.charId && isChapterActionAllowedForState(opt.addAction,gameState)) {
       if (!gameState.pendingActions.includes(opt.addAction)) {
         addPendingAction(opt.addAction);
         added = true;
@@ -2693,10 +2741,11 @@ function consumeScheduledTrigger(charId, nodeId) {
   if (!gameReady || gameState.chapterRun) return;
   const st = gameState.chars[charId];
   if (!st || !st.unlocked) return;
-  if (st.doneNodes.includes(nodeId) || st.activeNode === nodeId || st.playing) {
+  if (st.doneNodes.includes(nodeId) || st.activeNode === nodeId) {
     st.pendingTriggers = (st.pendingTriggers || []).filter((t) => t.nodeId !== nodeId);
     return;
   }
+  if (st.playing) return; // The current node drains the queue after it settles.
   const idx = (st.pendingTriggers || []).findIndex((t) => t.nodeId === nodeId);
   if (idx < 0) return;
   st.pendingTriggers.splice(idx, 1);
@@ -3848,7 +3897,7 @@ function enqueueTrigger(charId, nodeId, trigger = {}) {
   if (!st) return;
 
   const exists = st.pendingTriggers.some((t) => t.nodeId === nodeId);
-  if (exists || st.doneNodes.includes(nodeId)) return;
+  if (exists || st.activeNode === nodeId || st.doneNodes.includes(nodeId)) return;
 
   st.pendingTriggers.push({
     nodeId,
@@ -3867,6 +3916,7 @@ function flushTriggers(charId) {
   const st = gameState.chars[charId];
   if (!cfg || !st || !st.unlocked || st.playing || triggerTimers[charId]) return;
 
+  st.pendingTriggers = st.pendingTriggers.filter(t=>cfg.nodes?.[t.nodeId] && !st.doneNodes.includes(t.nodeId));
   const idx = st.pendingTriggers.findIndex((t) => {
     if (t.nodeId !== "xt_ch2_r4" && !t.allowBeforeStart && cfg.startNode && !st.doneNodes.includes(cfg.startNode)) return false;
     if (t.waitReply && st.pendingOptions?.length > 0) return false;
@@ -3878,12 +3928,18 @@ function flushTriggers(charId) {
   const nextTrigger = st.pendingTriggers[idx];
   triggerTimers[charId] = setTimeout(() => {
     delete triggerTimers[charId];
-    if (gameState.chapterRun || st.playing || (nextTrigger.waitReply && st.pendingOptions?.length > 0)) return;
-    const realIdx = st.pendingTriggers.findIndex((t) => t.nodeId === nextTrigger.nodeId);
-    if (realIdx !== -1) st.pendingTriggers.splice(realIdx, 1);
-    saveGame();
+    if (gameState.chapterRun || st.playing) return;
+    const realIdx = st.pendingTriggers.indexOf(nextTrigger);
+    if (realIdx === -1 || st.doneNodes.includes(nextTrigger.nodeId) ||
+        (nextTrigger.waitReply && st.pendingOptions.length) || !checkCondition(nextTrigger.condition,charId)) {
+      flushTriggers(charId);
+      return;
+    }
+    st.pendingTriggers.splice(realIdx, 1);
+    if (nextTrigger.autoUnlockStart) st.started = true;
     playNode(charId, nextTrigger.nodeId);
-  }, nextTrigger.delay);
+    flushTriggers(charId);
+  }, nextTrigger.fireAt ? Math.min(nextTrigger.delay ?? 1200, Math.max(0,nextTrigger.fireAt-Date.now())) : nextTrigger.delay);
 }
 
 function flushAllTriggers() {
@@ -3943,7 +3999,7 @@ function confirmPendingClinicBeforeCh3(doneCount = 0, remainingCredits = 1) {
 }
 
 async function handleOptionClick(charId, opt) {
-  if (!gameReady || isStaggerGateActive(charId)) return;
+  if (!gameReady || staleTabLocked || saveCorruptedLocked || isStaggerGateActive(charId)) return;
   if (gameState.chapterRun) return selectChapterOption(charId,opt);
   const isChapterTransition = isChapterTransitionOption(opt);
   if (isChapterTransition && (extraChaptersFailed || !chapterIndex.has(opt.next))) {
@@ -4217,6 +4273,10 @@ async function playNode(charId, nodeId, resume = false) {
   const st = gameState.chars[charId];
   if (!node || !st) return;
 
+  if (st.playing) {
+    if (st.activeNode !== nodeId) enqueueTrigger(charId,nodeId,{allowBeforeStart:true,delay:0});
+    return;
+  }
   if ((!node.messages || node.messages.length === 0) && node.branches?.length) {
     const matched = node.branches.find((b) => checkCondition(b.condition, charId));
     if (matched?.next) return playNode(charId, matched.next);
@@ -4423,6 +4483,7 @@ async function playNode(charId, nodeId, resume = false) {
   saveGame();
   renderChatList();
   renderActionBar();
+  flushTriggers(charId);
   if (activeCharId === charId) renderOptions(charId);
 
   if (node.ending) {
@@ -4614,6 +4675,11 @@ debugModal.addEventListener("click", (e) => {
 });
 
 // ====== 启动初始化 ======
+async function fetchStory(url) {
+  const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout?.(30000);
+  return fetch(url,signal ? {signal} : {});
+}
+
 async function init() {
   history.replaceState({ view: "list" }, "");
   applyThemeByTime();
@@ -4640,7 +4706,7 @@ async function init() {
   adoptedConcurrentMigration = false;
   preMigrationAdoptedDiskRaw = null;
   try {
-    const res = await fetch(`story.json?v=${APP_ASSET_VERSION}`);
+    const res = await fetchStory(`story.json?v=${APP_ASSET_VERSION}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     storyData = await res.json();
     baseStoryCharIds = Object.keys(storyData.characters || {});
@@ -4687,7 +4753,7 @@ async function init() {
     for (const [key,id] of Object.entries(chapterContacts)) storyData.characters[id].name = gameState.names[key];
     try {
       loadingLabel = "第 3–5 章扩展剧情 (story_ch3_5.json)";
-      const extra = await fetch(`story_ch3_5.json?v=${APP_ASSET_VERSION}`);
+      const extra = await fetchStory(`story_ch3_5.json?v=${APP_ASSET_VERSION}`);
       if (!extra.ok) throw new Error(`HTTP ${extra.status}`);
       installChapters(await extra.json());
       extraChaptersFailed = false;
@@ -5524,6 +5590,22 @@ function healLegacyStuckSaves(interruptedNodes = []) {
     });
   }
 
+  // Older saves can retain the Hexuan question after losing the overtime flag.
+  // Recover only from the recorded decision (timeout uses the caught overtime path).
+  if (!gameState.chapterRun && !gameState.flags.lq_overtime && !gameState.flags.lq_no_overtime) {
+    const hx = gameState.chars.hexuan;
+    const boss = gameState.chars.linqing;
+    const wg = gameState.chars.work_group;
+    if (hx?.pendingOptions?.some(o=>o.next==="hx_02_ok" || o.next==="hx_02_overtime")) {
+      const accepted = boss.doneNodes.some(k=>k==="lq_01_overtime" || k==="lq_01_caught") ||
+        wg.doneNodes.includes("wg_done_ok") || wg.doneNodes.includes("wg_timeout");
+      const declined = boss.doneNodes.includes("lq_01_refuse") || wg.doneNodes.includes("wg_done_refuse");
+      if (accepted || declined) {
+        gameState.flags[accepted ? "lq_overtime" : "lq_no_overtime"] = true;
+        hx.pendingOptions = storyData.characters.hexuan.nodes.hx_02.options;
+      }
+    }
+  }
   // Ch1-2 structural consistency checks (F1, F2)
   ensureOpeningNodeConsistency(interruptedNodes);
   ensureCh2ProgressionConsistency(interruptedNodes);
@@ -5649,7 +5731,30 @@ function chapterEffects(entry, owner) {
 }
 
 const chapterIndex = new Map();
+// Automatic routes must terminate at an input. Verify before mutating the live story.
+function checkAutomaticRoutes(nodes) {
+  const done = new Set(), active = new Set();
+  function visit(key) {
+    if (done.has(key)) return;
+    if (active.has(key)) throw Error("剧情自动跳转形成循环 " + key);
+    const node = nodes.get(key);
+    if (!node) throw Error("找不到剧情节点 " + key);
+    if (node.options?.length || node.addAction || node.resolveChapter5) return;
+    active.add(key);
+    for (const branch of node.branches || []) visit(branch.next);
+    if (node.next) visit(node.next);
+    if (!node.next && !node.branches?.some(b => !b.condition)) throw Error("缺少默认剧情出口 " + key);
+    active.delete(key);
+    done.add(key);
+  }
+  for (const key of nodes.keys()) visit(key);
+}
+
 function installChapters(extra) {
+  checkAutomaticRoutes(new Map([
+    ...Object.entries(extra.routes),
+    ...Object.values(extra.characters).flatMap(c=>Object.entries(c.nodes))
+  ]));
   for (const [id, extension] of Object.entries(extra.characters)) {
     const cfg = storyData.characters[id] ??= {...extension, avatar:extension.avatar || storyData.characters.work_group.avatar};
     Object.assign(cfg.nodes,extension.nodes);
@@ -5746,7 +5851,10 @@ function offerChapterOptions(id,options) {
 }
 function stageChapter(id,resume=false) {
   const run = gameState.chapterRun;
+  const visited = new Set();
   while (id) {
+    if (visited.has(id) || !chapterIndex.has(id)) throw Error("剧情路由循环或节点不存在 "+id);
+    visited.add(id);
     const {charId,node} = chapterIndex.get(id);
     run.id = id;
     const tlRank = getChapterNodeTimelineRank(id);
@@ -5782,6 +5890,39 @@ function stageChapter(id,resume=false) {
 }
 
 let activeChatBatchMaxDelayMs = 0;
+// Keep the staged result in memory. Retry only persistence, never the effects or payment.
+function offerChapterRetry(retry) {
+  if (staleTabLocked || saveCorruptedLocked) return;
+  let mask = document.getElementById("vn-save-retry");
+  if (!mask) {
+    mask = document.createElement("div");
+    mask.id = "vn-save-retry";
+    mask.className = "vn-modal-mask";
+    document.body.appendChild(mask);
+  }
+  mask.classList.remove("hidden");
+  mask.innerHTML = `
+    <div class="vn-name-card" role="alertdialog" aria-modal="true">
+      <h3>剧情进度尚未保存</h3>
+      <p>请检查浏览器存储空间，或关闭占用存档的其他标签页。重试不会重复扣款。重新加载会放弃未保存的操作。</p>
+      <div class="vn-name-actions">
+        <button class="vn-btn vn-btn-ghost" id="vnReloadSave">重新加载</button>
+        <button class="vn-btn vn-btn-primary" id="vnRetrySave">重试保存</button>
+      </div>
+    </div>`;
+  document.getElementById("vnReloadSave").onclick = () => location.reload();
+  const button = document.getElementById("vnRetrySave");
+  button.onclick = async () => {
+    if (button.disabled || staleTabLocked || saveCorruptedLocked) return;
+    button.disabled = true;
+    try {
+      if (await retry() || staleTabLocked || saveCorruptedLocked) mask.classList.add("hidden");
+      else button.textContent = "保存仍失败，再次重试";
+    } finally { button.disabled = false; }
+  };
+  button.focus?.();
+}
+
 function updateChapter(change) {
   const shouldDeferAsyncRender = !isInitializing && gameReady && (hasWebLocks() || hasIndexedDB());
   inChapterUpdate = true;
@@ -5832,7 +5973,7 @@ function updateChapter(change) {
       if (!gameState.chapterRun.endingModalDismissed && !staleTabLocked) showChapterEnding();
       return true;
     }
-    const waiting = Object.keys(gameState.chars).filter(id=>gameState.chars[id].pendingOptions.length);
+    const waiting = Object.keys(storyData.characters).filter(id=>gameState.chars[id]?.pendingOptions?.length);
     const current = chapterIndex.get(gameState.chapterRun.id);
     const notice = !current.charId && current.node.messages?.find(m=>m.type==="notice");
     if (notice) showToast(formatTextWithTime(notice.text));
@@ -5847,17 +5988,16 @@ function updateChapter(change) {
     finalizeChapterRender(true);
     return Promise.resolve(true);
   }
-  if (!shouldDeferAsyncRender) {
-    const ok = commitSaveSync();
-    finalizeChapterRender(ok);
-    return Promise.resolve(ok);
+  function persist() {
+    if (!shouldDeferAsyncRender) return Promise.resolve(finalizeChapterRender(commitSaveSync()));
+    chapterCommitInFlight = true;
+    return saveGame().then(finalizeChapterRender).finally(() => {
+      chapterCommitInFlight = false;
+    });
   }
-  chapterCommitInFlight = true;
-  return saveGame().then((ok) => {
-    finalizeChapterRender(ok);
+  return persist().then(ok => {
+    if (!ok) offerChapterRetry(persist);
     return ok;
-  }).finally(() => {
-    chapterCommitInFlight = false;
   });
 }
 function archiveSkippedCh12Chats() {
@@ -5905,7 +6045,7 @@ function finishChapterStep(owner,entry) {
 }
 let choosingChapter = false;
 async function selectChapterOption(id,opt) {
-  if (choosingChapter || chapterCommitInFlight || !gameState.chars[id].pendingOptions.includes(opt)) return;
+  if (choosingChapter || chapterCommitInFlight || !gameState.chars[id].pendingOptions.includes(opt) || !checkCondition(opt.condition,id)) return;
   const neededMoney = getOptionMoneyCost(opt);
   const canOverdraft = Boolean(opt.allowOverdraft || opt.effects?.allowOverdraft || id === "baibing");
   if (neededMoney > 0 && gameState.money < neededMoney && !canOverdraft) {
@@ -5919,7 +6059,7 @@ async function selectChapterOption(id,opt) {
     if (opt.hijackText) {
       const buttons = [...optionsBar.children];
       if (opt.audio) AudioManager.playSfx(opt.audio);
-      await new Promise(done=>VN_CH35.hijackChoices(buttons,text,done));
+      if (buttons.length) await new Promise(done=>VN_CH35.hijackChoices(buttons,text,done));
     }
     await updateChapter(()=>{
       deliverMessages(id,[{sender:"me",text}]);

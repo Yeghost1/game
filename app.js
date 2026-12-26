@@ -1,6 +1,6 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "33";
+const APP_ASSET_VERSION = "34";
 const SAVE_MIGRATION_VERSION = 32;
 let gameReady = false;
 let extraChaptersFailed = false;
@@ -3372,7 +3372,7 @@ function syncUnlockedMoments(markUnread = true, opts = {}) {
 
 function isPlayerLikeEntry(u) {
   if (u === "我" || u === "{{me}}") return true;
-  if (typeof u === "string" && gameState.names?.me) {
+  if (typeof u === "string" && !u.includes("{{") && gameState.names?.me) {
     return formatTextWithTime(u) === gameState.names.me;
   }
   return false;
@@ -3705,6 +3705,92 @@ function openRecorderPreview(meta) {
   overlay.classList.add("show");
 }
 
+// These attachments contain names baked into the original JPEGs. Keep the
+// source path in history, but typeset the evidence for the current playthrough.
+function buildStoryAttachment(src) {
+  const msg = (who, text, mine = false) => `
+    <div class="shot-line${mine ? " mine" : ""}">
+      <img alt="" src="${who === "me" ? storyData.playerAvatar : storyData.characters[who].avatar}">
+      <div>${text}</div>
+    </div>`;
+  const note = text => `<p class="shot-note">${text}</p>`;
+  const rows = data => `<dl>${data.map(([key,value]) => `<dt>${key}</dt><dd>${value}</dd>`).join("")}</dl>`;
+  const expense = () => `<section class="shot-paper"><strong>栖云温泉度假村</strong>
+    <p>消费授权单 / 费用报销凭证</p>${rows([
+      ["单据编号","QY-0412-0087"], ["日期","周六"], ["客户姓名","{{boss}}"],
+      ["付款单位","公司账户（对公转账）"], ["消费项目","私人按摩出诊服务"],
+      ["房间类型","别墅套房"], ["金额","<b>¥3,000.00</b>"], ["费用类别","业务招待费"],
+      ["经办人签名","<b>{{boss}}</b>"]
+    ])}</section>`;
+  let title, body, theme = "chat";
+  switch (src) {
+    case "media/xt_boss_chat_ss.jpg":
+      title = "{{bossTitle}}";
+      body = note("周一 20:00") + msg("linqing","{{xt}}，听说你最近搬家了？") +
+        msg("linqing","新合租的室友怎么样？好处得来吗？") +
+        msg("xiaotao","还行吧，普通上班族，不怎么熟～",true) +
+        msg("linqing","是个男的吧？在哪家公司上班？方便的话发个你们小区的位置给我看看。");
+      break;
+    case "media/xt_resort_invite.jpg":
+      title = "{{bossTitle}}";
+      body = note("周五 21:30") + msg("linqing","{{xt}}，明晚周六有空吗？") +
+        msg("linqing","明晚八点，栖云温泉度假村，老规矩上门出诊。") +
+        msg("linqing",'<div class="shot-pay">⇄　¥3,000.00<br>微信转账 · 定金</div>') +
+        msg("linqing","三千定金先转你，到了联系我，别跟别人说。");
+      break;
+    case "media/ayi_warn_moments_ss.jpg":
+      title = "朋友圈";
+      theme = "post";
+      body = `<div class="shot-cover"></div><div class="shot-feed">
+        <img alt="" src="${storyData.characters.ayi.avatar}">
+        <strong>{{ayi}}</strong><p>有些账，迟早要一笔一笔算清楚。</p>
+        <img alt="倒下的棋子" src="media/moments_ay_warning.jpg">
+        <small>次周二 21:00</small><p>♡　{{boss}}，{{planner}}</p></div>`;
+      break;
+    case "media/ayi_end08_exposed_ss.jpg":
+      title = "集团审计听证群（9）";
+      body = note("周一 15:00") + note("❗ {{me}} 已被移出项目组工作权限") +
+        msg("group_audit","经核查，项目一组 {{me}} 涉嫌违规获取、传播他人聊天记录，并以此要挟同事，相关情况已记录在案。") +
+        msg("ayi","<small>{{ayi}}</small><br>我已经把情况如实向审计组说明了。") +
+        note("“{{me}}”已被移出群聊") + note("❗ 你的账号已被暂停使用企业邮箱与内部系统");
+      break;
+    case "media/ayi_counter_evidence_ss.jpg":
+      title = "{{ayi}}";
+      body = note("次周三 20:46") + msg("ayi","别以为拿那张返点截图就能一直压着我。") +
+        `<div class="shot-inset">${expense()}</div>` +
+        msg("me","我也留了一手。这份公款报销凭证，你要不要一起看看？",true);
+      break;
+    case "media/boss_expense_proof.jpg":
+      title = "报销凭证";
+      theme = "document";
+      body = expense();
+      break;
+    case "media/bb_tribute_receipt_3b.jpg":
+      title = "转账详情";
+      theme = "receipt";
+      body = `<div class="shot-pay">⇄　转账给 {{bb}}</div><strong>¥500.00</strong>
+        ${note("对方已收款")}${rows([["转账说明","情绪失控违约罚金 / 诚意押金"],["付款方","{{me}}"],
+          ["收款方","{{bb}}"],["转账时间","次周二 22:30:48"],["收款时间","次周二 22:31:05"],
+          ["转账单号","1000 0522 3100 ********"]])}`;
+      break;
+    case "media/bb_nda_scan.jpg":
+      title = "保密协议";
+      theme = "document";
+      body = `<section class="shot-paper"><strong>私人情绪管理补充保密协议</strong>
+        ${rows([["甲方","{{bbTitle}}（{{bb}}）"],["乙方","{{me}}"]])}
+        <p>第一条　场域与内容保密</p><p>第二条　预缴费用清零确认</p>
+        <p>第三条　通讯静默与声音锚点</p><p>第四条　第三方知情限制</p><p>第五条　进阶方案准入</p>
+        <p>乙方签名　<b>{{me}}</b></p></section>`;
+      break;
+    default: return null;
+  }
+  const card = document.createElement("div");
+  card.className = "msg-image story-shot";
+  card.dataset.source = src;
+  card.innerHTML = formatTextWithTime(`<div class="shot-page ${theme}"><div class="shot-heading">${title}</div>${body}</div>`);
+  return card;
+}
+
 function openImagePreview(src) {
   let overlay = document.querySelector(".image-preview-overlay");
   if (!overlay) {
@@ -3713,8 +3799,14 @@ function openImagePreview(src) {
     overlay.addEventListener("click", () => overlay.classList.remove("show"));
     document.body.appendChild(overlay);
   }
-  overlay.innerHTML = `<img src="" alt="大图预览" />`;
-  overlay.querySelector("img").src = src;
+  const card = buildStoryAttachment(src);
+  if (card) {
+    overlay.innerHTML = "";
+    overlay.appendChild(card);
+  } else {
+    overlay.innerHTML = `<img src="" alt="大图预览" />`;
+    overlay.querySelector("img").src = src;
+  }
   overlay.classList.add("show");
 }
 
@@ -3724,9 +3816,9 @@ function showEndingCard(ending) {
     gameState.endings.push(ending.id);
     saveGame();
   }
-  document.getElementById("endingTitle").textContent = ending.title || "达成结局";
-  document.getElementById("endingSub").textContent = ending.subtitle || "";
-  document.getElementById("endingDesc").textContent = ending.desc || "";
+  document.getElementById("endingTitle").textContent = formatTextWithTime(ending.title || "达成结局");
+  document.getElementById("endingSub").textContent = formatTextWithTime(ending.subtitle || "");
+  document.getElementById("endingDesc").textContent = formatTextWithTime(ending.desc || "");
   endingModal.classList.add("show");
 }
 
@@ -4143,11 +4235,15 @@ function createMessageNode(item, charId, animate = false) {
       if (!item.src) {
         contentHost.appendChild(makeImgPh());
       } else {
-        const img = document.createElement("img");
-        img.className = "msg-image";
-        img.src = item.src;
-        img.onload = () => scrollToBottom(false);
-        img.onerror = () => img.replaceWith(makeImgPh());
+        const card = buildStoryAttachment(item.src);
+        const img = card || document.createElement("img");
+        if (!card) {
+          img.className = "msg-image";
+          img.alt = formatTextWithTime(item.placeholder || "图片");
+          img.onload = () => scrollToBottom(false);
+          img.onerror = () => img.replaceWith(makeImgPh());
+          img.src = item.src;
+        }
         img.addEventListener("click", () => {
           if (item.src === "media/bb_nda_scan.jpg") {
             openNdaAgreementModal({ readOnly: true });
@@ -5404,16 +5500,18 @@ async function init() {
     gameState.chapterRun = saved?.chapterRun;
     if (!saved) await new Promise(resolve => VN_CH35.openNameSetupModal(gameState, resolve));
     gameState.names = VN_CH35.buildNameMap(saved?.names || gameState.names);
-    const originals = VN_CH35.buildNameMap();
-    const pattern = /陈默|林清|何璇|阿艺|小桃|白冰|林总|白医生|小璇/g;
-    const rename = value => {
-      if (typeof value === "string") return value.startsWith("data:") ? value :
-        value.replace(pattern, name => gameState.names[Object.keys(originals).find(key => originals[key] === name)] || name);
-      if (value && typeof value === "object") for (const key in value) value[key] = rename(value[key]);
-      return value;
-    };
-    rename(storyData);
-    for (const [key,id] of Object.entries(chapterContacts)) storyData.characters[id].name = gameState.names[key];
+    document.getElementById("globalPlayerName").textContent = gameState.names.me;
+    // Resolve display labels once. IDs, conditions and media paths stay independent of names.
+    for (const cfg of Object.values(storyData.characters)) {
+      cfg.name = formatTextWithTime(cfg.name);
+      for (const member of Object.values(cfg.members || {})) {
+        member.name = formatTextWithTime(member.name);
+        const initial = Array.from(member.name).pop();
+        if (member.avatar?.includes("{{initial}}")) {
+          member.avatar = member.avatar.replace("{{initial}}", encodeURIComponent(initial));
+        }
+      }
+    }
     try {
       loadingLabel = "第 3–5 章扩展剧情 (story_ch3_5.json)";
       const extra = await fetchStory(`story_ch3_5.json?v=${APP_ASSET_VERSION}`);

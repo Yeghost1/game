@@ -705,12 +705,12 @@
       "startNode": "wg_01",
       "members": {
         "xiaowang": {
-          "name": "策划-小王",
-          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%237F8C8D'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E王%3C/text%3E%3C/svg%3E"
+          "name": "策划-{{planner}}",
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%237F8C8D'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E{{initial}}%3C/text%3E%3C/svg%3E"
         },
         "colleague_a": {
-          "name": "设计-小赵",
-          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%235B7FA6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E赵%3C/text%3E%3C/svg%3E"
+          "name": "设计-{{designer}}",
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%235B7FA6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E{{initial}}%3C/text%3E%3C/svg%3E"
         }
       },
       "nodes": {
@@ -1000,7 +1000,7 @@
               "text": "【接下外勤 + 拼单买杯奶茶喘口气】（花费¥35，压力-5）",
               "cost": 35,
               "costTitle": "拼单喜茶",
-              "sendText": "收到{{bossTitle}}，下午过去盯。小王算我一杯少冰！",
+              "sendText": "收到{{bossTitle}}，下午过去盯。{{planner}}算我一杯少冰！",
               "effects": {
                 "stress": -5
               },
@@ -1032,7 +1032,7 @@
         }
       },
       "memberAvatars": {
-        "小王": "media/avatar_xiaowang.png"
+        "xiaowang": "media/avatar_xiaowang.png"
       }
     },
     "family_group": {
@@ -1041,16 +1041,16 @@
       "isGroup": true,
       "avatar": "media/avatar_group_family.png",
       "initialUnread": 2,
-      "initialPreview": "老妈: {{gfNick}}是不是毕业了？什么时候带回家吃顿饭呀",
+      "initialPreview": "{{mom}}: {{gfNick}}是不是毕业了？什么时候带回家吃顿饭呀",
       "startNode": "fg_01",
       "members": {
         "mom": {
-          "name": "老妈",
-          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23E74C3C'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E妈%3C/text%3E%3C/svg%3E"
+          "name": "{{mom}}",
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23E74C3C'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E{{initial}}%3C/text%3E%3C/svg%3E"
         },
         "aunt": {
-          "name": "二姑",
-          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%239B59B6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E姑%3C/text%3E%3C/svg%3E"
+          "name": "{{aunt}}",
+          "avatar": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%239B59B6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='white'%3E{{initial}}%3C/text%3E%3C/svg%3E"
         }
       },
       "nodes": {
@@ -1106,7 +1106,7 @@
             {
               "type": "text",
               "sender": "mom",
-              "text": "看你最近朋友圈都不发了，是不是在外面吃苦了？妈给你转 300 块钱买点水果补补。"
+              "text": "看你最近朋友圈都不发了，是不是在外面吃苦了？我给你转 300 块钱买点水果补补。"
             },
             {
               "type": "transfer",
@@ -1126,16 +1126,16 @@
           ],
           "options": [
             {
-              "text": "【谢谢老妈，顺口敷衍催婚】（点击上方转账卡片收款+¥300，压力+8）",
-              "sendText": "谢谢妈，我俩都挺好的，你们别操心啦。",
+              "text": "【谢谢{{mom}}，顺口敷衍催婚】（点击上方转账卡片收款+¥300，压力+8）",
+              "sendText": "谢谢{{mom}}，我俩都挺好的，你们别操心啦。",
               "next": "fg_02"
             }
           ]
         }
       },
       "memberAvatars": {
-        "老妈": "media/avatar_mom.png",
-        "二姨": "media/avatar_aunt.png"
+        "mom": "media/avatar_mom.png",
+        "aunt": "media/avatar_aunt.png"
       }
     },
     "media_group": {
@@ -1166,7 +1166,7 @@
             {
               "type": "text",
               "sender": "linqing",
-              "text": "岗位的事我跟老周打过招呼了，简历和作品集发群里，我这两天抽空帮你把把关。"
+              "text": "岗位的事我跟{{zhou}}打过招呼了，简历和作品集发群里，我这两天抽空帮你把把关。"
             },
             {
               "type": "text",
@@ -1242,7 +1242,7 @@
             {
               "type": "text",
               "sender": "linqing",
-              "text": "好消息，老周那边终面过了，今晚有个欢迎小聚，我带{{gfNick}}去认认人。你晚上华盛的结案报告记得九点前发我。"
+              "text": "好消息，{{zhou}}那边终面过了，今晚有个欢迎小聚，我带{{gfNick}}去认认人。你晚上华盛的结案报告记得九点前发我。"
             },
             {
               "type": "text",
@@ -1264,7 +1264,7 @@
             },
             {
               "text": "【硬刚：说报告明天交，今晚我亲自陪她去】（{{boss}}好感-10，纯爱底线）",
-              "sendText": "报告我明早交，今晚{{gfNick}}拿到 offer 我怎么也得陪她一起去敬老周一杯。",
+              "sendText": "报告我明早交，今晚{{gfNick}}拿到 offer 我怎么也得陪她一起去敬{{zhou}}一杯。",
               "effects": {
                 "charId": "linqing",
                 "affection": -10,
@@ -1339,7 +1339,7 @@
       }
     },
     "linqing": {
-      "name": "林清",
+      "name": "{{boss}}",
       "role": "老板",
       "avatar": "media/avatar_linqing.png",
       "cover": "url('media/cover_linqing.jpg') center/cover no-repeat",
@@ -1625,7 +1625,7 @@
       }
     },
     "hexuan": {
-      "name": "何璇",
+      "name": "{{gf}}",
       "role": "女友",
       "avatar": "media/avatar_hexuan.png",
       "cover": "url('media/cover_hexuan.jpg') center/cover no-repeat",
@@ -2070,7 +2070,7 @@
             },
             {
               "type": "text",
-              "text": "今晚咱俩在家点外卖吃吧！刚才{{bossTitle}}发消息夸我作品集改得不错，还说周五想约老周一起吃顿饭。"
+              "text": "今晚咱俩在家点外卖吃吧！刚才{{bossTitle}}发消息夸我作品集改得不错，还说周五想约{{zhou}}一起吃顿饭。"
             },
             {
               "type": "text",
@@ -2122,7 +2122,7 @@
       }
     },
     "ayi": {
-      "name": "阿艺",
+      "name": "{{ayi}}",
       "role": "同事",
       "avatar": "media/avatar_ayi.png",
       "cover": "url('media/cover_ayi.jpg') center/cover no-repeat",
@@ -2207,7 +2207,7 @@
             },
             {
               "type": "recall",
-              "text": "老周，上个月那笔三万的渠道返点别走我这张卡，{{boss}}最近在查账",
+              "text": "{{zhou}}，上个月那笔三万的渠道返点别走我这张卡，{{boss}}最近在查账",
               "stay": 5000,
               "screenshotFlag": "ayi_evidence",
               "screenshotToast": "已截图保存返点证据！第二章将解锁拿捏路线"
@@ -2525,7 +2525,7 @@
       }
     },
     "xiaotao": {
-      "name": "小桃",
+      "name": "{{xt}}",
       "role": "技师",
       "avatar": "media/avatar_xiaotao.png",
       "cover": "url('media/cover_xiaotao.jpg') center/cover no-repeat",
@@ -2820,7 +2820,7 @@
       }
     },
     "baibing": {
-      "name": "白冰",
+      "name": "{{bb}}",
       "role": "心理医生",
       "avatar": "media/avatar_baibing.png",
       "cover": "url('media/cover_baibing.jpg') center/cover no-repeat",

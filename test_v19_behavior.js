@@ -2069,15 +2069,15 @@ registerTest("v25-r2 V07 (P1): Real end07.json & end08.json persisted system ima
   const env08 = await bootApp({ savedRaw: JSON.stringify(end08Save) });
   const r08 = vm.runInContext(`(() => {
     openChat("hexuan");
-    const hxImgs = chatBox.children.map(n => n.querySelector(".msg-image")).filter(Boolean).map(el => el.src || "");
+    const hxImgs = chatBox.children.map(n => n.querySelector(".msg-image")).filter(Boolean).map(el => el.dataset.source || el.src || "");
     const hxEmpty = chatBox.children.filter(el => (el.className || "").includes("system-notice") && !(el.textContent || "").trim()).length;
     openChat("group_audit");
-    const gaImgs = chatBox.children.map(n => n.querySelector(".msg-image")).filter(Boolean).map(el => el.src || "");
+    const gaImgs = chatBox.children.map(n => n.querySelector(".msg-image")).filter(Boolean).map(el => el.dataset.source || el.src || "");
     const gaEmpty = chatBox.children.filter(el => (el.className || "").includes("system-notice") && !(el.textContent || "").trim()).length;
     return { hxImgs, hxEmpty, gaImgs, gaEmpty };
   })()`, env08.ctx);
-  assert(r08.hxImgs.some(s => s.includes("ayi_end08_exposed_ss.jpg")), `end08.json hexuan chat must render <img>, got ${JSON.stringify(r08.hxImgs)}`);
-  assert(r08.gaImgs.some(s => s.includes("ayi_end08_exposed_ss.jpg")), `end08.json group_audit chat must render <img>, got ${JSON.stringify(r08.gaImgs)}`);
+  assert(r08.hxImgs.some(s => s.includes("ayi_end08_exposed_ss.jpg")), `end08.json hexuan chat must render evidence attachment, got ${JSON.stringify(r08.hxImgs)}`);
+  assert(r08.gaImgs.some(s => s.includes("ayi_end08_exposed_ss.jpg")), `end08.json group_audit chat must render evidence attachment, got ${JSON.stringify(r08.gaImgs)}`);
   assert.strictEqual(r08.hxEmpty, 0, "end08.json hexuan chat must have 0 empty .system-notice");
   assert.strictEqual(r08.gaEmpty, 0, "end08.json group_audit chat must have 0 empty .system-notice");
 });
@@ -4890,6 +4890,74 @@ registerTest("v31: a partially completed hub still offers newly unlocked actions
   assert(!env.run('gameState.pendingActions.includes("act_morning_0")'));
 });
 
+
+async function namedRun34() {
+  const env = await bootApp();
+  const run = code => vm.runInContext(code, env.ctx);
+  const names = {
+    me:"唐越", gf:"杨岚", boss:"欧阳桐", ayi:"夏莉", bb:"顾含", xt:"陶雨",
+    planner:"胡松", designer:"纪琳", mom:"母上", aunt:"姑姑", zhou:"齐叔", li:"婷婷"
+  };
+  for (const [key, value] of Object.entries(names)) {
+    const field = run(`document.getElementById("nm-${key}")`);
+    field.value = value;
+    field.oninput({isComposing:false});
+  }
+  assert.equal(run('document.getElementById("nm-bb-title").placeholder'), "顾医生");
+  run('document.getElementById("nm-bb-title").value = "顾大夫"');
+  run('document.getElementById("nm-confirm-btn").onclick()');
+  await env.clock.advance(20);
+  assert.equal(run("gameReady"), true);
+  return {run, env, names:{...names, gfNick:"小岚", bossTitle:"欧阳总", bbTitle:"顾大夫"}};
+}
+
+registerTest("v34: all setup fields persist and older saves keep their main cast", async () => {
+  const {run, env, names} = await namedRun34();
+  const savedRaw = env.store.get("wechat_vn_save_v7");
+  assert.deepStrictEqual(JSON.parse(savedRaw).names, names);
+  assert.equal(run('document.getElementById("globalPlayerName").textContent'),names.me);
+  const loaded = await bootApp({savedRaw});
+  assert.deepStrictEqual(JSON.parse(vm.runInContext("JSON.stringify(gameState.names)", loaded.ctx)), names);
+  const old = JSON.parse(savedRaw);
+  for (const key of ["planner","designer","mom","aunt","zhou","li"]) delete old.names[key];
+  const legacy = await bootApp({savedRaw:JSON.stringify(old)});
+  assert(vm.runInContext('gameReady && gameState.names.zhou === "老周" && gameState.names.bbTitle === "顾大夫" && storyData.characters.linqing.name === "欧阳桐"', legacy.ctx));
+});
+
+registerTest("v34: members, avatars, group replies, evidence and comments use role keys", async () => {
+  const {run} = await namedRun34();
+  for (const [group, key, name] of [["work_group","xiaowang","策划-胡松"],["work_group","colleague_a","设计-纪琳"],
+      ["family_group","mom","母上"],["family_group","aunt","姑姑"]]) {
+    const sender = run(`resolveSender(storyData.characters.${group},"${key}")`);
+    assert.equal(sender.name, name);
+    assert(decodeURIComponent(sender.avatar).includes(">"+name.slice(-1)+"<"));
+  }
+  assert(run('gameState.chars.family_group.lastMsg.includes("母上: 小岚")'));
+  assert(run('formatTextWithTime(storyData.characters.work_group.nodes.wg_ch2_tue.options[0].sendText).includes("欧阳总，下午过去盯。胡松")'));
+  assert(run('formatTextWithTime(storyData.characters.ayi.nodes.ay_01.messages[2].text).includes("齐叔，")'));
+  assert(run('formatTextWithTime(JSON.stringify(storyData.actions.act_c3a_sat_ayi_dom)).includes("齐叔，")'));
+  assert(run('storyData.characters.xiaotao.moments.some(m => m.comments?.some(c => formatTextWithTime(c.user) === "美甲店-婷婷"))'));
+});
+
+registerTest("v34: stage speakers, all eight personalized attachments and ending text", async () => {
+  const {run} = await namedRun34();
+  const speakers = run('["act_c3a_sat_hx_cafe_pure","act_c4_sat_resort_evidence"].flatMap(id => normalizeCutsceneSteps(storyData.actions[id]).map(s => formatTextWithTime(s.speaker)))');
+  for (const name of ["欧阳桐","唐越","陶雨","杨岚"]) assert(speakers.includes(name));
+  const cards = run('Array.from(chapterMedia).map(src=>buildStoryAttachment(src)?.innerHTML).filter(Boolean)');
+  assert.equal(cards.length,8);
+  assert(!/陈默|林总|小桃|老周|小王|白冰|阿艺|林清|[{]{2}/.test(cards.join("")));
+  for (const name of ["欧阳桐","唐越","欧阳总","陶雨","夏莉","胡松","顾含","顾大夫"]) assert(cards.some(html => html.includes(name)));
+  assert(run('formatTextWithTime(storyData.endings["END-06A"].summary).includes("欧阳桐")'));
+});
+
+registerTest("v34: same names do not merge likes, entered names cannot inject templates", async () => {
+  const {run} = await namedRun34();
+  run('gameState.names.ayi = gameState.names.me');
+  assert(run('isPlayerLikeEntry("{{me}}") && !isPlayerLikeEntry("{{ayi}}")'));
+  assert.equal(run('VN_CH35.buildNameMap({me:"{{boss}}"}).me'),"boss");
+  assert.equal(run('VN_CH35.buildNameMap({mom:"   "}).mom'),"老妈");
+  assert.equal(run('VN_CH35.buildNameMap({boss:"小桃",xt:"林清"}).boss'),"小桃");
+});
 
 async function runTests() {
   const total = registeredTests.length;

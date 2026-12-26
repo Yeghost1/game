@@ -33,24 +33,32 @@ window.VN_CH35 = (() => {
     return chars.length ? chars[chars.length - 1] : "";
   }
 
+  // The same keys drive setup, story templates, and save restoration.
+  const mainFields = [
+    ["me", "你的名字", "陈默"], ["gf", "女友", "何璇"],
+    ["boss", "老板", "林清"], ["ayi", "同事", "阿艺"],
+    ["xt", "技师 / 室友", "小桃"], ["bb", "心理医生", "白冰"]
+  ];
+  const supportingFields = [
+    ["planner", "工作群 · 策划", "小王"], ["designer", "工作群 · 设计", "小赵"],
+    ["mom", "家族群 · 母亲", "老妈"], ["aunt", "家族群 · 姑姑", "二姑"],
+    ["zhou", "渠道联系人", "老周"], ["li", "美甲店店员", "小梨"]
+  ];
+  const titleFields = [
+    ["gfNick", "女友昵称", n => `小${lastCodePoint(n.gf)}`],
+    ["bossTitle", "老板敬称", n => `${extractSurname(n.boss)}总`],
+    ["bbTitle", "医生敬称", n => `${extractSurname(n.bb)}医生`]
+  ];
+  const nameFields = [...mainFields, ...supportingFields, ...titleFields];
+
   function buildNameMap(raw = {}) {
-    const clean = (v, fallback) => {
-      if (typeof v !== "string" || !v.trim()) return fallback;
-      const sanitized = v.trim().replace(/[<>&"']/g, "");
-      const sliced = Array.from(sanitized).slice(0, 12).join("");
-      return sliced || fallback;
-    };
-    const names = {
-      me:   clean(raw.me, "陈默"),
-      boss: clean(raw.boss, "林清"),
-      gf:   clean(raw.gf, "何璇"),
-      ayi:  clean(raw.ayi, "阿艺"),
-      xt:   clean(raw.xt, "小桃"),
-      bb:   clean(raw.bb, "白冰")
-    };
-    names.bossTitle = clean(raw.bossTitle, `${extractSurname(names.boss)}总`);
-    names.gfNick    = clean(raw.gfNick, `小${lastCodePoint(names.gf)}`);
-    names.bbTitle   = clean(raw.bbTitle, `${extractSurname(names.bb)}医生`);
+    const names = {};
+    for (const [key, , fallback] of nameFields) {
+      const v = raw?.[key];
+      const clean = typeof v === "string" ? v.replace(/[<>&"'{}\u0000-\u001f\ud800-\udfff]/gu, "").trim() : "";
+      names[key] = Array.from(clean).slice(0, 12).join("") ||
+        (typeof fallback === "function" ? fallback(names) : fallback);
+    }
     return names;
   }
 
@@ -65,52 +73,67 @@ window.VN_CH35 = (() => {
   }
 
   function openNameSetupModal(gameState, onConfirm) {
+    const idFor = key => "nm-" + key.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
+    const input = key => document.getElementById(idFor(key));
+    const fields = list => list.map(([key, label, fallback]) => `
+      <div class="vn-name-field">
+        <label for="${idFor(key)}">${label}</label>
+        <input id="${idFor(key)}" type="text" autocomplete="off" spellcheck="false"
+               placeholder="${typeof fallback === "string" ? fallback : ""}">
+      </div>`).join("");
     let mask = document.getElementById("vn-name-modal");
     if (!mask) {
       mask = document.createElement("div");
       mask.id = "vn-name-modal";
       mask.className = "vn-modal-mask";
-      mask.innerHTML = `
-        <div class="vn-name-card">
-          <h3>微信档案初始化</h3>
-          <p>可自定义角色姓名（留空则使用默认名，敬称将自动生成）</p>
-          <div class="vn-name-grid">
-            <div class="vn-name-field"><label>你的名字</label><input id="nm-me" placeholder="陈默"></div>
-            <div class="vn-name-field"><label>老板</label><input id="nm-boss" placeholder="林清"></div>
-            <div class="vn-name-field"><label>女友</label><input id="nm-gf" placeholder="何璇"></div>
-            <div class="vn-name-field"><label>同事</label><input id="nm-ayi" placeholder="阿艺"></div>
-            <div class="vn-name-field"><label>技师 / 室友</label><input id="nm-xt" placeholder="小桃"></div>
-            <div class="vn-name-field"><label>心理医生</label><input id="nm-bb" placeholder="白冰"></div>
-            <div class="vn-name-field"><label>老板敬称（可选）</label><input id="nm-boss-title" placeholder="自动生成，如欧阳总"></div>
-            <div class="vn-name-field"><label>女友昵称（可选）</label><input id="nm-gf-nick" placeholder="自动生成，如小璇"></div>
-            <div class="vn-name-field"><label>医生敬称（可选）</label><input id="nm-bb-title" placeholder="自动生成，如白医生"></div>
-          </div>
-          <div class="vn-name-actions">
-            <button class="vn-btn vn-btn-ghost" id="nm-default-btn">用默认名开始</button>
-            <button class="vn-btn vn-btn-primary" id="nm-confirm-btn">确认并进入</button>
-          </div>
-        </div>`;
       document.body.appendChild(mask);
     }
+    mask.innerHTML = `
+      <div class="vn-name-card" role="dialog" aria-modal="true" aria-labelledby="nm-title">
+        <header>
+          <h3 id="nm-title">设置角色姓名</h3>
+          <p>留空使用默认名。每项最多 12 个字，本局全程生效。</p>
+        </header>
+        <div class="vn-name-scroll">
+          <fieldset><legend>你和主要联系人</legend>
+            <div class="vn-name-grid">${fields(mainFields)}</div>
+          </fieldset>
+          <fieldset><legend>群友和其他角色</legend>
+            <div class="vn-name-grid">${fields(supportingFields)}</div>
+          </fieldset>
+          <fieldset><legend>昵称与敬称 <small>留空根据姓名自动生成</small></legend>
+            <div class="vn-name-grid vn-title-grid">${fields(titleFields)}</div>
+          </fieldset>
+        </div>
+        <div class="vn-name-actions">
+          <button class="vn-btn vn-btn-ghost" id="nm-default-btn">用默认名开始</button>
+          <button class="vn-btn vn-btn-primary" id="nm-confirm-btn">确认并进入</button>
+        </div>
+      </div>`;
     mask.classList.remove("hidden");
 
-    const finish = (useDefault) => {
-      const raw = useDefault ? {} : {
-        me:   document.getElementById("nm-me").value,
-        boss: document.getElementById("nm-boss").value,
-        gf:   document.getElementById("nm-gf").value,
-        ayi:  document.getElementById("nm-ayi").value,
-        xt:   document.getElementById("nm-xt").value,
-        bb:   document.getElementById("nm-bb").value,
-        bossTitle: document.getElementById("nm-boss-title")?.value || "",
-        gfNick:    document.getElementById("nm-gf-nick")?.value || "",
-        bbTitle:   document.getElementById("nm-bb-title")?.value || ""
+    const readFields = list => Object.fromEntries(list.map(([key]) => [key, input(key).value]));
+    const preview = () => {
+      const auto = buildNameMap(readFields(mainFields));
+      for (const [key] of titleFields) input(key).placeholder = auto[key];
+    };
+    for (const [key] of nameFields) {
+      const field = input(key);
+      const update = () => {
+        const chars = Array.from(field.value);
+        if (chars.length > 12) field.value = chars.slice(0, 12).join("");
+        preview();
       };
-      gameState.names = buildNameMap(raw);
+      field.oninput = e => { if (!e.isComposing) update(); };
+      field.oncompositionend = update;
+    }
+    preview();
+    const finish = useDefault => {
+      if (mask.classList.contains("hidden")) return;
+      gameState.names = buildNameMap(useDefault ? {} : readFields(nameFields));
       mask.classList.add("hidden");
       if (typeof onConfirm === "function") onConfirm(gameState.names);
     };
-
     document.getElementById("nm-default-btn").onclick = () => finish(true);
     document.getElementById("nm-confirm-btn").onclick = () => finish(false);
   }

@@ -15,14 +15,36 @@
 }
 .vn-name-card h3 { margin: 0 0 6px; font-size: 17px; color: #fff; }
 .vn-name-card p { margin: 0 0 14px; font-size: 12px; color: #9aa0a6; }
-.vn-name-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px;
+#vn-name-modal .vn-name-card {
+  box-sizing: border-box; display: flex; flex-direction: column;
+  max-height: min(92dvh, 100%); padding: 0; overflow: hidden;
 }
-.vn-name-field label { display: block; font-size: 11px; color: #9aa0a6; margin-bottom: 4px; }
+#vn-name-modal header { padding: 18px 18px 14px; }
+#vn-name-modal h3 { font-size: 19px; }
+#vn-name-modal p { margin: 0; color: #b6bdc8; line-height: 1.5; }
+.vn-name-scroll {
+  overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 14px;
+  scrollbar-width: thin; scrollbar-color: #505563 transparent;
+}
+.vn-name-scroll fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
+.vn-name-scroll fieldset + fieldset { margin-top: 16px; }
+.vn-name-scroll legend { padding: 0; color: #61d99c; font-weight: 600; font-size: 14px; }
+.vn-name-scroll small { margin-left: 5px; font-weight: 400; color: #aab1bd; }
+.vn-name-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px 12px; margin-top: 9px; }
+.vn-title-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.vn-name-field label { display: block; font-size: 12px; color: #c5cbd4; margin-bottom: 4px; }
 .vn-name-field input {
-  width: 100%; box-sizing: border-box;
-  background: #101216; border: 1px solid #303644; border-radius: 6px;
-  color: #fff; padding: 7px 9px; font-size: 13px;
+  width: 100%; min-width: 0; box-sizing: border-box;
+  background: #101216; border: 1px solid #373c46; border-radius: 7px;
+  color: #fff; padding: 7px 9px; font-size: 16px;
+}
+.vn-name-field input::placeholder { color: #929aa7; }
+.vn-name-field input:focus { outline: 2px solid #07c160; outline-offset: -2px; }
+#vn-name-modal .vn-name-actions { padding: 12px 18px; border-top: 1px solid #303644; }
+#vn-name-modal .vn-btn { min-height: 42px; padding: 8px 4px; font-size: 14px; }
+@media (max-height: 470px) {
+  #vn-name-modal header { padding: 8px 16px; }
+  #vn-name-modal .vn-name-actions { padding: 6px 16px; }
 }
 .vn-name-actions { display: flex; gap: 10px; }
 .vn-btn {

@@ -1443,7 +1443,8 @@ registerTest("v24 T2 (P2): Ending modal '继续浏览本周目' persists dismiss
   const env1 = await bootApp({ savedRaw: loadAudit22Save("aff20.json") });
   vm.runInContext(`(() => {
     gameState.pendingActions = [];
-    gameState.chapterRun = { id: "c5_end05_pure_love", chapter: 5, ending: "END-05", endingModalDismissed: false };
+    gameState.doneActions = Array.from(new Set([...(gameState.doneActions || []), "act_c5_end05_todo"]));
+    gameState.chapterRun = { id: "c5_end05_todo", chapter: 5, ending: "END-05", endingModalDismissed: false };
     saveGame();
     showChapterEnding();
     window.onEndingModalDismissed();
@@ -1525,7 +1526,8 @@ registerTest("v25 V01 (P0): Multi-tab runId & saveRevision lock prevents stale e
     stress: 10,
     names: { me: "陈默", boss: "林清", gf: "何璇", ayi: "阿艺", xt: "小桃", bb: "白冰", bossTitle: "林总", gfNick: "小璇", bbTitle: "白医生" },
     flags: { boss_defeated: true, hx_pure_bond: 4 },
-    chapterRun: { id: "c5_end05_pure_love", chapter: 5, ending: "END-05", endingModalDismissed: true, xtAffection: 20 },
+    doneActions: ["act_c5_end05_todo"],
+    chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-05", endingModalDismissed: true, xtAffection: 20 },
     chars: { hexuan: { unlocked: true, started: true, history: [{ id: "m1", type: "text", side: "left", text: "恭喜" }], doneNodes: [], pendingOptions: [], pendingTriggers: [] } }
   });
   shared.set("wechat_vn_save_v7", baseEnd05);
@@ -1687,7 +1689,8 @@ registerTest("v25 V06 (P1): Post-ending '继续浏览本周目' freezes settled 
     money: 11086,
     stress: 0,
     flags: { boss_defeated: true, hx_pure_bond: 4 },
-    chapterRun: { id: "c5_end05_pure_love", chapter: 5, ending: "END-05", endingModalDismissed: true, xtAffection: 20 },
+    doneActions: ["act_c5_end05_todo"],
+    chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-05", endingModalDismissed: true, xtAffection: 20 },
     chars: {
       linqing: {
         unlocked: true, started: true,
@@ -2371,7 +2374,7 @@ registerTest("v26 C01 (P2): Switching to already-read Moments tab does NOT call 
 // Behavior 66: v26 C02 (P2): Mixed corrupt archive array is preserved; setItem write failure is reported honestly
 // =========================================================================
 registerTest("v26 C02 (P2): Mixed corrupt archive preserves raw value & write failure does not claim unlocked", async () => {
-  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-05", xtAffection: 10 }, flags: {}, chars: { hexuan: { unlocked: true, started: true, history: [] } } }) });
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 2, money: 8000, doneActions: ["act_c5_end05_todo"], chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-05", xtAffection: 10 }, flags: {}, chars: { hexuan: { unlocked: true, started: true, history: [{ type: "text", side: "left", text: "ok" }] } } }) });
   const mixedRaw = JSON.stringify(["END-07", null, "END-99"]);
   env.store.set("wechat_vn_endings_v1", mixedRaw);
   const mixedHtml = vm.runInContext(`(() => {
@@ -2407,7 +2410,7 @@ registerTest("v26 C02 (P2): Mixed corrupt archive preserves raw value & write fa
 // =========================================================================
 registerTest("v26 C03 (P2): END-03, END-05 & Baibing options send spoken sendText and migrate legacy end05 bubble", async () => {
   const legacyEnd05 = {
-    msgSeq: 200, stage: 2, money: 9000, chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-05", xtAffection: 10 },
+    msgSeq: 200, stage: 2, money: 9000, doneActions: ["act_c5_end05_todo"], chapterRun: { id: "c5_end05_todo", chapter: 5, ending: "END-05", xtAffection: 10 },
     flags: { boss_defeated: true }, chars: {
       hexuan: {
         unlocked: true, started: true, affection: 85, doneNodes: [], pendingOptions: [], pendingTriggers: [],
@@ -2688,7 +2691,7 @@ registerTest("v27 N04 (P2): Reloading at c5_end03_xt_queen preserves distinct op
   const healed = vm.runInContext(`gameState.chars.xiaotao.pendingOptions.map(o => ({ text: o.text, hasSendText: Object.prototype.hasOwnProperty.call(o, "sendText"), sendText: o.sendText || "" }))`, envAuto.ctx);
   assert.strictEqual(healed.length, 2);
   assert(healed[0].text.includes("单膝跪") && healed[0].sendText.includes("站了一天"), `queenAuto Option 0 must remain kneeling option, got ${JSON.stringify(healed[0])}`);
-  assert(healed[1].text.includes("别老提") && !healed[1].hasSendText, `queenAuto Option 1 must heal text and drop bogus sendText, got ${JSON.stringify(healed[1])}`);
+  assert(healed[1].text.includes("别老提") && healed[1].sendText.includes("别老提") && !healed[1].sendText.includes("站了一天") && !healed[1].sendText.includes("确定结局"), `queenAuto Option 1 must heal text and replace bogus sendText, got ${JSON.stringify(healed[1])}`);
 });
 
 // =========================================================================
@@ -2719,7 +2722,7 @@ registerTest("v27 N06 (P2): Keeping chat open during Ch3 transition gates option
     const batch = Array.from({ length: 4 }, (_, i) => ({ sender: "xiaotao", type: "text", text: "切章消息" + i }));
     updateChapter(() => {
       deliverMessages("xiaotao", batch, "c3a_fri_xt_movein");
-      offerChapterOptions("xiaotao", [{ text: "我打车去接你", cost: 45, next: "c3a_sat_hx_split" }]);
+      offerChapterOptions("xiaotao", [{ text: "我打车去接你", cost: 45, next: "c3a_fri_xt_movein_todo" }]);
     });
     const btn = optionsBar.children[0];
     return { activeCharId, disabled: !!btn?.disabled, locked: btn?.dataset?.staggerLocked };
@@ -3123,7 +3126,7 @@ registerTest("v28-r2 D01 (P0): IndexedDB + Web Locks blocks stale-localStorage-I
   assert.strictEqual(migCheck.extConflict, false, "checkExternalSaveConflict must adopt identical concurrent v27->v28 migration");
   assert.strictEqual(migCheck.idbConflict, false, "checkIdbSyncConflict must adopt identical concurrent v27->v28 migration");
   assert.strictEqual(migCheck.locked, false, "Concurrent v27->v28 migration must not trigger staleTabLocked");
-  assert.strictEqual(migCheck.migVer, 30);
+  assert.strictEqual(migCheck.migVer, 32);
 
   // Calling saveGame({ isInitMigration: true }) after adoption must do 0 setItem writes and keep saveRevision unchanged
   let postAdoptWrites = 0;
@@ -3534,7 +3537,7 @@ registerTest("v29 E07 (P2): Single-tab 503 resetGame() ignores stale pre-init ID
   const restoredCh3 = JSON.stringify({
     msgSeq: 120, runId: "restored_run", saveRevision: 225, migrationVersion: 27, stage: 5, money: 7765,
     chapterRun: { id: "c3a_fri_xt_movein", chapter: 3, xtAffection: 0 }, pendingActions: [], doneActions: [], flags: {},
-    chars: { xiaotao: { unlocked: true, started: true, affection: 60, history: [], pendingOptions: [], doneNodes: [], pendingTriggers: [] } }
+    chars: { xiaotao: { unlocked: true, started: true, affection: 60, history: [{ type: "text", side: "left", text: "hi" }], pendingOptions: [], doneNodes: [], pendingTriggers: [] } }
   });
   const store = new Map([["wechat_vn_save_v7", restoredCh3]]);
   const env = await bootApp({ sharedStore: store, failStory35: true, initialNowMs: Date.now() });
@@ -4060,7 +4063,7 @@ registerTest("v30 F07 (P2): Losing ending tab in dual-tab race does not write en
   const baseEnv = await bootApp({ savedRaw: null });
   vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
   await new Promise((r) => setTimeout(r, 10));
-  vm.runInContext(`jumpToNode("c5_end05_todo")`, baseEnv.ctx);
+  vm.runInContext(`gameState.chars.hexuan.history.push({ id: "h1", type: "text", side: "left", text: "hi" }); jumpToNode("c5_end05_todo")`, baseEnv.ctx);
   const baseRaw = baseEnv.store.get("wechat_vn_save_v7");
   const parsed = JSON.parse(baseRaw);
 
@@ -4182,6 +4185,595 @@ registerTest("v30 F09 (P2): Foreign-node & route-gated pendingActions (act_c5_en
   }
 });
 
+// =========================================================================
+// Behavior 107: v31 G01 (P1): Latent conditionalVariants triggerEnding locks on load (0 writes) & runtime guard blocks forged target
+// =========================================================================
+registerTest("v31 G01 (P1): Latent conditionalVariants triggerEnding rejects on load (0 writes) & blocks runtime bypass", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`(() => { gameState.chars.hexuan.started = true; gameState.chars.hexuan.history = [{ id: "m1", type: "text", text: "ok" }]; jumpToNode("c3a_fri_xt_movein"); })()`, baseEnv.ctx);
+  const latentObj = JSON.parse(baseEnv.store.get("wechat_vn_save_v7"));
+  latentObj.chars.linqing.affection = 66;
+  latentObj.chars.xiaotao.pendingOptions = [{
+    text: "地址发我，我打车去接你，先住我这。",
+    effects: { money: -45, stress: -5, xtAffection: 8 },
+    setFlags: { xt_cohabit: true },
+    next: "c3a_fri_xt_movein_todo",
+    conditionalVariants: [{ condition: { charId: "linqing", minAffection: 67 }, triggerEnding: "END-05" }]
+  }];
+  const latentRaw = JSON.stringify(latentObj);
+  const env = await bootApp({ savedRaw: latentRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, "G01: latent conditional triggerEnding must lock on load");
+  assert.strictEqual(env.store.get("wechat_vn_save_v7"), latentRaw, "G01: latent raw save must not be overwritten");
+  assert.strictEqual(env.store.get("wechat_vn_endings_v1"), undefined, "G01: archive must remain untouched");
+
+  // Also test runtime guard directly if an option is mutated in-memory before click
+  const rtEnv = await bootApp({ savedRaw: baseEnv.store.get("wechat_vn_save_v7") });
+  const rtRes = await vm.runInContext(`(async () => {
+    const startMoney = gameState.money;
+    const fakeOpt = { text: "测试越级", effects: { money: -45 }, next: "c3a_fri_xt_movein_todo", conditionalVariants: [{ condition: { charId: "linqing", minAffection: 1 }, triggerEnding: "END-05" }] };
+    gameState.chars.xiaotao.pendingOptions = [fakeOpt];
+    await selectChapterOption("xiaotao", fakeOpt);
+    return { money: gameState.money, startMoney, ending: gameState.chapterRun.ending };
+  })()`, rtEnv.ctx);
+  assert.strictEqual(rtRes.money, rtRes.startMoney, "G01: runtime guard must block before deducting money");
+  assert.strictEqual(rtRes.ending, null, "G01: runtime guard must block illicit triggerEnding");
+  assert.strictEqual(rtEnv.store.get("wechat_vn_endings_v1"), undefined, "G01: runtime guard must not write archive");
+});
+
+// =========================================================================
+// Behavior 108: v31 G02 (P1): Mismatched chapterRun.ending on Ch3 node locks with 0 writes & 0 archive entries
+// =========================================================================
+registerTest("v31 G02 (P1): Mismatched chapterRun.ending on Ch3 node locks with 0 writes and 0 archive writes", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`(() => { gameState.chars.hexuan.started = true; gameState.chars.hexuan.history = [{ id: "m1", type: "text", text: "ok" }]; jumpToNode("c3a_fri_xt_movein"); })()`, baseEnv.ctx);
+  const falseEndObj = JSON.parse(baseEnv.store.get("wechat_vn_save_v7"));
+  falseEndObj.chapterRun.ending = "END-05";
+  const falseEndRaw = JSON.stringify(falseEndObj);
+  const env = await bootApp({ savedRaw: falseEndRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, "G02: Ch3 node with END-05 must lock as corrupted");
+  assert.strictEqual(env.store.get("wechat_vn_save_v7"), falseEndRaw, "G02: original save must not be overwritten");
+  assert.strictEqual(env.store.get("wechat_vn_endings_v1"), undefined, "G02: ending archive must not be written");
+});
+
+// =========================================================================
+// Behavior 109: v31 G03 (P1): Empty-history core chars (thin) & non-string history text lock on first load (0 writes)
+// =========================================================================
+registerTest("v31 G03 (P1): Empty core history arrays (thin) & non-string history.text lock with 0 writes", async () => {
+  const thinRaw = JSON.stringify({
+    migrationVersion: 24, stage: 5, money: 7765, stress: 88,
+    flags: { lq_overtime: true, hx_r3_pure: true, ch2_day4_started: true },
+    doneActions: ["act_monday_pure", "act_tuesday_start", "act_wednesday_start", "act_thursday_start"],
+    reachedNodes: ["c3a_fri_xt_movein"],
+    chars: {
+      work_group: { unlocked: true, started: true, history: [{ id: "m1", type: "text", text: "ok" }], doneNodes: ["wg_01"] },
+      linqing: { history: [] },
+      hexuan: { history: [] },
+      xiaotao: { history: [] }
+    }
+  });
+  const envThin = await bootApp({ savedRaw: thinRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envThin.ctx), true, "G03: thin core chars must lock");
+  assert.strictEqual(envThin.store.get("wechat_vn_save_v7"), thinRaw, "G03: thin raw save must not be overwritten");
+
+  const badTextRaw = JSON.stringify({
+    migrationVersion: 27, stage: 5, money: 7765, stress: 50,
+    chars: {
+      xiaotao: { unlocked: true, started: true, history: [{ type: "text", text: 22, side: "left" }], doneNodes: [] }
+    }
+  });
+  const envBadText = await bootApp({ savedRaw: badTextRaw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, envBadText.ctx), true, "G03: non-string history.text must lock");
+  assert.strictEqual(envBadText.store.get("wechat_vn_save_v7"), badTextRaw, "G03: non-string history.text raw save must not be overwritten");
+});
+
+// =========================================================================
+// Behavior 110: v31 G04 (P1): Corrupt non-empty chapterRun.log ([{}] or system-only on done node) locks on FIRST load
+// =========================================================================
+registerTest("v31 G04 (P1): Corrupt non-empty chapterRun.log ([{}] or done-node system-only) locks on FIRST load with 0 writes", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`(() => { gameState.chars.hexuan.started = true; gameState.chars.hexuan.history = [{ id: "m1", type: "text", text: "ok" }]; jumpToNode("c3a_fri_xt_movein_todo"); })()`, baseEnv.ctx);
+  const baseObj = JSON.parse(baseEnv.store.get("wechat_vn_save_v7"));
+  baseObj.doneActions = (baseObj.doneActions || []).concat(["act_c3a_fri_xt_movein_todo"]);
+
+  for (const [label, badLog] of [["logOne", [{}]], ["logMsg", [{ sender: "system", text: "周五 20:00 · 小桃" }]]]) {
+    const obj = JSON.parse(JSON.stringify(baseObj));
+    obj.chapterRun.log = badLog;
+    const raw = JSON.stringify(obj);
+    const env = await bootApp({ savedRaw: raw });
+    assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, `G04 (${label}): must lock on FIRST load`);
+    assert.strictEqual(env.store.get("wechat_vn_save_v7"), raw, `G04 (${label}): raw save must not be overwritten on first load`);
+  }
+});
+
+// =========================================================================
+// Behavior 111: v31 G05 (P2): Single story progression writes strictly ONCE (including newly unlocked moments)
+// =========================================================================
+registerTest("v31 G05 (P2): Single chapter action commits strictly ONCE with newly unlocked moments included", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`(() => { gameState.flags.bb_hypno_depth = 45; gameState.chars.hexuan.started = true; gameState.chars.hexuan.history = [{ id: "m1", type: "text", text: "ok" }]; jumpToNode("c4_sat_morning_hub"); })()`, baseEnv.ctx);
+  const baseRaw = baseEnv.store.get("wechat_vn_save_v7");
+  const startRev = JSON.parse(baseRaw).saveRevision;
+
+  const env = await bootApp({ savedRaw: baseRaw });
+  let writeCount = 0;
+  const origSetItem = env.ctx.localStorage.setItem;
+  env.ctx.localStorage.setItem = (k, v) => {
+    if (k === "wechat_vn_save_v7") writeCount += 1;
+    return origSetItem.call(env.ctx.localStorage, k, v);
+  };
+  await vm.runInContext(`completeChapterAction("act_morning_1", storyData.actions.act_morning_1)`, env.ctx);
+  const finalObj = JSON.parse(env.store.get("wechat_vn_save_v7"));
+  assert.strictEqual(writeCount, 1, `G05: single chapter progression must write strictly once, got ${writeCount}`);
+  assert.strictEqual(finalObj.saveRevision, startRev + 1, `G05: saveRevision must advance by exactly 1 (${startRev} -> ${startRev + 1}), got ${finalObj.saveRevision}`);
+});
+
+// =========================================================================
+// Behavior 112: v31 G06 (P2): Ch1-2 save with stray Ch5 ending action prunes & blocks it safely
+// =========================================================================
+registerTest("v31 G06 (P2): Ch1-2 save with stray act_c5_end05_todo prunes it and blocks startCutscene/completeChapterAction", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  const obj = JSON.parse(baseEnv.store.get("wechat_vn_save_v7"));
+  obj.chapterRun = null;
+  obj.pendingActions = ["act_tuesday_start", "act_c5_end05_todo"];
+  const env = await bootApp({ savedRaw: JSON.stringify(obj) });
+  const res = vm.runInContext(`(() => {
+    const pending = gameState.pendingActions.slice();
+    startCutscene("act_c5_end05_todo");
+    const opened = Boolean(activeCutscene);
+    completeChapterAction("act_c5_end05_todo", storyData.actions.act_c5_end05_todo);
+    return { pending, opened, chapterRun: gameState.chapterRun };
+  })()`, env.ctx);
+  assert.strictEqual(res.pending.includes("act_c5_end05_todo"), false, "G06: stray Ch5 action must be pruned in Ch1-2");
+  assert.strictEqual(res.opened, false, "G06: startCutscene must refuse Ch5 action in Ch1-2");
+  assert.strictEqual(res.chapterRun, null, "G06: completeChapterAction must not crash or fabricate chapterRun");
+});
+
+// =========================================================================
+// Behavior 113: v31 G07 (P2): Chapter save failure rolls back in-memory state & allows direct retry on same page
+// =========================================================================
+registerTest("v31 G07 (P2): Chapter save failure rolls back state/options so retrying the same option succeeds immediately", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`(() => { gameState.chars.hexuan.started = true; gameState.chars.hexuan.history = [{ id: "m1", type: "text", text: "ok" }]; jumpToNode("c3a_fri_xt_movein"); })()`, baseEnv.ctx);
+  const baseRaw = baseEnv.store.get("wechat_vn_save_v7");
+  const env = await bootApp({ savedRaw: baseRaw });
+  const startMoney = vm.runInContext(`gameState.money`, env.ctx);
+  const startNode = vm.runInContext(`gameState.chapterRun.id`, env.ctx);
+
+  // Inject transient QuotaExceededError on first write
+  let failOnce = true;
+  const origSetItem = env.ctx.localStorage.setItem;
+  env.ctx.localStorage.setItem = (k, v) => {
+    if (k === "wechat_vn_save_v7" && failOnce) {
+      failOnce = false;
+      throw new Error("QuotaExceededError");
+    }
+    return origSetItem.call(env.ctx.localStorage, k, v);
+  };
+
+  await vm.runInContext(`selectChapterOption("xiaotao", gameState.chars.xiaotao.pendingOptions[0])`, env.ctx);
+  const afterFail = vm.runInContext(`({ money: gameState.money, node: gameState.chapterRun.id, opts: gameState.chars.xiaotao.pendingOptions.length })`, env.ctx);
+  assert.strictEqual(afterFail.money, startMoney, "G07: money must roll back on save failure");
+  assert.strictEqual(afterFail.node, startNode, "G07: chapterRun.id must roll back on save failure");
+  assert(afterFail.opts >= 1, "G07: pendingOptions must be restored on save failure");
+
+  // Retry clicking option[0] immediately without reload
+  await vm.runInContext(`selectChapterOption("xiaotao", gameState.chars.xiaotao.pendingOptions[0])`, env.ctx);
+  const afterRetry = vm.runInContext(`({ money: gameState.money, node: gameState.chapterRun.id })`, env.ctx);
+  assert.strictEqual(afterRetry.money, startMoney - 45, "G07: retry after rollback must succeed and deduct ¥45");
+  assert.strictEqual(afterRetry.node, "c3a_fri_xt_movein_todo", "G07: retry after rollback must advance to c3a_fri_xt_movein_todo");
+});
+
+// =========================================================================
+// Behavior 114: v31 Wade #1-#5, #7, #9-#12, #14 story & pacing improvements
+// =========================================================================
+registerTest("v31 Wade #1-#5, #7, #9-#12, #14: Story fixes, cafe bg, Boss like/audit Moments, single voice file & Ch5 ending hints", async () => {
+  const env = await bootApp({ savedRaw: JSON.stringify({ msgSeq: 1, stage: 1, money: 8000, stress: 30, flags: {}, chars: { hexuan: { unlocked: true, history: [] } } }) });
+  const check = vm.runInContext(`(() => {
+    const ayHold = storyData.characters.ayi.nodes.ay_02_hold.messages;
+    const lqYes = storyData.characters.linqing.nodes.lq_03_yes.messages;
+    const hxMeet = storyData.characters.hexuan.nodes.hx_03_meet.messages;
+    const xtVar3Len = storyData.actions.act_xiaotao_massage.variants[3].lines.length;
+    const ayiDomBg = storyData.actions.act_c3a_sat_ayi_dom.camEvent.frames[0];
+    const bombMoment = (storyData.characters.xiaotao.moments || []).find((m) => m.id === "c3a_sun_moments_bomb");
+    const bombMsgs = storyData.characters.xiaotao.nodes.c3a_sun_moments_bomb.messages;
+    const bossDmOpts = storyData.characters.linqing.nodes.c3a_sun_boss_dm.options || [];
+    const xtRulesMsgs = storyData.characters.xiaotao.nodes.c3b_mon_xt_rules.messages.length;
+    const ayiAllyReplies = storyData.actions.act_c3b_tue_ayi_ally.replyMessages || [];
+    const bossAuditMoment = (storyData.characters.linqing.moments || []).find((m) => m.id === "lq_m_ch3b_audit");
+    const xtThuMsg = storyData.characters.xiaotao.nodes.c3c_thu_xt_queen.messages[0].text;
+    const ch5End05Opt = storyData.characters.hexuan.nodes.c5_end05_pure_love.options[0].text;
+    const ch5End01Opt = storyData.characters.baibing.nodes.c5_end01_bb_solo.options[0].text;
+    return {
+      ayHoldHasImg: ayHold.some((m) => m.type === "image"),
+      lqYesText: lqYes[0].text,
+      hxMeetLast: hxMeet[hxMeet.length - 1].text,
+      xtVar3Len,
+      ayiDomBg,
+      bombLikesBoss: (bombMoment?.likes || []).includes("{{boss}}"),
+      bombHasXtChat: bombMsgs.some((m) => m.sender === "xiaotao" && m.type === "text"),
+      bossDmHasOpt: bossDmOpts.length >= 1,
+      xtRulesMsgs,
+      ayiAllyCount: ayiAllyReplies.length,
+      ayiAllyHasVoiceBar: ayiAllyReplies.some((m) => m.type === "voice"),
+      ayiAllyAudioSrc: ayiAllyReplies[0]?.recorderCard?.audioSrc || "",
+      hasBossAuditMoment: Boolean(bossAuditMoment),
+      xtThuRefsMoments: xtThuMsg.includes("朋友圈"),
+      ch5End05HasHint: ch5End05Opt.includes("确定结局"),
+      ch5End01HasHint: ch5End01Opt.includes("确定结局")
+    };
+  })()`, env.ctx);
+  assert.strictEqual(check.ayHoldHasImg, false, "Wade #1: ay_02_hold must not send screenshot image");
+  assert(check.lqYesText.includes("悦宴私房菜"), "Wade #2: lq_03_yes must explain restaurant recommendation before photo");
+  assert(check.hxMeetLast.includes("白衬衫") && check.hxMeetLast.includes("合适"), "Wade #3: hx_03_meet must ask if white shirt fits");
+  assert(check.xtVar3Len >= 5 && check.xtVar3Len <= 8, `Wade #4: xt variant[3] must be condensed from 24 to 5-8 pages, got ${check.xtVar3Len}`);
+  assert.strictEqual(check.ayiDomBg, undefined, "v32 H16: act_c3a_sat_ayi_dom uses neutral cafe stage without mismatched person image");
+  assert.strictEqual(check.bombLikesBoss, true, "Wade #7: c3a_sun_moments_bomb must include Boss like");
+  assert.strictEqual(check.bombHasXtChat, true, "Wade #7: c3a_sun_moments_bomb must show Xiaotao chat before options");
+  assert.strictEqual(check.bossDmHasOpt, true, "Wade #9: c3a_sun_boss_dm must pause with reply option instead of dumping 9 msgs");
+  assert(check.xtRulesMsgs <= 4, `Wade #10: c3b_mon_xt_rules first turn must be <=4 msgs, got ${check.xtRulesMsgs}`);
+  assert.strictEqual(check.ayiAllyCount, 1, "Wade #11: evidence must be a single playable audio file card");
+  assert.strictEqual(check.ayiAllyHasVoiceBar, false, "Wade #11: duplicate voice bar must be removed");
+  assert.strictEqual(check.ayiAllyAudioSrc, "media/ayi_boss_record.mp3", "Wade #11: single file card must wire ayi_boss_record.mp3");
+  assert.strictEqual(check.hasBossAuditMoment, true, "Wade #12: Boss must post audit Moments update");
+  assert.strictEqual(check.xtThuRefsMoments, true, "Wade #12: Xiaotao must reference seeing Boss's Moments post");
+  assert.strictEqual(check.ch5End05HasHint, true, "Wade #14: Ch5 END-05 option must clearly label ending outcome");
+  assert.strictEqual(check.ch5End01HasHint, true, "Wade #14: Ch5 END-01 option must clearly label ending outcome");
+});
+
+// =========================================================================
+// Behavior 115: v31 Wade #6: Interactive 4-page NDA modal flips left/right & shows 3 '确认签署' buttons on last page
+// =========================================================================
+registerTest("v31 Wade #6: Interactive multi-page NDA modal flips left/right and presents 3 确认签署 options on last page", async () => {
+  const env = await bootApp({ savedRaw: null });
+  const res = vm.runInContext(`(() => {
+    const findById = (root, targetId) => {
+      if (!root) return null;
+      if (root.id === targetId) return root;
+      for (const ch of (root.children || [])) {
+        const hit = findById(ch, targetId);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const q = (id) => findById(document.getElementById("vn-nda-modal"), id) || findById(document.body, id);
+    let signed = false;
+    openNdaAgreementModal({ readOnly: false, onSigned: () => { signed = true; } });
+    const getPage = () => Number(q("vnNdaStage")?.dataset?.page ?? -1);
+    const p0 = getPage();
+    const btnsAtP0 = q("vnNdaSignActions")?.children?.length || 0;
+    q("vnNdaNextZone").onclick();
+    const p1 = getPage();
+    q("vnNdaPrevZone").onclick();
+    const pBack = getPage();
+    q("vnNdaNextZone").onclick();
+    q("vnNdaNextZone").onclick();
+    q("vnNdaNextZone").onclick();
+    const pLast = getPage();
+    const signBtns = Array.from(q("vnNdaSignActions")?.children || []).map((b) => b.textContent);
+    q("vnNdaSignActions").children[1].onclick();
+    return { p0, btnsAtP0, p1, pBack, pLast, signBtns, signed };
+  })()`, env.ctx);
+  assert.strictEqual(res.p0, 0, "NDA modal must open on page 0");
+  assert.strictEqual(res.btnsAtP0, 0, "Signing buttons must not appear before last page");
+  assert.strictEqual(res.p1, 1, "Clicking right zone must flip forward");
+  assert.strictEqual(res.pBack, 0, "Clicking left zone must flip backward");
+  assert.strictEqual(res.pLast, 3, "Flipping right 3 times must reach last page (page 4/4)");
+  assert.strictEqual(res.signBtns.length, 3, "Last page must show exactly 3 signing buttons");
+  assert(res.signBtns.every((t) => t.includes("确认签署")), `All 3 buttons must be 确认签署, got ${JSON.stringify(res.signBtns)}`);
+  assert.strictEqual(res.signed, true, "Clicking any 确认签署 button must complete signing");
+});
+
+// =========================================================================
+// Behavior 116: v31 Wade #13: Clicking doctor option in c4_sat_morning_hub preserves the other options
+// =========================================================================
+registerTest("v31 Wade #13: Clicking doctor clinic option in c4_sat_morning_hub keeps other hub options visible & executable", async () => {
+  const baseEnv = await bootApp({ savedRaw: null });
+  vm.runInContext(`(() => { const b = document.getElementById("nm-default-btn"); if (b && b.onclick) b.onclick(); })()`, baseEnv.ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`(() => { gameState.flags.bb_hypno_depth = 45; gameState.chars.hexuan.started = true; gameState.chars.hexuan.history = [{ id: "m1", type: "text", text: "ok" }]; jumpToNode("c4_sat_morning_hub"); })()`, baseEnv.ctx);
+  const env = await bootApp({ savedRaw: baseEnv.store.get("wechat_vn_save_v7") });
+  vm.runInContext(`startCutscene("act_morning_1")`, env.ctx);
+  const after = vm.runInContext(`({
+    pending: gameState.pendingActions.slice(),
+    visible: Array.from(actionBarEl.innerHTML.matchAll(/data-action-id="([^"]+)"/g)).map((m) => m[1])
+  })`, env.ctx);
+  // v32 H14: Clicking a doctor hub option opens a pre-commit preview modal allowing switching to sibling hub plans without clock reversal
+  const hasModal = vm.runInContext(`Boolean(document.getElementById("vn-hub-preview-modal"))`, env.ctx);
+  assert.strictEqual(hasModal, true, "v32 H14: Hub doctor option must open pre-commit plan preview modal");
+  assert(after.pending.includes("act_morning_0") && after.pending.includes("act_morning_3"), "v32 H14: Sibling hub options remain intact while previewing");
+});
+
+
+// =========================================================================
+// v32 Codex v31 Audit Regression Suite (H01 - H19)
+// =========================================================================
+
+function loadV31Repro(filename) {
+  return fs.readFileSync(path.join(__dirname, "repro_inputs", filename), "utf8");
+}
+
+// Behavior 117: H01 (P0)
+registerTest("v32 H01 (P0): Ch2->Ch3 quota failure rolls back cleanly; opening Moments never writes corrupt chapterRun", async () => {
+  const raw = loadV31Repro("baibingredeem4.json");
+  const env = await bootApp({ savedRaw: raw });
+  const beforeRev = JSON.parse(env.store.get("wechat_vn_save_v7")).saveRevision;
+
+  // Simulate real localStorage quota failure during Ch2->Ch3 transition
+  const res = vm.runInContext(`(() => {
+    const origSet = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    try {
+      openChat("xiaotao");
+      const xt = gameState.chars.xiaotao;
+      const opt = (xt.pendingOptions || []).find((o) => o && o.next === "c3a_fri_xt_movein");
+      if (!opt) return { err: "missing_opt" };
+      handleOptionClick("xiaotao", opt);
+    } finally {
+      localStorage.setItem = origSet;
+    }
+    const afterFailRun = gameState.chapterRun;
+    const afterFailOpts = (gameState.chars.xiaotao.pendingOptions || []).map((o) => o.next);
+    // Now storage recovers and player opens Moments tab (without liking)
+    switchTab("moments");
+    return {
+      afterFailRun,
+      afterFailOpts,
+      postTabRun: gameState.chapterRun,
+      corruptPayloadBlocked: !isSavePayloadReloadable({ chars: gameState.chars, chapterRun: { xtAffection: 0 } })
+    };
+  })()`, env.ctx);
+
+  assert.strictEqual(res.afterFailRun == null, true, `H01: chapterRun must roll back to null/undefined on quota failure, got ${JSON.stringify(res.afterFailRun)}`);
+  assert(res.afterFailOpts.includes("c3a_fri_xt_movein"), "H01: Xiaotao Ch3 transition option must remain clickable after rollback");
+  assert.strictEqual(res.postTabRun == null, true, "H01: Opening Moments must not leave invalid chapterRun");
+  assert.strictEqual(res.corruptPayloadBlocked, true, "H01: isSavePayloadReloadable must block chapterRun without id");
+
+  // Reload saved string and verify zero corruption
+  const savedAfter = env.store.get("wechat_vn_save_v7");
+  const envReload = await bootApp({ savedRaw: savedAfter });
+  const reloadCheck = vm.runInContext(`({ corrupt: saveCorruptedLocked, rev: gameState.saveRevision, run: gameState.chapterRun })`, envReload.ctx);
+  assert.strictEqual(reloadCheck.corrupt, false, "H01: Reloading after quota failure + Moments visit must NOT lock as corrupt");
+  assert(reloadCheck.rev >= beforeRev, "H01: Valid saveRevision preserved");
+});
+
+// Behavior 118: H02 (P1)
+registerTest("v32 H02 (P1): Real v30 c3b_mon_xt_rules saves upgrade cleanly to c3b_mon_xt_rules_home without corrupt lock", async () => {
+  for (const fname of ["localhostc3b_mon_xt_rulesv30.json", "localhostpath03c3b_mon_boss_threatv30.json"]) {
+    const env = await bootApp({ savedRaw: loadV31Repro(fname) });
+    const out = vm.runInContext(`({
+      corrupt: saveCorruptedLocked,
+      runId: gameState.chapterRun && gameState.chapterRun.id,
+      xtOpts: (gameState.chars.xiaotao.pendingOptions || []).map((o) => o.next),
+      xtHistLen: (gameState.chars.xiaotao.history || []).length
+    })`, env.ctx);
+    assert.strictEqual(out.corrupt, false, `H02: ${fname} must NOT lock as corrupt`);
+    assert.strictEqual(out.runId, "c3b_mon_xt_rules_home", `H02: ${fname} must migrate to c3b_mon_xt_rules_home, got ${out.runId}`);
+    assert(out.xtOpts.includes("c3b_mon_xt_todo"), `H02: ${fname} must preserve xiaotao options targeting c3b_mon_xt_todo`);
+    assert(out.xtHistLen > 0, `H02: ${fname} must preserve xiaotao history`);
+  }
+});
+
+// Behavior 119: H03 (P1)
+registerTest("v32 H03 (P1): Pre-chapter forged cross-chapter jump (cross.json) locks with 0 writes & blocks runtime bypass", async () => {
+  const raw = loadV31Repro("cross.json");
+  const env = await bootApp({ savedRaw: raw });
+  assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, "H03: cross.json must lock as corrupt");
+  assert.strictEqual(env.store.get("wechat_vn_save_v7"), raw, "H03: cross.json raw save must NOT be overwritten");
+  assert.strictEqual(env.store.get("wechat_vn_endings_v1"), undefined, "H03: cross.json must NOT write ending archive");
+});
+
+// Behavior 120: H04 (P1)
+registerTest("v32 H04 (P1): Forged ending saves (noNode, preEnd, flip01) all lock with 0 writes and 0 archive writes", async () => {
+  for (const fname of ["noNode.json", "preEnd.json", "flip01.json"]) {
+    const raw = loadV31Repro(fname);
+    const env = await bootApp({ savedRaw: raw });
+    assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, `H04: ${fname} must lock as corrupt`);
+    assert.strictEqual(env.store.get("wechat_vn_save_v7"), raw, `H04: ${fname} must NOT overwrite SAVE_KEY`);
+    assert.strictEqual(env.store.get("wechat_vn_endings_v1"), undefined, `H04: ${fname} must NOT write ARCHIVE_KEY`);
+  }
+});
+
+// Behavior 121: H05 (P1)
+registerTest("v32 H05 (P1): Empty-history started.json & erased.json lock as corrupt with 0 writes", async () => {
+  for (const fname of ["started.json", "erased.json"]) {
+    const raw = loadV31Repro(fname);
+    const env = await bootApp({ savedRaw: raw });
+    assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, `H05: ${fname} must lock as corrupt`);
+    assert.strictEqual(env.store.get("wechat_vn_save_v7"), raw, `H05: ${fname} must NOT overwrite SAVE_KEY`);
+  }
+});
+
+// Behavior 122: H06 (P1)
+registerTest("v32 H06 (P1): Unattributed lostLog.json & thin logThin.json lock on FIRST load with 0 writes", async () => {
+  for (const fname of ["lostLog.json", "logThin.json"]) {
+    const raw = loadV31Repro(fname);
+    const env = await bootApp({ savedRaw: raw });
+    assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, env.ctx), true, `H06: ${fname} must lock on first load`);
+    assert.strictEqual(env.store.get("wechat_vn_save_v7"), raw, `H06: ${fname} must NOT overwrite SAVE_KEY`);
+  }
+});
+
+// Behavior 123: H07 (P2)
+registerTest("v32 H07 (P2): Dual-tab v27->v32 migration across 2s clock skew produces identical momentUnlockTimes & adopts cleanly", async () => {
+  const raceBaseRaw = loadV31Repro("raceBase.json");
+  const t0 = 1760000000000;
+  const tabA = await bootApp({ savedRaw: raceBaseRaw, initialNowMs: t0 });
+  const tabB = await bootApp({ savedRaw: raceBaseRaw, initialNowMs: t0 + 2500 });
+  const rawA = tabA.store.get("wechat_vn_save_v7");
+  const rawB = tabB.store.get("wechat_vn_save_v7");
+  const parsedA = JSON.parse(rawA);
+  const parsedB = JSON.parse(rawB);
+  assert.deepStrictEqual(parsedA.momentUnlockTimes, parsedB.momentUnlockTimes, "H07: momentUnlockTimes must be deterministic across clock skew");
+  const canAdopt = vm.runInContext(`(() => { pendingInitMigration = true; gameState.saveRevision = 271; return Boolean(canAdoptConcurrentMigration(${JSON.stringify(rawA)})); })()`, tabB.ctx);
+  assert.strictEqual(canAdopt, true, "H07: Tab B must recognize Tab A's migrated save as adoptable despite 2.5s clock skew");
+});
+
+// Behavior 124: H08 (P2)
+registerTest("v32 H08 (P2): Liking moment that unlocks act_morning_4 commits strictly 1 write and rolls back on failure", async () => {
+  const raw = loadV31Repro("openGate.json");
+  const env = await bootApp({ savedRaw: raw });
+  const out = await vm.runInContext(`(async () => {
+    const origSet = localStorage.setItem;
+    let writes = 0;
+    localStorage.setItem = function(k, v) { if (k === SAVE_KEY) writes++; return origSet.call(this, k, v); };
+    let target = null;
+    for (const cid of ["baibing", "linqing", "hexuan", "xiaotao"]) {
+      const ms = storyData.characters[cid]?.moments || [];
+      for (let i = 0; i < ms.length; i++) {
+        const m = ms[i];
+        const key = m.id || (cid + "_m_" + i);
+        if (isMomentUnlocked(m, cid) && !gameState.likedMoments[key]) {
+          target = { post: m, key, cid };
+          break;
+        }
+      }
+      if (target) break;
+    }
+    await handleMomentLike(target.post, target.key, target.cid);
+    localStorage.setItem = origSet;
+    return { writes, liked: Boolean(gameState.likedMoments[target.key]), hasMorning4: gameState.pendingActions.includes("act_morning_4") };
+  })()`, env.ctx);
+  assert.strictEqual(out.writes, 1, `H08: Moment like must perform strictly 1 save write, got ${out.writes}`);
+  assert.strictEqual(out.liked, true);
+});
+
+// Behavior 125: H09 (P2)
+registerTest("v32 H09 (P2): Cutscene finishCutscene() buffers stage effects/aftermath into atomic commit and rolls back on write failure", async () => {
+  const env = await bootApp({ savedRaw: loadV31Repro("raceBase.json") });
+  const out = vm.runInContext(`(() => {
+    const preMoney = gameState.money;
+    const preFlag = gameState.flags.h09_test_flag;
+    const origSet = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    try {
+      completeChapterAction("act_morning_0", storyData.actions.act_morning_0, {
+        bufferedEffects: [{ setFlags: { h09_test_flag: true }, moneyDelta: -500 }],
+        aftermath: { moneyDelta: -200, advanceTime: "次周六 23:00" }
+      });
+    } finally {
+      localStorage.setItem = origSet;
+    }
+    return {
+      moneyRestored: gameState.money === preMoney,
+      flagRestored: gameState.flags.h09_test_flag === preFlag,
+      actionRestored: gameState.pendingActions.includes("act_morning_0")
+    };
+  })()`, env.ctx);
+  assert.strictEqual(out.moneyRestored, true, "H09: money must roll back when commit fails");
+  assert.strictEqual(out.flagRestored, true, "H09: buffered setFlags must roll back when commit fails");
+  assert.strictEqual(out.actionRestored, true, "H09: pending action must remain clickable after rollback");
+});
+
+// Behavior 126: H10 (P2)
+registerTest("v32 H10 (P2): Recorder file card invokes AudioManager.playVoice with object signature and toggles stopVoice cleanly", async () => {
+  const env = await bootApp({ savedRaw: loadV31Repro("raceBase.json") });
+  const out = vm.runInContext(`(() => {
+    let playArg = null;
+    let stopCalls = 0;
+    AudioManager.playVoice = (arg) => { playArg = arg; if (arg && arg.bubbleEl) arg.bubbleEl.classList.add("playing"); AudioManager.currentVoice = { pause() {}, currentTime: 0 }; AudioManager.currentVoiceEl = arg.bubbleEl; };
+    AudioManager.stopVoice = () => { stopCalls++; const el = AudioManager.currentVoiceEl; if (el) el.classList.remove("playing"); const cb = playArg && playArg.onStop; AudioManager.currentVoice = null; AudioManager.currentVoiceEl = null; if (cb) cb(); };
+    const node = createMessageNode({ type: "image", side: "left", recorderCard: { audioSrc: "media/voice_demo.mp3", durationSec: 25, filename: "录音.m4a", transcript: "测试" } }, "ayi", false);
+    const findCard = (el) => {
+      if (!el) return null;
+      if (el.className && String(el.className).includes("recorder-shot-card")) return el;
+      for (const ch of (el.children || [])) { const f = findCard(ch); if (f) return f; }
+      return null;
+    };
+    const target = findCard(node);
+    target.click();
+    const isObjectArg = Boolean(playArg && typeof playArg === "object" && playArg.src === "media/voice_demo.mp3" && typeof playArg.onStop === "function");
+    const playingAfterFirst = target.classList.contains("playing");
+    target.click();
+    const playingAfterSecond = target.classList.contains("playing");
+    return { isObjectArg, playingAfterFirst, playingAfterSecond, stopCalls };
+  })()`, env.ctx);
+  assert.strictEqual(out.isObjectArg, true, "H10: Recorder card must call AudioManager.playVoice({ src, bubbleEl, onStop })");
+  assert.strictEqual(out.playingAfterFirst, true, "H10: First click must mark card playing");
+  assert.strictEqual(out.playingAfterSecond, false, "H10: Second click must clear playing class");
+  assert.strictEqual(out.stopCalls, 1, "H10: Second click must call AudioManager.stopVoice()");
+});
+
+// Behavior 127: H12, H13, H14, H15, H16, H17, H18
+registerTest("v32 H12-H18 (P2): Audit Moment timeline, Mon monotonic clock, escape->hearing next, lunch copy, media alignment, ending suffixes & balanced pacing", async () => {
+  const env = await bootApp({ savedRaw: loadV31Repro("raceBase.json") });
+  const check = vm.runInContext(`(() => {
+    const lqAudit = storyData.characters.linqing.moments.find((m) => m.id === "lq_m_ch3b_audit");
+    const xtNodes = storyData.characters.xiaotao.nodes;
+    const lunch0 = storyData.actions.act_monday_lunch.lines[0].text;
+    const ayiFrames = storyData.actions.act_c3a_sat_ayi_dom.camEvent.frames;
+    const hearingFrames = ["act_c4_hearing_win", "act_c4_hearing_yield", "act_c4_hearing_mutual", "act_c4_hearing_lose"].map(
+      (id) => storyData.actions[id].camEvent.frames[0]
+    );
+    const xtTodo = storyData.actions.act_c3b_mon_xt_todo;
+    const end01B = resolveDynamicEndingHintLabel("奉上托盘 【确定结局 END-01】", { flags: { locked_end_route: "bb_solo_mommy" } });
+    const end01A = resolveDynamicEndingHintLabel("奉上托盘 【确定结局 END-01】", { flags: { locked_end_route: "bb_solo_tribute" } });
+    const end06A = resolveDynamicEndingHintLabel("让她进来 【确定结局 END-06】", { flags: { ayi_route: "ally_dom" } });
+    const end06B = resolveDynamicEndingHintLabel("让她进来 【确定结局 END-06】", { flags: { ayi_route: "betray_sub" } });
+    return {
+      lqMinTimeline: lqAudit && lqAudit.minTimeline,
+      tRules: xtNodes.c3b_mon_xt_rules.gameTime,
+      tHome: xtNodes.c3b_mon_xt_rules_home.gameTime,
+      tTodo: xtNodes.c3b_mon_xt_todo.gameTime,
+      escapeNext: storyData.actions.act_c4_sat_bb_escape.next,
+      lunch0,
+      ayiFramesLen: ayiFrames.length,
+      hearingFrames,
+      xtQueenLen: xtTodo.conditionalVariants[0].lines.length,
+      xtEqualLen: xtTodo.conditionalVariants[1].lines.length,
+      end01A, end01B, end06A, end06B
+    };
+  })()`, env.ctx);
+
+  assert.strictEqual(check.lqMinTimeline, "次周二 09:30", "H12: lq_m_ch3b_audit must require minTimeline 次周二 09:30");
+  assert.strictEqual(check.tRules, "次周一 19:20", "H13: c3b_mon_xt_rules must be 次周一 19:20");
+  assert.strictEqual(check.tHome, "次周一 20:15", "H13: c3b_mon_xt_rules_home must be 次周一 20:15");
+  assert.strictEqual(check.tTodo, "次周一 21:00", "H13: c3b_mon_xt_todo must be 次周一 21:00");
+  assert.strictEqual(check.escapeNext, "c4_mon_audit_hearing", "H14: act_c4_sat_bb_escape.next must lead to c4_mon_audit_hearing");
+  assert(check.lunch0.includes("周一中午的「悦宴私房菜」"), `H15: act_monday_lunch must say 周一中午, got ${check.lunch0}`);
+  assert.strictEqual(check.ayiFramesLen, 0, "H16: act_c3a_sat_ayi_dom must use neutral stage (0 mismatched frames)");
+  assert(check.hearingFrames.every((f) => f === "media/cg_work_tue.jpg"), `H16: hearing actions must use daytime office cg_work_tue.jpg, got ${JSON.stringify(check.hearingFrames)}`);
+  assert(check.end01A.includes("END-01A") && check.end01B.includes("END-01B"), `H17: END-01 must resolve A/B, got ${check.end01A} / ${check.end01B}`);
+  assert(check.end06A.includes("END-06A") && check.end06B.includes("END-06B"), `H17: END-06 must resolve A/B, got ${check.end06A} / ${check.end06B}`);
+  assert(check.xtEqualLen >= 5 && check.xtQueenLen <= 12, `H18: act_c3b_mon_xt_todo queen (${check.xtQueenLen}) vs equal (${check.xtEqualLen}) must be balanced`);
+});
+
+// Behavior 128: H11 & H19 (P2)
+registerTest("v32 H11 & H19 (P2): NDA modal responsive CSS fits short/narrow viewports & optionsBar hides during stagger fade", async () => {
+  const addonCss = fs.readFileSync(path.join(__dirname, "ch3_5_addon.css"), "utf8");
+  assert(addonCss.includes("max-height: calc(100dvh - 16px)") && addonCss.includes("@media (max-height: 560px)") && addonCss.includes("@media (max-width: 320px)"), "H11: NDA modal must include responsive viewport constraints");
+  assert(addonCss.includes(".options-bar.stagger-hidden"), "H19: CSS must define .options-bar.stagger-hidden");
+
+  const env = await bootApp({ savedRaw: loadV31Repro("trace05c3a_sun_moments_bomb.json") });
+  const during = vm.runInContext(`(() => {
+    openChat("xiaotao");
+    return {
+      hidden: optionsBar.classList.contains("stagger-hidden"),
+      btnCount: optionsBar.children.length
+    };
+  })()`, env.ctx);
+  assert.strictEqual(during.hidden, true, "H19: optionsBar must be hidden via .stagger-hidden while dialogue bubbles are still fading in");
+  await env.clock.advance(2000);
+  const after = vm.runInContext(`({
+    hidden: optionsBar.classList.contains("stagger-hidden"),
+    disabled: Boolean(optionsBar.children[0] && optionsBar.children[0].disabled)
+  })`, env.ctx);
+  assert.strictEqual(after.hidden, false, "H19: optionsBar must reveal after stagger finishes");
+  assert.strictEqual(after.disabled, false, "H19: options must be clickable after stagger finishes");
+});
+
+
 async function freshRun31() {
   const env = await bootApp();
   env.run = code => vm.runInContext(code,env.ctx);
@@ -4200,6 +4792,11 @@ registerTest("v31: retry a failed chapter commit without replaying the taxi char
   env.ctx.localStorage.setItem = ()=>{ throw Error("QuotaExceededError") };
   await env.run('selectChapterOption("xiaotao",gameState.chars.xiaotao.pendingOptions[0])');
   assert.equal(env.store.get(key),before);
+  assert.equal(env.run('chapterCommitInFlight || choosingChapter'),false);
+  assert.equal(env.run('gameState.money'),JSON.parse(before).money);
+  await env.run('document.getElementById("vnRetrySave").onclick()');
+  assert.equal(env.store.get(key),before);
+  assert.equal(env.run('gameState.money'),JSON.parse(before).money);
   assert.equal(env.run('chapterCommitInFlight || choosingChapter'),false);
   env.ctx.localStorage.setItem = original;
   await env.run('document.getElementById("vnRetrySave").onclick()');

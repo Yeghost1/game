@@ -296,7 +296,7 @@ chk("xt_dom_seed" not in all_json_js, "Legacy xt_dom_seed fully removed (unified
 chk("xt_cohabit_mode" not in all_json_js, "Legacy xt_cohabit_mode fully replaced (unified to xt_mode)")
 
 s2o = xt_nodes.get("c3a_sat_xt_morning_choice", {}).get("options", [])
-chk(xt_actions["act_c3a_fri_xt_movein_todo"].get("next") == "c3a_sat_xt_morning_choice", "Slot 2 scene leads to A/B choice node c3a_sat_xt_morning_choice")
+chk(xt_actions["act_c3a_fri_xt_movein_todo"].get("next") == "c3a_fri_xt_boundary" and any(o.get("addAction") == "act_c3a_fri_xt_private" for o in xt_nodes["c3a_fri_xt_boundary"]["options"]) and xt_actions["act_c3a_fri_xt_private"].get("next") == "c3a_sat_xt_morning_choice", "Slot 2 scene leads to A/B choice node c3a_sat_xt_morning_choice")
 chk(len(s2o) == 2 and s2o[0].get("setFlags", {}).get("xt_dom_level") == 1 and s2o[1].get("setFlags", {}).get("xt_mode") == "equal"
     and all(o.get("next") == "c3a_sat_hx_split" for o in s2o), "Slot 2 A sets xt_dom_level=1, B sets xt_mode=equal; both -> c3a_sat_hx_split")
 
@@ -370,7 +370,7 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-chk("?v=35" in html_src and "?v=34" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=35 with Stage Layer DOM")
+chk("?v=36" in html_src and "?v=35" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=36 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -414,7 +414,7 @@ chk(
     "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "35";' in app_src and "SAVE_MIGRATION_VERSION = 32" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v35 Version & Load Guard: Unified v35 cache version, SAVE_MIGRATION_VERSION=32, gameReady save guard, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "36";' in app_src and "SAVE_MIGRATION_VERSION = 32" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v35 Version & Load Guard: Unified v35 cache version, SAVE_MIGRATION_VERSION=32, gameReady save guard, and persistent retry UI")
 chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
 chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
 
@@ -576,7 +576,7 @@ if os.path.isfile(beh_path):
         if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
             fail(f"v23 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
         else:
-            ok(f"v35 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            ok(f"v36 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
             for line in pass_lines:
                 print(f"       {line}")
 else:

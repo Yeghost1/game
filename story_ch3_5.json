@@ -409,70 +409,240 @@
       "tag": "{{bb}}单人供金线",
       "color": "#6f42c1",
       "summary": "你按下了现实世界的静音键，将工资卡、钥匙与手机双手奉进{{bbTitle}}的银色托盘，从此只仰望她的呼吸与指令。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "baibing",
+          "text": "你忘了把工资卡背后的便利贴撕下来。上面写着“每月十五，给家里”。"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "baibing",
+          "text": "我照旧汇了。你看，这件事也可以交给我。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "baibing",
+          "text": "今天发了年终奖。听见托盘响了吗？"
+        }
+      ]
     },
     "END-01B": {
       "title": "静谧深渊 · 退行归巢",
       "tag": "{{bb}}单人退行线",
       "color": "#7b2cbf",
       "summary": "你在诊室的暖灯与怀抱里卸下所有成年人的铠甲，交出一切控制权，在{{bbTitle}}轻拍胸口的节奏里彻底沉睡。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "baibing",
+          "text": "早。今天不用看时间。"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "family_group",
+          "text": "给你寄了床薄被。签收的人说你睡着呢。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "baibing",
+          "text": "你昨晚说了梦话。很奇怪，你喊的是你自己的名字。"
+        }
+      ]
     },
     "END-02": {
       "title": "双人脱敏 · 完美驯化",
       "tag": "{{bb}}情侣双人线",
       "color": "#8c52ff",
       "summary": "你与{{gf}}不再猜忌与争吵——因为两人的情绪开关，如今同步握在{{bbTitle}}手中。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "hexuan",
+          "text": "刚才她说“可以了”，咱俩居然同时松了口气。"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "hexuan",
+          "text": "今天想吃面。你先别回，等我数到三，看看我们想的是不是一样。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "hexuan",
+          "text": "这条我没先给她看。你还记得咱俩上一次吵架是为了什么吗？"
+        }
+      ]
     },
     "END-03": {
       "title": "客厅女王 · 温柔枷锁",
       "tag": "{{xt}}女王线",
       "color": "#b83254",
       "summary": "你彻底告别了职场内耗，在{{xt}}定下的居家铁律与足尖戏谑中，找到了卸下防备的归宿。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "xiaotao",
+          "text": "钥匙在鞋柜上。买葱，别买成蒜苗。"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "xiaotao",
+          "text": "今天店里少了个人，我连轴站了九个钟头。回去让我靠五分钟，先别说话。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "xiaotao",
+          "text": "房东问续不续。我量过了，阳台能再摆一把椅子。你挑颜色。"
+        }
+      ]
     },
     "END-04": {
       "title": "默契让渡 · 808 包厢",
       "tag": "放权 / 屈服终局",
       "color": "#3d5a80",
       "summary": "没有撕破脸的争吵，808 包厢的微醺里，每个人都得到了自己想要的体面，维系着心照不宣的三角平衡。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "linqing",
+          "text": "上回那把伞在我车里。下回还是老地方。"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "hexuan",
+          "text": "他们刚才问咱俩怎么认识的。我讲了一半，你就把话接过去了。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "hexuan",
+          "text": "今天我订了两个人的位子。先别问另一个是谁。"
+        }
+      ]
     },
     "END-05": {
       "title": "掀桌破局 · 双向奔赴",
       "tag": "纯爱 True End",
       "color": "#d99b26",
       "summary": "你联手掀翻了{{boss}}的职场算计，亲手拉黑旧日阴霾，与{{gf}}干干净净地走向新起点。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "hexuan",
+          "text": "一面过了。面试官问我为什么删掉第二页，你猜我怎么说的？"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "hexuan",
+          "text": "今天发工牌。照片拍得巨丑。下班来接我，准你笑一次。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "hexuan",
+          "text": "江边老位置，带两双筷子。这次一人烤一面，谁糊了谁吃。"
+        }
+      ]
     },
     "END-06A": {
       "title": "职场共犯 · 权力上下",
       "tag": "{{ayi}}掌控共犯线",
       "color": "#c97a2b",
       "summary": "你坐上了原本属于{{boss}}的真皮老板椅，百叶窗拉合之间，{{ayi}}俯身递上新季度的秘密汇报。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "ayi",
+          "text": "新办公室的门卡给你开好了。旧的别扔，抽屉里还有东西。"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "ayi",
+          "text": "你让我删的那份表，我留了原件。你教的。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "ayi",
+          "text": "轮到我来做季度汇报了。百叶窗我关，录音你关。"
+        }
+      ]
     },
     "END-06B": {
       "title": "职场共犯 · 双强狂欢",
       "tag": "{{ayi}}平等盟友线",
       "color": "#e09f3e",
       "summary": "你与{{ayi}}平分了清算后的胜利果实，在百叶窗后的举杯对视里，开启了势均力敌的新秩序。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "ayi",
+          "text": "会议室有两把一样高的椅子了。搬运费一人一半。"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "ayi",
+          "text": "预算我投了反对票。下班喝酒照旧，谁先到谁点。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "ayi",
+          "text": "今天有人问到底谁说了算。我说看哪一页，奇数你签，偶数我签。"
+        }
+      ]
     },
     "END-07": {
       "title": "体面退场 · 各自安好",
       "tag": "普通结局 NE",
       "color": "#5c677d",
       "summary": "风波终究平息，但隐瞒与猜忌留下的裂痕已无法弥合，你们在静默中各自翻篇。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "family_group",
+          "text": "你那把伞落家里了。下回记着拿。"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "family_group",
+          "text": "上次来家里吃饭的姑娘，爱吃的那个酱，我还留了一瓶。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "family_group",
+          "text": "小区门口那家烧烤摊又出摊了。回来的时候给你带两个鸡翅？"
+        }
+      ]
     },
     "END-08": {
       "title": "满盘皆输 · 社死出局",
       "tag": "坏结局 BE",
       "color": "#c92a2a",
       "summary": "审计追责、好友拉黑与群聊清退接踵而至，你在彻底崩盘的红字提示中跌入谷底。",
-      "epilogueStatus": "pending"
+      "epilogueStatus": "ready",
+      "epilogue": [
+        {
+          "time": "三天后 07:42",
+          "charId": "family_group",
+          "text": "昨晚电话里风那么大，你是不是又走路回去了？"
+        },
+        {
+          "time": "一个月后 18:16",
+          "charId": "family_group",
+          "text": "旧画板我给你找着了。上面还粘着一张去省城的车票。"
+        },
+        {
+          "time": "半年后 21:07",
+          "charId": "family_group",
+          "text": "那张菜市场画得真像。卖鱼的非说你把他画瘦了，要请你回来再画一回。"
+        }
+      ]
     }
   },
   "characters": {
@@ -487,6 +657,11 @@
               "sender": "xiaotao",
               "text": "哥，在吗？救急！！",
               "type": "text"
+            },
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "先别打电话，楼道里有回音。"
             },
             {
               "sender": "xiaotao",
@@ -518,7 +693,8 @@
               "setFlags": {
                 "xt_cohabit": true
               },
-              "next": "c3a_fri_xt_movein_todo"
+              "next": "c3a_fri_xt_movein_todo",
+              "moneyTitle": "打车接人"
             },
             {
               "text": "行，过来吧。不过丑话说前头，住进来得按我的规矩分摊。",
@@ -541,6 +717,51 @@
                 "xt_cohabit": true
               },
               "next": "c3a_fri_xt_movein_todo"
+            },
+            {
+              "text": "今晚我给你订间房。明天我陪你去看房子。",
+              "next": "c3a_sat_hx_split",
+              "effects": {
+                "money": -500,
+                "stress": 2
+              },
+              "setFlags": {
+                "xt_elsewhere": true,
+                "xt_hotel": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "我到前台了。你看，电梯镜子里全是我的箱子。"
+                },
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "钱我记着。明早九点，小区南门见？"
+                }
+              ],
+              "moneyTitle": "临时住宿",
+              "moneyNote": "周五一晚房费"
+            },
+            {
+              "text": "我这儿不方便住。你问问{{li}}，我过来帮你搬。",
+              "next": "c3a_sat_hx_split",
+              "setFlags": {
+                "xt_elsewhere": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "她说行！我俩挤一晚，明天去看房。"
+                },
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "你别一个人抬粉的那个。里头是我吃饭的家伙，十几斤。"
+                }
+              ]
             }
           ]
         },
@@ -555,16 +776,23 @@
             {
               "sender": "xiaotao",
               "type": "text",
-              "text": "刚把客厅收拾利索，采光绝了！我顺手发了条搬家朋友圈，茶几和沙发拍得超好看～"
+              "text": "房东把钥匙给我了。你帮我搬箱子，倒把自己的杯子落我这儿了，刚好拍进照片里。",
+              "condition": {
+                "flag": "xt_elsewhere"
+              }
+            },
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "刚把客厅收拾利索，采光绝了！我顺手发了条搬家朋友圈，茶几和沙发拍得超好看～",
+              "condition": {
+                "notFlag": "xt_elsewhere"
+              }
             },
             {
               "sender": "xiaotao",
               "type": "text",
               "text": "对了，刚发完不到两分钟，有个昵称看着像大老板的「{{boss}}」居然给我点了个赞，哈哈，应该是我以前店里的VIP熟客吧？"
-            },
-            {
-              "type": "notice",
-              "text": "提示：{{gf}}与家人均未加{{xt}}微信，但{{boss}}已点赞该条搬家朋友圈。"
             }
           ],
           "chapter": 3,
@@ -577,10 +805,17 @@
               "effects": {
                 "xtAffection": -2
               },
-              "next": "c3a_sun_boss_notice"
+              "next": "c3a_sun_boss_notice",
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "删了。可他刚给我点过赞了……"
+                }
+              ]
             },
             {
-              "text": "行，反正我女朋友和家里人又没加你微信，随便发。",
+              "text": "没事，第一天有自己的地方，值得留个纪念。",
               "effects": {
                 "xtAffection": 4
               },
@@ -594,17 +829,28 @@
           "messages": [
             {
               "sender": "xiaotao",
-              "text": "对了，刚想起来个事。下午我发那条搬家朋友圈，我们店里有个常包VIP房的“{{bossTitle}}”刷到了。",
+              "text": "下午给我点赞那位，刚又来问我话了。",
               "type": "text"
+            },
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "他认出杯子上的标了。我说是帮忙搬家的朋友落下的，他回了个笑脸。",
+              "condition": {
+                "flag": "xt_elsewhere"
+              }
             },
             {
               "sender": "xiaotao",
               "text": "他眼神真毒，一眼认出茶几上那个印着Logo的马克杯，问我新室友是不是干传媒投放的。我没多想就回了个“是啊，人挺老实的”。",
-              "type": "text"
+              "type": "text",
+              "condition": {
+                "notFlag": "xt_elsewhere"
+              }
             },
             {
               "sender": "xiaotao",
-              "text": "怎么了？你脸色突然这么差……不会这么巧，是你老板吧？",
+              "text": "那个{{bossTitle}}……不会真是你老板吧？",
               "type": "text"
             }
           ],
@@ -688,7 +934,7 @@
             },
             {
               "sender": "xiaotao",
-              "text": "{{bossTitle}}又催我坐专车去栖云度假村了。说吧室友，我是退了三千定金，还是杀过去替你盯梢搞事？",
+              "text": "{{bossTitle}}催我上车去栖云。他给了三千定金。你说，我该退吗？",
               "type": "text"
             }
           ],
@@ -705,7 +951,7 @@
               "replyMessages": [
                 {
                   "sender": "xiaotao",
-                  "text": "收到～晚上回来给你带他的报销单照片，跪好等我。",
+                  "text": "行。我只拍我能拿到的东西，你别再催我。",
                   "type": "text"
                 }
               ],
@@ -1041,6 +1287,170 @@
               "next": "c3b_mon_xt_todo"
             }
           ]
+        },
+        "c3a_fri_xt_boundary": {
+          "chapter": 3,
+          "gameTime": "周五 23:25",
+          "messages": [
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "你家隔音也太差了。你叹气，我这儿听得一清二楚。"
+            },
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "睡不着就出来喝一杯？还是说……想让我过去，换个办法让你松一松？"
+            }
+          ],
+          "options": [
+            {
+              "text": "早点睡吧。我现在跟{{gf}}说一声，省得她从别人那儿听说。",
+              "next": "c3a_sat_hx_split",
+              "setFlags": {
+                "xt_friends": true,
+                "xt_disclosed": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "行。浴室那个漏水的龙头我明天给你换个垫圈。"
+                },
+                {
+                  "sender": "me",
+                  "type": "text",
+                  "text": "有个朋友临时搬过来，住次卧，房租平摊。这事我应该先跟你商量的。",
+                  "charId": "hexuan"
+                },
+                {
+                  "sender": "hexuan",
+                  "type": "text",
+                  "text": "我刚把简历投出去，看见了。",
+                  "charId": "hexuan"
+                },
+                {
+                  "sender": "hexuan",
+                  "type": "text",
+                  "text": "说实话，有点介意。明天打电话，别让我一个人猜。",
+                  "charId": "hexuan"
+                }
+              ]
+            },
+            {
+              "text": "今晚各睡各的吧。她最近在忙找工作，我过几天再说。",
+              "next": "c3a_sat_hx_split",
+              "setFlags": {
+                "xt_friends": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "你自己想清楚。别到时候一问，倒成了我要你瞒着她。"
+                }
+              ]
+            },
+            {
+              "text": "我也想和你亲近。出来喝一杯，再去我房间，好吗？",
+              "addAction": "act_c3a_fri_xt_private",
+              "setFlags": {
+                "xt_close": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "好。我拿杯子。"
+                }
+              ]
+            }
+          ]
+        },
+        "c3b_mon_xt_cup": {
+          "chapter": 3,
+          "gameTime": "次周一 19:20",
+          "messages": [
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "杯子洗干净了，搁你公司楼下前台了。"
+            },
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "新房间的窗台能坐一个人。今天下班我坐在那儿，把一整个柚子剥完了。"
+            }
+          ],
+          "options": [
+            {
+              "text": "挺好。哪天请我去吃柚子？",
+              "next": "c3b_tue_ayi_fork",
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "等它便宜点再说，今天这只要了我十八。"
+                }
+              ]
+            },
+            {
+              "text": "我去拿。你店里那么晚才下班，回去记得走大路。",
+              "next": "c3b_tue_ayi_fork",
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "知道啦。我自己挑的房子，就在公交站背后。"
+                }
+              ]
+            }
+          ]
+        },
+        "c3b_mon_xt_dinner": {
+          "chapter": 3,
+          "gameTime": "次周一 19:20",
+          "messages": [
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "垫圈换了。不漏了。"
+            },
+            {
+              "sender": "xiaotao",
+              "type": "text",
+              "text": "你下班带两个蛋回来吧，我炒饭。昨晚剩的那点葱，再不用就没了。"
+            }
+          ],
+          "options": [
+            {
+              "text": "好。吃完碗我洗，明天也算我的。",
+              "next": "c3b_tue_ayi_fork",
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "行。你还有什么不能吃的？除了亏。"
+                }
+              ]
+            },
+            {
+              "text": "那晚的邀请还算数吗？我想试试，把今晚交给你安排。",
+              "next": "c3b_mon_xt_rules",
+              "setFlags": {
+                "xt_dom_level": 1,
+                "xt_mode": "queen",
+                "xt_close": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "xiaotao",
+                  "type": "text",
+                  "text": "算。到家之前想反悔都来得及。"
+                }
+              ]
+            }
+          ]
         }
       },
       "moments": [
@@ -1065,11 +1475,11 @@
           "comments": [
             {
               "user": "美甲店-{{li}}",
-              "text": "这采光绝了！茶几上那只杯子好眼熟，新室友的？"
+              "text": "太阳好好。那只杯子怎么还留着标签？"
             },
             {
               "user": "{{xt}}",
-              "text": "客厅沙发超软，欢迎熟客随时来蹭空调～"
+              "text": "不是我的，不敢撕。"
             }
           ]
         },
@@ -1120,6 +1530,18 @@
             "affection": 5,
             "toast": "客厅里传来{{xt}}轻快的笑声"
           }
+        },
+        {
+          "id": "after_END-03",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-03",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "终于买了个刚刚好的架子。",
+          "likes": [],
+          "comments": []
         }
       ]
     },
@@ -1198,7 +1620,10 @@
               "crossChatBanner": true,
               "text": "【{{bb}}私聊提示】十点半了，如果现在正觉得喘不过气、想和谁争输赢——别硬扛。点开我周六发你的那条语音。",
               "type": "text",
-              "charId": "baibing"
+              "charId": "baibing",
+              "condition": {
+                "notFlag": "bb_declined"
+              }
             }
           ],
           "chapter": 3,
@@ -1231,10 +1656,13 @@
                 }
               ],
               "addAction": "act_c3b_tue_bb_night",
-              "allowOverdraft": true
+              "allowOverdraft": true,
+              "condition": {
+                "notFlag": "bb_declined"
+              }
             },
             {
-              "text": "压下心里的节拍暗示，在群里硬刚：去年口径是您口头批的，邮件记录都在。",
+              "text": "{{bossTitle}}，去年口径是您口头批的，当时的邮件记录我都留着呢。",
               "effects": {
                 "stress": 12
               },
@@ -1243,6 +1671,17 @@
               },
               "next": "c3b_wed_ayi_or_hx",
               "sendText": "{{bossTitle}}，去年口径是您口头批的，当时的邮件记录我都留着呢。"
+            },
+            {
+              "text": "明早八点我把原件和改过的两版一起发群里，请各位确认。",
+              "next": "c3b_wed_ayi_or_hx",
+              "replyMessages": [
+                {
+                  "sender": "linqing",
+                  "type": "text",
+                  "text": "原件单独发我。不要在群里刷屏。"
+                }
+              ]
             }
           ]
         },
@@ -1259,6 +1698,12 @@
               "sender": "system",
               "type": "notice",
               "text": "【财务通知】本月固定薪资与华东区渠道绩效 ¥4,500 已发放至零钱账户。"
+            },
+            {
+              "sender": "mom",
+              "type": "text",
+              "text": "我在菜场碰到你高中班主任了。他问你还画不画画。我说我也不知道。",
+              "charId": "family_group"
             }
           ],
           "next": "c3b_mon_boss_threat"
@@ -1313,6 +1758,30 @@
                 }
               ],
               "addAction": "act_c3a_sat_ayi_dom"
+            },
+            {
+              "text": "这次只谈工作。底表里那笔签字是我的，别替我背。",
+              "next": "c3a_sat_bb_deep",
+              "setFlags": {
+                "ayi_work_only": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "ayi",
+                  "type": "text",
+                  "text": "行。那我也说句实话。"
+                },
+                {
+                  "sender": "ayi",
+                  "type": "text",
+                  "text": "副组长的岗，我报了。下周你和我很可能坐在同一排等面试。"
+                },
+                {
+                  "sender": "ayi",
+                  "type": "text",
+                  "text": "底表我还是会给你。别让我白赢。"
+                }
+              ]
             }
           ]
         },
@@ -1350,6 +1819,30 @@
                 "ayiAffection": -2
               },
               "next": "c3a_sat_bb_deep"
+            },
+            {
+              "text": "这次只谈工作。底表里那笔签字是我的，别替我背。",
+              "next": "c3a_sat_bb_deep",
+              "setFlags": {
+                "ayi_work_only": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "ayi",
+                  "type": "text",
+                  "text": "行。那我也说句实话。"
+                },
+                {
+                  "sender": "ayi",
+                  "type": "text",
+                  "text": "副组长的岗，我报了。下周你和我很可能坐在同一排等面试。"
+                },
+                {
+                  "sender": "ayi",
+                  "type": "text",
+                  "text": "底表我还是会给你。别让我白赢。"
+                }
+              ]
             }
           ]
         },
@@ -1420,6 +1913,11 @@
               "sender": "ayi",
               "text": "另外刚才在楼下大堂，我看见{{boss}}把一个牛皮纸袋递给了{{gf}}。",
               "type": "text"
+            },
+            {
+              "sender": "ayi",
+              "type": "text",
+              "text": "文件里我的名字也在。到时候别只截对你有利的半页。"
             }
           ],
           "chapter": 3,
@@ -1707,6 +2205,54 @@
             "affection": 5,
             "toast": "{{ayi}}顺手给你发了个干杯表情"
           }
+        },
+        {
+          "id": "after_END-06A",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-06A",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "抽屉里的备用钥匙，得换个地方藏了。",
+          "likes": [],
+          "comments": []
+        },
+        {
+          "id": "after_END-06B",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-06B",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "今天平票。晚饭也是。",
+          "likes": [],
+          "comments": []
+        },
+        {
+          "id": "after_END-07",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-07",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "江边的摊子换老板了。烤翅还是容易糊。",
+          "likes": [],
+          "comments": []
+        },
+        {
+          "id": "after_END-08",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-08",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "路过老公司，门口还在修路。",
+          "likes": [],
+          "comments": []
         }
       ]
     },
@@ -1720,6 +2266,11 @@
               "sender": "baibing",
               "type": "text",
               "text": "{{bbCh3DepositSummary}}"
+            },
+            {
+              "sender": "baibing",
+              "type": "text",
+              "text": "把肩膀放下来。刚刚读到这行，你才发现自己一直耸着肩，对吗？"
             },
             {
               "sender": "baibing",
@@ -1778,6 +2329,25 @@
               },
               "next": "c3a_sat_bb_todo",
               "allowOverdraft": true
+            },
+            {
+              "text": "今天到这里吧。私人疗程我不参加，也不转这笔钱。",
+              "next": "c3a_sun_moments_bomb",
+              "setFlags": {
+                "bb_declined": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "baibing",
+                  "type": "text",
+                  "text": "好。今晚剩下的时间是你自己的。"
+                },
+                {
+                  "sender": "baibing",
+                  "type": "text",
+                  "text": "如果你明早七点前醒来，不用给我报时。"
+                }
+              ]
             }
           ]
         },
@@ -1793,7 +2363,7 @@
             {
               "sender": "baibing",
               "type": "text",
-              "text": "下周的审计风波，我看你快绷到极限了。诊室 B 今晚为你留了空档。"
+              "text": "周一听证。昨晚睡了几个小时？今晚诊室 B 还有一个空档。"
             },
             {
               "sender": "baibing",
@@ -1804,10 +2374,30 @@
             {
               "sender": "baibing",
               "type": "text",
-              "text": "高阶私诊准入 ¥1,500。另外，诊室里多摆了一张并排的躺椅——明天周六 18:00，你可以选择一个人来彻底交出控制权，也可以把{{gf}}一起带过来。"
+              "text": "今晚的高阶私诊是 ¥1,500。明天傍晚，如果你还愿意来，我可以多备一张躺椅。"
             }
           ],
-          "addAction": "act_c3c_fri_bb_offer"
+          "options": [
+            {
+              "text": "我来。今晚的费用我知道。",
+              "readingText": "我来。今晚的费用我知道。",
+              "addAction": "act_c3c_fri_bb_offer"
+            },
+            {
+              "text": "不约了。今晚我要把自己的事一件件弄清楚。",
+              "next": "c3c_fri_night_climax",
+              "setFlags": {
+                "bb_paused": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "baibing",
+                  "type": "text",
+                  "text": "好，预约已经划掉了。"
+                }
+              ]
+            }
+          ]
         },
         "c4_sat_bb_solo": {
           "chapter": 4,
@@ -2030,6 +2620,30 @@
             "stress": -5,
             "toast": "诊室的檀香气仿佛隔着屏幕散开"
           }
+        },
+        {
+          "id": "after_END-01A",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-01A",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "每月十五。账已核对。",
+          "likes": [],
+          "comments": []
+        },
+        {
+          "id": "after_END-01B",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-01B",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "阳光移到床脚的时候，记得拉上窗帘。",
+          "likes": [],
+          "comments": []
         }
       ]
     },
@@ -2045,12 +2659,17 @@
             },
             {
               "sender": "linqing",
-              "text": "年轻人在外面打拼压力大，换个合租环境、下班找点方式放松放松，我都理解。",
+              "type": "text",
+              "text": "还记得你入职第一天没带伞吗？我把我的借给你，自己淋着雨去开会。后来你一直记得还我。"
+            },
+            {
+              "sender": "linqing",
+              "text": "一只杯子看不出什么。我就怕别人爱替你编故事。",
               "type": "text"
             },
             {
               "sender": "linqing",
-              "text": "不过分寸感得拿捏住。{{gfNick}}这姑娘心思细，要是听见什么容易误会的风声，挺伤感情的。",
+              "text": "尤其是{{gfNick}}，她最近找工作已经够辛苦了。",
               "type": "text"
             },
             {
@@ -2094,7 +2713,7 @@
             },
             {
               "sender": "linqing",
-              "text": "你家里合租那点小事我不会多嘴，但周三晚上我约了传媒总监带{{gfNick}}吃饭，你安心加班盯审计，就不用来回跑了。你说呢？",
+              "text": "杯子的事到我这儿就算了。周三我约了传媒总监带{{gfNick}}吃饭，你留下盯审计。就当帮我个忙，好吗？",
               "type": "text"
             },
             {
@@ -2113,17 +2732,45 @@
               "setFlags": {
                 "boss_threat_active": true
               },
-              "next": "c3b_mon_xt_rules"
+              "next": "c3b_mon_xt_rules",
+              "conditionalVariants": [
+                {
+                  "condition": {
+                    "flag": "xt_elsewhere"
+                  },
+                  "next": "c3b_mon_xt_cup"
+                },
+                {
+                  "condition": {
+                    "flag": "xt_friends"
+                  },
+                  "next": "c3b_mon_xt_dinner"
+                }
+              ]
             },
             {
-              "text": "那只是普通朋友临时借住，跟您想的不一样。",
+              "text": "那天我帮朋友搬了趟家。您有疑问可以直接问我。",
               "effects": {
                 "stress": 10
               },
               "setFlags": {
                 "boss_threat_active": true
               },
-              "next": "c3b_mon_xt_rules"
+              "next": "c3b_mon_xt_rules",
+              "conditionalVariants": [
+                {
+                  "condition": {
+                    "flag": "xt_elsewhere"
+                  },
+                  "next": "c3b_mon_xt_cup"
+                },
+                {
+                  "condition": {
+                    "flag": "xt_friends"
+                  },
+                  "next": "c3b_mon_xt_dinner"
+                }
+              ]
             },
             {
               "text": "明白{{bossTitle}}，我最近顾不过来，{{gfNick}}内推的事全拜托您多照顾了。",
@@ -2136,7 +2783,21 @@
               "setFlags": {
                 "boss_threat_active": true
               },
-              "next": "c3b_mon_xt_rules"
+              "next": "c3b_mon_xt_rules",
+              "conditionalVariants": [
+                {
+                  "condition": {
+                    "flag": "xt_elsewhere"
+                  },
+                  "next": "c3b_mon_xt_cup"
+                },
+                {
+                  "condition": {
+                    "flag": "xt_friends"
+                  },
+                  "next": "c3b_mon_xt_dinner"
+                }
+              ]
             }
           ]
         }
@@ -2187,6 +2848,18 @@
             }
           ],
           "minTimeline": "次周二 09:30"
+        },
+        {
+          "id": "after_END-04",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-04",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "老地方，老朋友。",
+          "likes": [],
+          "comments": []
         }
       ]
     },
@@ -2216,7 +2889,7 @@
             {
               "sender": "hexuan",
               "type": "text",
-              "text": "刚才茶歇，{{bossTitle}}把一张朋友圈截图发到我手机上了——就是你家里次卧那个女生的动态。"
+              "text": "茶歇的时候，{{bossTitle}}发来一张截图。你看那个红圈，是你那只杯子吧。"
             },
             {
               "sender": "hexuan",
@@ -2247,7 +2920,7 @@
             {
               "sender": "hexuan",
               "type": "text",
-              "text": "你周三早就跟我坦白过了。他拿这张图来挑拨，反而让我彻底看清他是什么货色。"
+              "text": "我把原图要了一遍，他没给。我们之间的事，我会自己问你。"
             }
           ],
           "addAction": "act_c4_sat_pure_hold"
@@ -2281,7 +2954,7 @@
             {
               "sender": "hexuan",
               "type": "text",
-              "text": "我拿到另一家大厂的正式 Offer 啦！不用欠任何人情，干干净净靠自己上的岸！"
+              "text": "我自己投的那份简历，有回音了。等我下楼再说。"
             },
             {
               "sender": "hexuan",
@@ -2407,17 +3080,37 @@
             {
               "sender": "hexuan",
               "type": "text",
-              "text": "你跟我说实话，到底怎么回事？"
+              "text": "你跟我说实话，到底怎么回事？",
+              "condition": {
+                "notFlag": "xt_disclosed",
+                "notFlag2": "xt_elsewhere"
+              }
             },
             {
               "sender": "hexuan",
               "type": "sticker",
               "stickerPool": "hx_suspicious"
+            },
+            {
+              "sender": "hexuan",
+              "type": "text",
+              "text": "我记得你周五跟我说过。我想知道，你们现在是什么关系？",
+              "condition": {
+                "flag": "xt_disclosed"
+              }
+            },
+            {
+              "sender": "hexuan",
+              "type": "text",
+              "text": "我问他是不是亲眼见过。他岔开了。那杯子是怎么过去的？",
+              "condition": {
+                "flag": "xt_elsewhere"
+              }
             }
           ],
           "options": [
             {
-              "text": "【坦白】他就是冲着我来的！次卧确实临时借给朋友住了两天，是我没提前告诉你，明天我就让她搬走。",
+              "text": "【坦白】我把次卧租给了朋友。之前没告诉你，我怕你生气。",
               "effects": {
                 "gfAffection": 6,
                 "stress": -5
@@ -2429,7 +3122,11 @@
                 "hx_lied_about_xt": false
               },
               "next": "c3c_thu_ayi_intel",
-              "sendText": "他就是冲着我来的！次卧确实临时借给朋友住了两天，是我没提前告诉你，明天我就让她搬走。"
+              "sendText": "我把次卧租给了朋友。之前没告诉你，我怕你生气。",
+              "condition": {
+                "notFlag": "xt_disclosed",
+                "notFlag2": "xt_elsewhere"
+              }
             },
             {
               "text": "【撒谎】别听他挑拨，根本没有合租这回事，杯子是我落公司被同事拿去拍照了。",
@@ -2440,7 +3137,11 @@
                 "hx_lied_about_xt": true
               },
               "next": "c3c_thu_ayi_intel",
-              "sendText": "别听他挑拨，根本没有合租这回事，杯子是我落公司被同事拿去拍照了。"
+              "sendText": "别听他挑拨，根本没有合租这回事，杯子是我落公司被同事拿去拍照了。",
+              "condition": {
+                "notFlag": "xt_disclosed",
+                "notFlag2": "xt_elsewhere"
+              }
             },
             {
               "text": "【敷衍 / 放权】最近房租压力大确实找人分摊了，纯合租而已。倒是你，以后少单独坐{{bossTitle}}的车。",
@@ -2451,7 +3152,111 @@
                 "hx_yield_score": 2
               },
               "next": "c3c_thu_ayi_intel",
-              "sendText": "最近房租压力大确实找人分摊了，纯合租而已。倒是你，以后少单独坐{{bossTitle}}的车，免得被人拿来做文章。"
+              "sendText": "最近房租压力大确实找人分摊了，纯合租而已。倒是你，以后少单独坐{{bossTitle}}的车，免得被人拿来做文章。",
+              "condition": {
+                "notFlag": "xt_disclosed",
+                "notFlag2": "xt_elsewhere"
+              }
+            },
+            {
+              "text": "没合租。我帮她搬家把杯子落下了，周一她送回了公司。",
+              "next": "c3c_thu_ayi_intel",
+              "condition": {
+                "flag": "xt_elsewhere"
+              },
+              "effects": {
+                "gfAffection": 6
+              },
+              "incFlags": {
+                "hx_pure_bond": 2
+              },
+              "setFlags": {
+                "hx_lied_about_xt": false,
+                "xt_admitted": false
+              },
+              "replyMessages": [
+                {
+                  "sender": "hexuan",
+                  "type": "text",
+                  "text": "好。我跟他说，下次想谈工作就把项目经理也叫上。"
+                }
+              ],
+              "sendText": "没合租。我帮她搬家把杯子落下了，周一她送回了公司。"
+            },
+            {
+              "text": "还是室友。她修好了水龙头，我负责刷碗。你想来吃饭吗？",
+              "next": "c3c_thu_ayi_intel",
+              "condition": {
+                "flag": "xt_disclosed",
+                "notFlag": "xt_close"
+              },
+              "effects": {
+                "gfAffection": 6
+              },
+              "incFlags": {
+                "hx_pure_bond": 2
+              },
+              "setFlags": {
+                "hx_lied_about_xt": false,
+                "xt_admitted": false
+              },
+              "replyMessages": [
+                {
+                  "sender": "hexuan",
+                  "type": "text",
+                  "text": "行。不过我还想跟你单独聊聊，什么事该两个人一起决定。"
+                }
+              ],
+              "sendText": "还是室友。她修好了水龙头，我负责刷碗。你想来吃饭吗？"
+            },
+            {
+              "text": "周一晚上我们越界了。那晚我没告诉你，对不起。",
+              "next": "c3c_thu_ayi_intel",
+              "condition": {
+                "flag": "xt_disclosed",
+                "flag2": "xt_close"
+              },
+              "effects": {
+                "gfAffection": -8
+              },
+              "incFlags": {
+                "hx_pure_bond": 0
+              },
+              "setFlags": {
+                "hx_lied_about_xt": false,
+                "xt_admitted": true
+              },
+              "replyMessages": [
+                {
+                  "sender": "hexuan",
+                  "type": "text",
+                  "text": "让我自己待一会儿。你的事我会自己判断。"
+                }
+              ],
+              "sendText": "周一晚上我们越界了。那晚我没告诉你，对不起。"
+            },
+            {
+              "text": "我们合租，也发生了别的事。我知道这会伤你，但你有权知道。",
+              "next": "c3c_thu_ayi_intel",
+              "condition": {
+                "flag": "xt_close",
+                "notFlag": "xt_disclosed"
+              },
+              "setFlags": {
+                "xt_admitted": true,
+                "hx_lied_about_xt": false
+              },
+              "effects": {
+                "gfAffection": -8
+              },
+              "replyMessages": [
+                {
+                  "sender": "hexuan",
+                  "type": "text",
+                  "text": "先别打过来。我想想。等我准备好了，我会找你。"
+                }
+              ],
+              "sendText": "我们合租，也发生了别的事。我知道这会伤你，但你有权知道。"
             }
           ]
         },
@@ -2464,6 +3269,11 @@
               "charId": "hexuan",
               "type": "text",
               "text": "我到国贸咖啡馆啦，{{bossTitle}}说正好顺路聊聊商联项目的数据口径，你也快到了吧？"
+            },
+            {
+              "sender": "hexuan",
+              "type": "text",
+              "text": "这次提案我自己讲。看见我卡壳你就喝口水，别帮我接。地铁上那位大姐可没帮我。"
             },
             {
               "sender": "linqing",
@@ -2536,6 +3346,30 @@
             "affection": 0,
             "toast": "一条平静而疏离的动态"
           }
+        },
+        {
+          "id": "after_END-02",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-02",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "今天有两个人同时按了电梯，去了不同的楼层。",
+          "likes": [],
+          "comments": []
+        },
+        {
+          "id": "after_END-05",
+          "order": 201,
+          "condition": {
+            "endingEquals": "END-05",
+            "flag": "after_month"
+          },
+          "time": "一个月后 18:16",
+          "text": "一面那天穿的白衬衫，今天洗串色了。算了，粉的也挺好看。",
+          "likes": [],
+          "comments": []
         }
       ]
     },
@@ -2735,143 +3569,38 @@
   "actions": {
     "act_c3a_fri_xt_movein_todo": {
       "btnText": "去接{{xt}}",
-      "camEvent": {
-        "watermark": "CAM-05 HOME BEDROOM",
-        "frames": [
-          "media/cam_xt_3a_bedroom_f1.webp",
-          "media/cam_xt_movein_f1.webp"
-        ],
-        "desc": "卧室暖黄床头灯下，{{xt}}晃着酒杯坐在床沿，一眼看穿你卸下防备时的隐秘松弛。"
-      },
       "effects": {
         "money": 1200,
         "stress": -4
       },
-      "next": "c3a_sat_xt_morning_choice",
-      "title": "去接{{xt}}",
-      "mode": "cctv",
-      "timeLabel": "周五 23:40",
-      "camId": "CAM-05 HOME BEDROOM",
+      "next": "c3a_fri_xt_boundary",
+      "title": "两只行李箱",
+      "mode": "pov",
+      "timeLabel": "周五 20:15",
       "lines": [
         {
           "speaker": "旁白",
-          "text": "红酒只开了一瓶，两个人分着喝，谁都没喝多少。可搬了一晚上箱子，又累又热，那点酒意顺着血管慢慢爬上来，{{me}} 靠在沙发上，觉得眼皮有点沉，四肢也比平时松。"
+          "text": "电梯坏了。两个人抬着粉箱子，在三楼歇了两次。第二次，声控灯灭了，谁也没腾出手去拍。"
         },
         {
           "speaker": "旁白",
-          "text": "{{xt}} 盘腿坐在另一头，栗棕长发散下来，身上换了件宽大的旧 T 恤。“说好的，免费按。”她伸了个懒腰，“去你屋吧，沙发太窄，施展不开。”"
+          "text": "“你喊一声。”她说。"
         },
         {
           "speaker": "旁白",
-          "text": "他没多想，跟着进了卧室，仰躺在床上。床头灯没开，只有客厅漏进来的一点光，把屋里照得半明半暗。"
+          "text": "他试着喊了句“收到”。灯亮了。"
         },
         {
           "speaker": "旁白",
-          "text": "{{xt}} 先是跪在床边，隔着 T 恤替他按了几下肩膀，手法熟得像在店里。“这儿还是硬。”她嘀咕了一句。然后，她撑着床沿，一条腿跨过来，稳稳地坐在了他的腰上。"
+          "text": "她笑得蹲了下去。他也想笑，笑到一半才觉得，自己下了班还真就只会这两个字。"
         },
         {
           "speaker": "旁白",
-          "text": "{{me}} 愣住了。"
+          "text": "进了门，她从包里摸出一把卷尺。窗帘、床垫，连洗衣机旁边那条窄缝都量了。"
         },
         {
           "speaker": "旁白",
-          "text": "“怎么，怕我压坏你？”她低头看他，眼睛在暗处亮亮的，带着笑，“放松点，我又不重。”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "之后的事发生得顺理成章。酒意、疲惫、店里那几次若有若无的试探，还有周四晚上那双手留下的记忆，全都在这一刻叠在一起。衣物一件件落到床边，她俯下身，呼吸扫过他的颈侧，带着一点红酒的甜。节奏由她掌控，不快不慢，像是在做一场只有她知道流程的理疗。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "{{me}} 起初是享受的。可男人的本能让他渐渐不甘心只是躺着。他伸手去抓她的腰，腰腹一用力，想翻身把她压到身下，把主动权拿回来。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "手刚碰到她的腰，就被她一把扣住了。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "{{xt}} 笑了一声，动作干脆利落。她握住他两只手腕，分别按死在枕头两侧，身体前倾，整个人的重量压上来，马尾的发梢扫过他的脸。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "“别乱动。”她说，声音不高，却带着一种不容商量的口吻，“躺好，听我的节奏。”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "{{me}} 下意识地想挣一下。手腕被按得更紧。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "然后，她感觉到了。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "做了几年技师，她对身体的反应比谁都敏感。她清楚身下这个人没有真的在抗拒——他的手腕松了，呼吸却一下子变得又急又烫，胸口起伏得厉害，整个人的反应猛地窜了上来，比刚才任何时候都强烈。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "{{xt}} 停住了。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "她就停在那个不上不下的地方，一动不动，只是低头看着他。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "“……”{{me}} 的呼吸乱了，“怎么了？”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "她没回答，只是歪了歪头，像在确认什么。过了几秒，她慢慢弯下腰，凑近他的脸，看见他眼角已经泛红，额角沁着汗。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "“哟……”她拖长了音调，坏笑一点一点漫上来，“原来你平时装得老老实实，私底下喜欢被女人压着、听女人使唤啊？”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "{{me}} 的脸一下子烧了起来。“胡说什么……”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "“胡说？”她挑眉，手腕上的力道没松，“那你刚才挣了吗？你要是真想翻身，我这点力气可按不住你。”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "他张了张嘴，没说出话。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "{{xt}} 开始动了，慢得近乎折磨。每一次都只给一点点，又在他快要追上的时候撤回去。她一边磨，一边贴着他的耳朵，声音懒懒的，像在逗一只猫：“在店里我就看出来了。踩背那次，我踩得越重，你越不喊停。周四那回，我一说‘别乱动’，你整个人就软了。”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "“我……没有……”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "“没有？”她停下来，又卡在那里，“那你现在抖什么？”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "{{me}} 闭上眼。被看穿的羞耻和被压制的快感绞在一起，让他脑子里一片混沌。他想否认，身体却一次次替他承认。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "“承认也没什么丢人的。”{{xt}} 的语气忽然软了一点，带着哄人的意味，“在外面你得听老板的、听客户的，天天绷着。回家了，有人替你做决定，你不用想，不用撑，不好吗？”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "她松开一只手腕，指尖沿着他的下颌慢慢划过去，最后停在他的下巴上，轻轻一抬，逼他看着她。"
-        },
-        {
-          "speaker": "旁白",
-          "text": "“说吧。”她笑着，眼里全是笃定，“接下来，是听你的，还是——听我的？”"
-        },
-        {
-          "speaker": "旁白",
-          "text": "床头的光一动不动。{{me}} 的手腕还被她按在枕头边，心跳一下一下撞着耳膜。"
+          "text": "“以前搬家，总觉得住不久。”她把数字记在手背上，“这次想买个刚刚好的架子。”"
         }
       ],
       "chapterNode": "c3a_fri_xt_movein_todo",
@@ -2895,11 +3624,12 @@
         }
       ],
       "stageMode": "pov",
-      "location": "合租客厅",
+      "location": "楼道",
       "introCard": {
-        "time": "周五 23:40",
-        "location": "合租客厅"
-      }
+        "time": "周五 20:15",
+        "location": "楼道"
+      },
+      "moneyTitle": "合租房租定金"
     },
     "act_c3a_sat_ayi_fwb_0": {
       "btnText": "赴约清吧",
@@ -2919,7 +3649,7 @@
       "lines": [
         {
           "speaker": "旁白",
-          "text": "[监控视角 · CAM-04 BAR BOOTH · 周六 19:04]"
+          "text": "[清吧卡座 · 周六 19:04]"
         },
         {
           "speaker": "旁白",
@@ -3014,7 +3744,8 @@
           "text": "门在她身后合上。桌上两只杯子里的冰球已经化得只剩薄薄一片。"
         }
       ],
-      "chapterNode": "c3a_sat_ayi_fwb"
+      "chapterNode": "c3a_sat_ayi_fwb",
+      "stageMode": "pov"
     },
     "act_c3a_sat_bb_todo": {
       "title": "打烊后私诊（准入 -¥1,000）",
@@ -4170,7 +4901,8 @@
       "title": "盯紧栖云度假村——处理{{boss}}、{{gf}}与{{xt}}的局",
       "btnText": "选择",
       "timeLabel": "周六 08:30",
-      "chapterNode": "c4_sat_morning_hub"
+      "chapterNode": "c4_sat_morning_hub",
+      "readingTitle": "去栖云，当面谈"
     },
     "act_morning_1": {
       "text": "关机独自前往{{bb}}诊所，执行「方案一：单人绝对交权」",
@@ -4181,7 +4913,8 @@
       "title": "关机独自前往{{bb}}诊所，执行「方案一：单人绝对交权」",
       "btnText": "选择",
       "timeLabel": "周六 08:30",
-      "chapterNode": "c4_sat_morning_hub"
+      "chapterNode": "c4_sat_morning_hub",
+      "readingTitle": "关机，独自去诊所"
     },
     "act_morning_2": {
       "text": "立刻下楼截住{{gf}}，带她去诊所执行「方案二：情侣双人脱敏」",
@@ -4192,7 +4925,8 @@
       "title": "立刻下楼截住{{gf}}，带她去诊所执行「方案二：情侣双人脱敏」",
       "btnText": "选择",
       "timeLabel": "周六 08:30",
-      "chapterNode": "c4_sat_morning_hub"
+      "chapterNode": "c4_sat_morning_hub",
+      "readingTitle": "在楼下等她，一起去诊所"
     },
     "act_morning_3": {
       "text": "优先找{{ayi}}锁定录音与邮件，全力准备周一听证会反杀",
@@ -4203,7 +4937,8 @@
       "title": "优先找{{ayi}}锁定录音与邮件，全力准备周一听证会反杀",
       "btnText": "选择",
       "timeLabel": "周六 08:30",
-      "chapterNode": "c4_sat_morning_hub"
+      "chapterNode": "c4_sat_morning_hub",
+      "readingTitle": "找{{ayi}}核对原件"
     },
     "act_c4_sat_resort_clash_0": {
       "title": "栖云峰会 · 暗流兜底",
@@ -4330,7 +5065,7 @@
         },
         {
           "speaker": "旁白",
-          "text": "然后他把手机扣在桌上，起身去厨房倒了杯水。水很凉，他喝了两口，站在水池边，听见客厅里次卧的门开了一条缝，又关上了。"
+          "text": "然后他把手机扣在桌上，起身去厨房倒了杯水。水很凉，他喝了两口，站在水池边，听见楼道的声控灯啪地亮了，又灭了。"
         },
         {
           "speaker": "旁白",
@@ -4353,7 +5088,8 @@
           "text": "他咽了下去。"
         }
       ],
-      "next": "c4_mon_audit_hearing"
+      "next": "c4_mon_audit_hearing",
+      "readingTitle": "峰会进行时"
     },
     "act_c4_sat_bb_solo": {
       "title": "方案一：单人深度交权（-¥2,500）",
@@ -5364,7 +6100,8 @@
         "time": "周一 12:15",
         "location": "私人诊所 · 终幕"
       },
-      "defaultEffect": "purple_haze"
+      "defaultEffect": "purple_haze",
+      "readingTitle": "银色托盘"
     },
     "act_c5_end02_todo": {
       "title": "双人同步深度校准",
@@ -5633,7 +6370,8 @@
         "time": "周一 15:00",
         "location": "私人诊所 · 终幕"
       },
-      "defaultEffect": "purple_haze"
+      "defaultEffect": "purple_haze",
+      "readingTitle": "两把躺椅"
     },
     "act_c5_end03_todo": {
       "btnText": "向女王报到 【确定结局 END-03】",
@@ -5824,7 +6562,8 @@
         "time": "周一 20:00",
         "location": "合租客厅 · 终幕"
       },
-      "defaultEffect": "vignette_pulse"
+      "defaultEffect": "vignette_pulse",
+      "readingTitle": "客厅的灯"
     },
     "act_c5_end04_hx_yield": {
       "title": "808 包厢 · 隐秘秩序",
@@ -5860,7 +6599,7 @@
         },
         {
           "speaker": "旁白",
-          "text": "“放心，你家里合租那点小插曲我绝不会提。成年人讲究双赢，进来喝一杯吧。”{{me}} 看着这行字。“绝不会提。”意思是，他知道，而且他记得。只要他愿意，随时可以提。这不是承诺，是提醒。"
+          "text": "“放心，那只杯子的事我绝不会提。成年人讲究双赢，进来喝一杯吧。”{{me}} 看着这行字。“绝不会提。”意思是，他知道，而且他记得。只要他愿意，随时可以提。这不是承诺，是提醒。"
         },
         {
           "speaker": "旁白",
@@ -5924,7 +6663,8 @@
       "introCard": {
         "time": "周一 20:00",
         "location": "城市夜景 · 终幕"
-      }
+      },
+      "readingTitle": "808 门口"
     },
     "act_c5_end05_todo": {
       "title": "黄昏街角 · 双向奔赴",
@@ -6001,7 +6741,7 @@
             },
             {
               "speaker": "旁白",
-              "text": "聊天记录一条一条消失。上周日晚上那句“年轻人在外面打拼压力大”，周一中午那句“你家里合租那点小事我不会多嘴”，还有那个一次又一次出现的微笑表情。全都没了。窗口变成空白。"
+              "text": "聊天记录一条一条消失。上周日晚上那句“年轻人在外面打拼压力大”，周一中午那句“杯子的事到我这儿就算了”，还有那个一次又一次出现的微笑表情。全都没了。窗口变成空白。"
             },
             {
               "speaker": "旁白",
@@ -6180,7 +6920,7 @@
             },
             {
               "speaker": "旁白",
-              "text": "聊天记录一条一条消失。上周日晚上那句“年轻人在外面打拼压力大”，周一中午那句“你家里合租那点小事我不会多嘴”，还有那个一次又一次出现的微笑表情。全都没了。窗口变成空白。"
+              "text": "聊天记录一条一条消失。上周日晚上那句“年轻人在外面打拼压力大”，周一中午那句“杯子的事到我这儿就算了”，还有那个一次又一次出现的微笑表情。全都没了。窗口变成空白。"
             },
             {
               "speaker": "旁白",
@@ -6301,7 +7041,8 @@
       "introCard": {
         "time": "周一 17:40",
         "location": "出租屋 · 终幕"
-      }
+      },
+      "readingTitle": "街角，黄昏"
     },
     "act_c5_end06_ayi_boss": {
       "title": "总监办公室 · 权力易主",
@@ -6495,7 +7236,8 @@
       "introCard": {
         "time": "周一 19:00",
         "location": "华东区总监办公室 · 终幕"
-      }
+      },
+      "readingTitle": "百叶窗后"
     },
     "act_c3b_tue_bb_night": {
       "title": "深夜工位 · 节拍器锚点",
@@ -6638,7 +7380,7 @@
       "camEvent": {
         "watermark": "CAM-08 CAFE BOOTH",
         "frames": [],
-        "desc": "周六下午的咖啡馆磨砂玻璃包厢，你与{{ayi}}摊开底表，试探彼此的底线与筹码。",
+        "desc": "磨砂玻璃映出两个人影。服务员把咖啡放在门口，轻轻敲了两下。",
         "location": "咖啡馆 · 磨砂玻璃包厢"
       },
       "next": "c3a_sat_bb_deep",
@@ -6956,11 +7698,12 @@
             }
           ]
         }
-      ]
+      ],
+      "stageMode": "pov"
     },
     "act_c3b_wed_backup": {
       "title": "自救备份 · 拷贝底单",
-      "btnText": "完成备份",
+      "btnText": "备份文件",
       "chapterNode": "c3b_wed_self_audit",
       "mode": "cctv",
       "camId": "CAM-12 OFFICE NIGHT VISION",
@@ -6970,7 +7713,7 @@
         "frames": [
           "media/cam_ayi_backup_night_f1.webp"
         ],
-        "desc": "夜视监控下，你独自在工位插上移动硬盘，将所有足以反咬一口的底单悄然拷走。"
+        "desc": "工位上，移动硬盘的指示灯一闪一闪。"
       },
       "lines": [
         {
@@ -6982,7 +7725,8 @@
           "text": "走廊尽头闪过一道人影，你迅速合上笔记本屏幕。只要手里握着这份备份，周一就算{{ayi}}反水，他们也别想让你一个人背黑锅。"
         }
       ],
-      "next": "c3b_wed_hx_discord"
+      "next": "c3b_wed_hx_discord",
+      "stageMode": "pov"
     },
     "act_c4_sat_ayi_prep": {
       "title": "战前密会 · 锁定实锤",
@@ -7188,7 +7932,7 @@
     },
     "act_c3a_sat_hx_cafe": {
       "title": "国贸咖啡馆 · 商联对表",
-      "btnText": "查看监控",
+      "btnText": "坐到窗边",
       "chapterNode": "c3a_sat_hx_yield",
       "mode": "cctv",
       "camId": "CAM-06 CAFE CORNER",
@@ -7437,7 +8181,8 @@
             }
           ]
         }
-      ]
+      ],
+      "stageMode": "pov"
     },
     "act_c3a_sat_hx_cafe_pure": {
       "title": "国贸咖啡馆 · 与{{gf}}并肩对表",
@@ -7529,6 +8274,84 @@
       },
       "next": "c3b_wed_hx_choice",
       "conditionalVariants": [
+        {
+          "condition": {
+            "flag": "xt_elsewhere"
+          },
+          "lines": [
+            {
+              "speaker": "旁白",
+              "text": "雨刮器刮过两次，玻璃又糊了。她把简历从膝盖上拿开，免得伞尖滴下来的水洇了字。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“他最近找了个女室友？我也是听人说的。小姑娘挺漂亮。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“您亲眼看见他们一起住了？”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "{{boss}} 把空调往下拨了一格。“我怕你吃亏。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“前面地铁口停就行。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "车没停。她又说了一遍。这一次，她把手放到了门把上。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我还想请教您一件事。”等红灯的时候，她说，“刚才我讲的那份方案，您觉得预算哪一项最该砍？”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "绿灯亮了。他没答上来。她下了车，把文件夹抱进怀里。"
+            }
+          ]
+        },
+        {
+          "condition": {
+            "flag": "xt_disclosed"
+          },
+          "lines": [
+            {
+              "speaker": "旁白",
+              "text": "雨刮器刮过两次，玻璃又糊了。她把简历从膝盖上拿开，免得伞尖滴下来的水洇了字。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“他最近找了个女室友？我也是听人说的。小姑娘挺漂亮。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“说过的。上周五，十一点多。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "{{boss}} 把空调往下拨了一格。“我怕你吃亏。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“前面地铁口停就行。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "车没停。她又说了一遍。这一次，她把手放到了门把上。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我还想请教您一件事。”等红灯的时候，她说，“刚才我讲的那份方案，您觉得预算哪一项最该砍？”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "绿灯亮了。他没答上来。她下了车，把文件夹抱进怀里。"
+            }
+          ]
+        },
         {
           "condition": {
             "flag": "pure_love_route"
@@ -7839,7 +8662,7 @@
       "lines": [
         {
           "speaker": "旁白",
-          "text": "[手机屏幕 · 周六 15:11]"
+          "text": "[手机屏幕 · 周六 16:30]"
         },
         {
           "speaker": "旁白",
@@ -7855,7 +8678,7 @@
         },
         {
           "speaker": "旁白",
-          "text": "他想起周三晚上 21:40，她在微信里问他：“你什么时候找合租室友了？”他当时回的是：“次卧确实临时借给朋友住了两天，但我跟她清清白白。”那句话发出去以后，他在工位上坐了很久，手心全是汗，但至少那句话是真的。"
+          "text": "他把周三的聊天记录翻出来。光标停在“次卧”两个字旁边。"
         },
         {
           "speaker": "旁白",
@@ -7903,7 +8726,7 @@
         },
         {
           "speaker": "旁白",
-          "text": "“因为我怕你多想。周三他在车上跟你提这件事，我才说的。”他停了一下，“我说得不够清楚，但我没有骗你。”"
+          "text": "“我怕你多想。”他说。说完才发觉，这四个字他已经说过很多次。"
         },
         {
           "speaker": "旁白",
@@ -8015,7 +8838,169 @@
         "time": "周六 16:30",
         "location": "栖云峰会晚宴前茶歇"
       },
-      "stageMode": "pov"
+      "stageMode": "pov",
+      "conditionalVariants": [
+        {
+          "condition": {
+            "flag": "xt_admitted"
+          },
+          "lines": [
+            {
+              "speaker": "旁白",
+              "text": "她先打了过来。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“昨天我还在想，如果那天我没问，你要瞒到什么时候。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我……”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“先听我说完。你做过的事，我还在生气。可他拿你的事要挟我，是另一笔账。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "电话那头，主持人开始报幕。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“材料发给我。我的方案我自己讲。你的账，回去再算。”"
+            }
+          ]
+        },
+        {
+          "condition": {
+            "flag": "xt_elsewhere"
+          },
+          "lines": [
+            {
+              "speaker": "旁白",
+              "text": "红圈画得很仔细，正好圈住了杯子。她把手机倒扣在洗手台上，又拿起来。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“他让我看杯子。我问他，有没有拍到你在那儿住？他又把那张图给我放大了一遍。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "电话那头传来烘手机的声音，响了很久。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我还有十分钟就要上台了。刚才差一点，我就跑去跟他问个明白。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“那你现在呢？”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我把这十分钟要回来了。先练两遍开场。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "他把水龙头拧紧，坐到厨房的小板凳上。“你讲。我听着。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "第一遍，她在第二页卡住了。第二遍，她自己把那页删了。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“还有，”她说，“咱俩的事，等我下台，咱俩说。”"
+            }
+          ]
+        },
+        {
+          "condition": {
+            "flag": "xt_disclosed"
+          },
+          "lines": [
+            {
+              "speaker": "旁白",
+              "text": "红圈画得很仔细，正好圈住了杯子。她把手机倒扣在洗手台上，又拿起来。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“你周五发消息的时候，我正在改简历。我记得特别清楚，因为你一说完，我就把同一句话打了两遍。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "电话那头传来烘手机的声音，响了很久。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我还有十分钟就要上台了。刚才差一点，我就跑去跟他问个明白。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“那你现在呢？”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我把这十分钟要回来了。先练两遍开场。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "他把水龙头拧紧，坐到厨房的小板凳上。“你讲。我听着。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "第一遍，她在第二页卡住了。第二遍，她自己把那页删了。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“还有，”她说，“咱俩的事，等我下台，咱俩说。”"
+            }
+          ]
+        },
+        {
+          "condition": {
+            "flag": "xt_close"
+          },
+          "lines": [
+            {
+              "speaker": "旁白",
+              "text": "红圈画得很仔细，正好圈住了杯子。她把手机倒扣在洗手台上，又拿起来。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我问你们是什么关系，你给我看付款记录。房租我看懂了，剩下的呢？”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "电话那头传来烘手机的声音，响了很久。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我还有十分钟就要上台了。刚才差一点，我就跑去跟他问个明白。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“那你现在呢？”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“我把这十分钟要回来了。先练两遍开场。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "他把水龙头拧紧，坐到厨房的小板凳上。“你讲。我听着。”"
+            },
+            {
+              "speaker": "旁白",
+              "text": "第一遍，她在第二页卡住了。第二遍，她自己把那页删了。"
+            },
+            {
+              "speaker": "旁白",
+              "text": "“还有，”她说，“咱俩的事，等我下台，咱俩说。”"
+            }
+          ]
+        }
+      ]
     },
     "act_c4_sat_pure_broken": {
       "title": "峰会茶歇 · 信任崩盘",
@@ -8204,7 +9189,8 @@
       "btnText": "清醒脱身",
       "title": "识破诊所心锚，傍晚 17:30 斩断控制",
       "chapterNode": "c4_sat_morning_hub",
-      "next": "c4_sat_bb_escape"
+      "next": "c4_sat_bb_escape",
+      "readingTitle": "到侧门，问清那份名单"
     },
     "act_c4_hearing_win": {
       "title": "听证会 · 掀桌反杀",
@@ -8389,7 +9375,9 @@
           "text": "十点二十分。"
         }
       ],
-      "next": "c4_route_resolver"
+      "next": "c4_route_resolver",
+      "stageMode": "pov",
+      "readingTitle": "听证会 · 等待宣读"
     },
     "act_c4_hearing_yield": {
       "title": "听证会 · 默契兜底",
@@ -8551,7 +9539,9 @@
           "text": "他点了确认。"
         }
       ],
-      "next": "c4_route_resolver"
+      "next": "c4_route_resolver",
+      "stageMode": "pov",
+      "readingTitle": "听证会 · 等待宣读"
     },
     "act_c4_hearing_mutual": {
       "title": "听证会 · 两败俱伤",
@@ -8709,7 +9699,9 @@
           "text": "十点二十六分，HRBP 回复：“收到，按流程办理。”"
         }
       ],
-      "next": "c4_route_resolver"
+      "next": "c4_route_resolver",
+      "stageMode": "pov",
+      "readingTitle": "听证会 · 等待宣读"
     },
     "act_c4_hearing_lose": {
       "title": "听证会 · 彻底崩盘",
@@ -8867,7 +9859,9 @@
           "text": "电梯到了一楼。门打开，外面是周一上午的阳光。"
         }
       ],
-      "next": "c4_route_resolver"
+      "next": "c4_route_resolver",
+      "stageMode": "pov",
+      "readingTitle": "听证会 · 等待宣读"
     },
     "act_c5_end07_todo": {
       "title": "体面退场 · 各自安好",
@@ -8915,7 +9909,7 @@
         },
         {
           "speaker": "旁白",
-          "text": "“{{boss}}停职的事我听说了，替你高兴。”"
+          "text": "“听证会的事我听说了。辛苦了。”"
         },
         {
           "speaker": "旁白",
@@ -8931,11 +9925,11 @@
         },
         {
           "speaker": "旁白",
-          "text": "“周六那张照片，我看了很久。照片里的事是真是假，其实已经不重要了。重要的是，我不敢再相信你会告诉我全部。”"
+          "text": "“周六我又翻了一遍以前的聊天。我们以前什么都说，连路口那家包子铺涨了五毛钱都要说。”"
         },
         {
           "speaker": "旁白",
-          "text": "“我的东西周三会叫闪送去取，钥匙留在物业。祝你以后工作顺利，别再把自己逼得那么紧了。”"
+          "text": "“东西我打包寄走了，钥匙留在玄关柜上。以后好好吃饭，别再为了别人的脸色把自己逼成这样了。”"
         },
         {
           "speaker": "旁白",
@@ -8947,7 +9941,7 @@
         },
         {
           "speaker": "旁白",
-          "text": "他想起周三晚上，他打出那行字的时候，觉得自己是在保护她，也是在保护自己。他想起周六下午，语音挂断以后，那条没有显示已读的消息。"
+          "text": "他想起周三晚上，隔着一块亮着的屏幕，两个人都在等对方多说一点。"
         },
         {
           "speaker": "旁白",
@@ -9035,7 +10029,8 @@
       "introCard": {
         "time": "周一 21:00",
         "location": "离职交接 · 终幕"
-      }
+      },
+      "readingTitle": "玄关的钥匙"
     },
     "act_c5_end08_todo": {
       "title": "满盘皆输 · 社死出局",
@@ -9091,11 +10086,11 @@
         },
         {
           "speaker": "旁白",
-          "text": "{{me}} 看着那句“祝前程似锦”，忽然想笑，但没有笑出来。第四条。{{gf}}。“{{boss}} 把合租照片和你们公司的解除合同通知都发给我了。你真让我恶心。”他盯着这句话。"
+          "text": "{{me}} 看着那句“祝前程似锦”，忽然想笑，但没有笑出来。第四条。{{gf}}。“{{boss}} 把搬家照片和你们公司的解除合同通知都发给我了。你真让我恶心。”他盯着这句话。"
         },
         {
           "speaker": "旁白",
-          "text": "他想起周三雨夜，她下车以后发来的那条消息，问他什么时候找了合租室友。那时候还有机会说清楚。后来的每一个机会，他都没有抓住。合租照片。解除合同通知。两样东西，一样是他的家，一样是他的工作，被人一起打包，送到她面前。"
+          "text": "他想起周三雨夜，她下车以后发来的那条消息，问他什么时候找了合租室友。那时候还有机会说清楚。后来的每一个机会，他都没有抓住。搬家照片。解除合同通知。两样东西，一样是他的家，一样是他的工作，被人一起打包，送到她面前。"
         },
         {
           "speaker": "旁白",
@@ -9112,6 +10107,18 @@
         {
           "speaker": "旁白",
           "text": "他打开通讯录，从头往下翻。家人，同事，朋友。每一个名字旁边都有一个头像，每一个头像此刻都显得很远。他翻到底，又翻回顶部，最后停在那里，没有点开任何一个。他不知道还能发给谁。12:30。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "天快黑了。他沿着河堤走，走过三个公交站。屏幕又亮了。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "家里的群。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "他在输入框里打了半页。从“今天”删到“妈”，最后只剩一个闪动的竖杠。"
         }
       ],
       "stageMode": "pov",
@@ -9119,6 +10126,30 @@
       "introCard": {
         "time": "周一 15:10",
         "location": "空荡工位 · 终幕"
+      },
+      "replyMessages": [
+        {
+          "sender": "mom",
+          "type": "text",
+          "text": "儿子，晚上吃饭了吗？",
+          "charId": "family_group"
+        },
+        {
+          "sender": "mom",
+          "type": "text",
+          "text": "不忙了给妈回个电话。",
+          "charId": "family_group"
+        },
+        {
+          "sender": "me",
+          "type": "text",
+          "text": "妈，我现在能打给你吗？",
+          "charId": "family_group"
+        }
+      ],
+      "readingTitle": "写字楼大堂",
+      "aftermath": {
+        "advanceTime": "周一 19:12"
       }
     },
     "act_c4_sat_xt_loyalty": {
@@ -9400,6 +10431,151 @@
         }
       ],
       "next": "c4_route_resolver"
+    },
+    "act_c3a_fri_xt_private": {
+      "btnText": "跟她进屋",
+      "camEvent": {
+        "watermark": "CAM-05 HOME BEDROOM",
+        "frames": [
+          "media/cam_xt_3a_bedroom_f1.webp",
+          "media/cam_xt_movein_f1.webp"
+        ],
+        "desc": "卧室暖黄床头灯下，{{xt}}晃着酒杯坐在床沿，一眼看穿你卸下防备时的隐秘松弛。"
+      },
+      "next": "c3a_sat_xt_morning_choice",
+      "title": "卧室里的约定",
+      "mode": "cctv",
+      "timeLabel": "周五 23:40",
+      "camId": "CAM-05 HOME BEDROOM",
+      "lines": [
+        {
+          "speaker": "旁白",
+          "text": "红酒只开了一瓶，两个人分着喝，谁都没喝多少。可搬了一晚上箱子，又累又热，那点酒意顺着血管慢慢爬上来，{{me}} 靠在沙发上，觉得眼皮有点沉，四肢也比平时松。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{xt}} 盘腿坐在另一头，栗棕长发散下来，身上换了件宽大的旧 T 恤。“说好的，免费按。”她伸了个懒腰，“去你屋吧，沙发太窄，施展不开。”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "他跟着走到门边。“不想继续就喊停，咱俩都一样。”她点了点头，给他让了半张床。客厅的光漏进来，把屋里照得半明半暗。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{xt}} 先是跪在床边，隔着 T 恤替他按了几下肩膀，手法熟得像在店里。“这儿还是硬。”她嘀咕了一句。然后，她撑着床沿，一条腿跨过来，稳稳地坐在了他的腰上。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{me}} 愣住了。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "“怎么，怕我压坏你？”她低头看他，眼睛在暗处亮亮的，带着笑，“放松点，我又不重。”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "之后的事发生得顺理成章。酒意、疲惫、店里那几次若有若无的试探，还有周四晚上那双手留下的记忆，全都在这一刻叠在一起。衣物一件件落到床边，她俯下身，呼吸扫过他的颈侧，带着一点红酒的甜。节奏由她掌控，不快不慢，像是在做一场只有她知道流程的理疗。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{me}} 起初是享受的。可男人的本能让他渐渐不甘心只是躺着。他伸手去抓她的腰，腰腹一用力，想翻身把她压到身下，把主动权拿回来。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "手刚碰到她的腰，就被她一把扣住了。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{xt}} 笑了一声，动作干脆利落。她握住他两只手腕，分别按死在枕头两侧，身体前倾，整个人的重量压上来，马尾的发梢扫过他的脸。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "“别乱动。”她说，声音不高，却带着一种不容商量的口吻，“躺好，听我的节奏。”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{me}} 下意识地想挣一下。手腕被按得更紧。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "然后，她感觉到了。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "做了几年技师，她对身体的反应比谁都敏感。她清楚身下这个人没有真的在抗拒——他的手腕松了，呼吸却一下子变得又急又烫，胸口起伏得厉害，整个人的反应猛地窜了上来，比刚才任何时候都强烈。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{xt}} 停住了。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "她就停在那个不上不下的地方，一动不动，只是低头看着他。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "“……”{{me}} 的呼吸乱了，“怎么了？”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "她没回答，只是歪了歪头，像在确认什么。过了几秒，她慢慢弯下腰，凑近他的脸，看见他眼角已经泛红，额角沁着汗。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "“哟……”她拖长了音调，坏笑一点一点漫上来，“原来你平时装得老老实实，私底下喜欢被女人压着、听女人使唤啊？”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{me}} 的脸一下子烧了起来。“胡说什么……”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "“胡说？”她挑眉，手腕上的力道没松，“那你刚才挣了吗？你要是真想翻身，我这点力气可按不住你。”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "他张了张嘴，没说出话。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{xt}} 开始动了，慢得近乎折磨。每一次都只给一点点，又在他快要追上的时候撤回去。她一边磨，一边贴着他的耳朵，声音懒懒的，像在逗一只猫：“在店里我就看出来了。踩背那次，我踩得越重，你越不喊停。周四那回，我一说‘别乱动’，你整个人就软了。”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "“我……没有……”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "“没有？”她停下来，又卡在那里，“那你现在抖什么？”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "{{me}} 闭上眼。被看穿的羞耻和被压制的快感绞在一起，让他脑子里一片混沌。他想否认，身体却一次次替他承认。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "“承认也没什么丢人的。”{{xt}} 的语气忽然软了一点，带着哄人的意味，“在外面你得听老板的、听客户的，天天绷着。回家了，有人替你做决定，你不用想，不用撑，不好吗？”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "她松开一只手腕，指尖沿着他的下颌慢慢划过去，最后停在他的下巴上，轻轻一抬，逼他看着她。"
+        },
+        {
+          "speaker": "旁白",
+          "text": "“说吧。”她笑着，眼里全是笃定，“接下来，是听你的，还是——听我的？”"
+        },
+        {
+          "speaker": "旁白",
+          "text": "床头的光一动不动。{{me}} 的手腕还被她按在枕头边，心跳一下一下撞着耳膜。"
+        }
+      ],
+      "chapterNode": "c3a_fri_xt_boundary",
+      "stageMode": "pov",
+      "location": "卧室",
+      "introCard": {
+        "time": "周五 23:40",
+        "location": "卧室"
+      }
     }
   },
   "routes": {
@@ -9502,12 +10678,26 @@
           "sender": "baibing",
           "charId": "baibing",
           "type": "text",
-          "text": "明晚 18:00，诊室 B 的门只为你留。一个人来，或者带着她一起来。"
+          "text": "明晚 18:00，诊室 B 的门只为你留。一个人来，或者带着她一起来。",
+          "condition": {
+            "notFlag": "bb_paused",
+            "minDepth": 35
+          }
+        },
+        {
+          "sender": "baibing",
+          "type": "text",
+          "text": "明天的预约先放一放。你今天一直在看墙上的表，我注意到了。",
+          "charId": "baibing",
+          "condition": {
+            "notFlag": "bb_paused",
+            "maxDepth": 34
+          }
         },
         {
           "sender": "system",
           "type": "notice",
-          "text": "四条消息在三分钟内接连炸响——明天周六，你必须做出最终抉择。"
+          "text": "手机在桌上震了好几次。你只能先回一条。"
         }
       ],
       "chapter": 3,
@@ -9561,7 +10751,11 @@
             "c4_first_response": "bb"
           },
           "next": "c4_sat_xt_loyalty_gate",
-          "charId": "baibing"
+          "charId": "baibing",
+          "condition": {
+            "notFlag": "bb_paused",
+            "minDepth": 35
+          }
         }
       ]
     },
@@ -9570,13 +10764,13 @@
       "gameTime": "周六 08:30",
       "messages": [
         {
-          "text": "第4章 · 风波定局。距离{{boss}}接{{gf}}还有30分钟，距离周一审计听证会还有49小时。今天你只能把全部精力押在一条线上。",
+          "text": "离九点还有半小时。几场约定撞在了一起，今天只能先去一个地方。",
           "type": "notice"
         }
       ],
       "options": [
         {
-          "text": "盯紧栖云度假村——处理{{boss}}、{{gf}}与{{xt}}的局",
+          "text": "去栖云，把几个人的事当面说清。",
           "next": "c4_sat_resort_clash",
           "addAction": "act_morning_0"
         },

@@ -37,7 +37,7 @@ window.VN_CH35 = (() => {
   const mainFields = [
     ["me", "你的名字", "陈默"], ["gf", "女友", "何璇"],
     ["boss", "老板", "林清"], ["ayi", "同事", "阿艺"],
-    ["xt", "技师 / 室友", "小桃"], ["bb", "心理医生", "白冰"]
+    ["xt", "按摩技师", "小桃"], ["bb", "心理医生", "白冰"]
   ];
   const supportingFields = [
     ["planner", "工作群 · 策划", "小王"], ["designer", "工作群 · 设计", "小赵"],
@@ -98,12 +98,14 @@ window.VN_CH35 = (() => {
           <fieldset><legend>你和主要联系人</legend>
             <div class="vn-name-grid">${fields(mainFields)}</div>
           </fieldset>
+          <details class="vn-more-names"><summary>更多角色与称呼</summary>
           <fieldset><legend>群友和其他角色</legend>
             <div class="vn-name-grid">${fields(supportingFields)}</div>
           </fieldset>
           <fieldset><legend>昵称与敬称 <small>留空根据姓名自动生成</small></legend>
             <div class="vn-name-grid vn-title-grid">${fields(titleFields)}</div>
           </fieldset>
+          </details>
         </div>
         <div class="vn-name-actions">
           <button class="vn-btn vn-btn-ghost" id="nm-default-btn">用默认名开始</button>
@@ -258,7 +260,7 @@ window.VN_CH35 = (() => {
       stopCamMedia();
       containerEl.innerHTML = `
         <div class="cam-placeholder-box">
-          <div style="color:#ff4d4f;margin-bottom:8px;">● REC // ${camEvent.watermark || "CAM-LIVE"}</div>
+          <div style="color:#ff4d4f;margin-bottom:8px;" ${camEvent.showRecording === false ? "hidden" : ""}>● REC // ${camEvent.watermark || "CAM-LIVE"}</div>
           <div style="font-size:13px;color:#c9d1d9;max-width:480px;line-height:1.7;">${descText}</div>
         </div>`;
     };
@@ -480,10 +482,10 @@ window.VN_CH35 = (() => {
           <div><span>最终余额</span><b>¥${settledMoney}</b></div>
           <div><span>通关压力</span><b>${settledStress}%</b></div>
           <div><span>审计清算结果</span><b>${settledDefeated ? "反杀老板" : (settledCompromised ? "默契妥协" : "脱离/出局")}</b></div>
-          <div><span>后日谈状态</span><b style="color:#f0b429;">暂定（待后续更新）</b></div>
+          <div><span>后日谈状态</span><b style="color:#f0b429;">${Number(gameState.chapterRun?.afterDay || 0)} / 3</b></div>
         </div>
         <div class="vn-name-actions">
-          <button class="vn-btn vn-btn-secondary" id="end-browse-btn" title="关闭结局卡，继续浏览朋友圈与聊天记录">继续浏览本周目</button>
+          <button class="vn-btn vn-btn-secondary" id="end-browse-btn" title="关闭结局卡，继续浏览朋友圈与聊天记录">${gameState.chapterRun?.afterDay >= 3 ? "返回聊天" : "回到聊天，阅读后日谈"}</button>
           <button class="vn-btn vn-btn-primary" id="end-restart-btn">保留图鉴 · 开启二周目</button>
         </div>
         <div class="ending-archive-list">${archiveRows}</div>

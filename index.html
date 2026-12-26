@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>微信</title>
-  <link rel="stylesheet" href="style.css?v=35" />
-  <link rel="stylesheet" href="ch3_5_addon.css?v=35">
+  <link rel="stylesheet" href="style.css?v=36" />
+  <link rel="stylesheet" href="ch3_5_addon.css?v=36">
   <link rel="icon" href="data:,">
 </head>
 <body>
@@ -17,7 +17,7 @@
       </div>
       <div class="header-title" id="listHeaderTitle">联系人</div>
       <div class="header-right">
-        <button class="header-btn" id="openDebugBtn">数值</button>
+        <button class="header-btn" id="openDebugBtn">设置</button>
       </div>
     </header>
 
@@ -116,6 +116,7 @@
       </div>
     </header>
     <main class="chat-box" id="chatBox"></main>
+    <button type="button" id="moreReplies" hidden>还有回复可选 ↓</button>
     <footer class="options-bar hidden" id="optionsBar"></footer>
   </section>
 
@@ -199,7 +200,7 @@
   <div class="debug-modal" id="debugModal">
     <div class="debug-sheet">
       <div class="debug-header">
-        <span>数值调试（实时影响剧情与朋友圈）</span>
+        <span>阅读与数值</span>
         <button class="debug-close" id="closeDebugBtn">完成</button>
       </div>
       <div class="debug-body" id="debugBody"></div>
@@ -220,7 +221,7 @@
   <!-- 轻量状态提示条 -->
   <div class="toast" id="toast"></div>
 
-  <script src="ch3_5_engine.js?v=35"></script>
-  <script src="app.js?v=35"></script>
+  <script src="ch3_5_engine.js?v=36"></script>
+  <script src="app.js?v=36"></script>
 </body>
 </html>

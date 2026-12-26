@@ -613,3 +613,39 @@
 .vn-hub-preview-alt:hover {
   background: rgba(255,255,255,0.12);
 }
+
+/* Reading preferences and the in-story clock */
+.vn-more-names {margin-top:16px;border-top:1px solid #ffffff1c}
+.vn-more-names summary, .reading-advanced summary {padding:14px 0;cursor:pointer;font-size:14px}
+.vn-more-names summary {color:#c7ccd3}
+.reading-switch {display:flex;align-items:center;width:100%;text-align:left;justify-content:space-between;
+  border:1px solid #cae5db;border-radius:10px;color:#135946;background:#eff9f4;padding:14px;line-height:1.55;cursor:pointer}
+.reading-switch::after {content:"切换";font-size:12px;white-space:nowrap;margin-left:10px;font-weight:600}
+.dark-mode .reading-switch {background:#1d322e;color:#a1e8ca;border-color:#354f46}
+.reading-advanced {margin-top:8px}
+.view-chat {--tint:95,135,138}
+.view-chat[data-contact="hexuan"] {--tint:212,145,96}
+.view-chat[data-contact="xiaotao"] {--tint:214,123,146}
+.view-chat[data-contact="baibing"] {--tint:137,125,194}
+.view-chat[data-contact="ayi"] {--tint:71,157,134}
+.view-chat[data-contact="linqing"],.view-chat[data-contact="work_group"] {--tint:79,111,149}
+body[data-phase="dusk"] .view-chat {background:#efebe5}
+body[data-phase="morning"] .view-chat {background:#e6eeee}
+body.dark-mode .view-chat {background:#11151b}
+.view-chat .chat-box {background:linear-gradient(160deg,rgba(var(--tint),.15),transparent 68%);overscroll-behavior:contain}
+.view-chat .header {box-shadow:inset 0 -2px rgba(var(--tint),.26)}
+.view-chat .bubble {line-height:1.62;border-radius:10px;box-shadow:0 1px 2px #00000008}
+.view-chat .option-btn {text-align:left;flex:none;line-height:1.5;border-radius:10px;overflow-wrap:anywhere}
+.view-chat .option-btn:not(:disabled):hover {border-color:rgba(var(--tint),.7)}
+.view-chat .options-bar,.action-bar {scrollbar-width:thin;overscroll-behavior:contain}
+.action-card {flex-shrink:0}
+.afterword-card {flex-wrap:wrap;gap:6px}
+.afterword-card .action-go-btn {white-space:nowrap;padding:9px 10px}
+.afterword-card .archive-btn {background:transparent;color:#128451}
+.dark-mode .afterword-card .archive-btn {color:#8fd7b1}
+@media(max-width:360px){.afterword-card .action-info{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){.view-chat,.message,.option-btn{transition:none!important;animation:none!important}}
+
+#moreReplies {border:0;cursor:pointer;color:#226750;background:#e2f1ea;padding:4px;font-size:12px;flex-shrink:0}
+.dark-mode #moreReplies {background:#20322e;color:#a2dfc4}
+.view-chat:has(.options-bar.stagger-hidden) #moreReplies {visibility:hidden}

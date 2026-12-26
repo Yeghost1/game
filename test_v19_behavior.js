@@ -3326,7 +3326,7 @@ registerTest("v29 E02 (P1): hiddenGroup, heldTodo, doneTodo, mixed, wrongAction 
   });
   const okEnv = await bootApp({ savedRaw: noInputRaw });
   assert.strictEqual(vm.runInContext(`saveCorruptedLocked`, okEnv.ctx), false, "noInput must NOT lock as corrupt");
-  assert.strictEqual(vm.runInContext(`gameState.chars.xiaotao.pendingOptions.length`, okEnv.ctx), 3, "noInput must rebuild all 3 Xiaotao options");
+  assert.strictEqual(vm.runInContext(`gameState.chars.xiaotao.pendingOptions.length`, okEnv.ctx), 5, "noInput must rebuild all 5 Xiaotao options including both off-site choices");
 });
 
 // =========================================================================
@@ -4996,6 +4996,117 @@ registerTest("v34: same names do not merge likes, entered names cannot inject te
   assert.equal(run('VN_CH35.buildNameMap({me:"{{boss}}"}).me'),"boss");
   assert.equal(run('VN_CH35.buildNameMap({mom:"   "}).mom'),"老妈");
   assert.equal(run('VN_CH35.buildNameMap({boss:"小桃",xt:"林清"}).boss'),"小桃");
+});
+
+registerTest("v36: housing, disclosure and intimacy are independent, with rent charged once",async()=>{
+  const {run} = await freshRun31();
+  const pick = (id,i) => run(`selectChapterOption("${id}",gameState.chars.${id}.pendingOptions[${i}])`);
+  const act = id => run(`completeChapterAction("${id}",storyData.actions["${id}"])`);
+  await run('jumpToNode("c3a_fri_xt_movein")');
+  const before = run('gameState.money');
+  await pick('xiaotao',0);
+  await act("act_c3a_fri_xt_movein_todo");
+  assert.equal(run('gameState.chapterRun.id'),"c3a_fri_xt_boundary");
+  assert.equal(run('gameState.money'),before+1200-45);
+  await pick('xiaotao',0);
+  assert(run('gameState.chars.hexuan.history.some(x=>x.text?.includes("别让我一个人猜"))'));
+  assert(run('gameState.flags.xt_disclosed && !gameState.flags.xt_close'));
+  await run('jumpToNode("c3b_mon_boss_threat")');
+  await pick('linqing',1);
+  assert.equal(run('gameState.chapterRun.id'),"c3b_mon_xt_dinner");
+  await pick('xiaotao',0);
+  assert(!run('gameState.doneActions.includes("act_c3a_fri_xt_private")'));
+  const other = await freshRun31();
+  await other.run('jumpToNode("c3a_fri_xt_movein")');
+  await other.run('selectChapterOption("xiaotao",gameState.chars.xiaotao.pendingOptions[1])');
+  await other.run('completeChapterAction("act_c3a_fri_xt_movein_todo", storyData.actions.act_c3a_fri_xt_movein_todo)');
+  await other.run('selectChapterOption("xiaotao",gameState.chars.xiaotao.pendingOptions[2])');
+  const balance = other.run('gameState.money');
+  await other.run('completeChapterAction("act_c3a_fri_xt_private",storyData.actions.act_c3a_fri_xt_private)');
+  assert.equal(other.run('gameState.money'),balance);
+  assert.equal(other.run('gameState.chapterRun.id'),"c3a_sat_xt_morning_choice");
+});
+
+registerTest("v36: hotel and free move skip rent, room rules and false confessions",async()=>{
+  for (const i of [3,4]) {
+    const {run} = await freshRun31();
+    await run('jumpToNode("c3a_fri_xt_movein")');
+    const before=run('gameState.money');
+    await run(`selectChapterOption("xiaotao",gameState.chars.xiaotao.pendingOptions[${i}])`);
+    assert.equal(run('gameState.money'), before-(i===3?500:0));
+    assert(run('gameState.flags.xt_elsewhere && !gameState.flags.xt_cohabit'));
+    await run('jumpToNode("c3b_mon_boss_threat")');
+    await run('selectChapterOption("linqing",gameState.chars.linqing.pendingOptions[0])');
+    assert.equal(run('gameState.chapterRun.id'),"c3b_mon_xt_cup");
+    await run('jumpToNode("c3b_wed_hx_choice")');
+    const replies = run('gameState.chars.hexuan.pendingOptions.filter(o=>checkCondition(o.condition,"hexuan"))');
+    assert.equal(replies.length,1);
+    assert(replies[0].sendText.includes('帮她搬家'));
+  }
+});
+
+registerTest("v36: declining both private appointments leaves no debit, cue or confirmed appointment",async()=>{
+  const {run} = await freshRun31();
+  await run('jumpToNode("c3a_sat_bb_deep")');
+  const before=run("gameState.money");
+  await run('selectChapterOption("baibing",gameState.chars.baibing.pendingOptions[2])');
+  await run('jumpToNode("c3b_tue_bb_hijack")');
+  assert(!run('gameState.chars.work_group.pendingOptions.some(o=>o.hijackText&&checkCondition(o.condition))'));
+  assert(!run('gameState.chars.baibing.history.some(m=>m.text?.includes("点开我周六"))'));
+  await run('jumpToNode("c3c_fri_bb_offer")');
+  assert(run('readingOption(gameState.chars.baibing.pendingOptions[0]).includes("¥1,500")'));
+  await run('selectChapterOption("baibing",gameState.chars.baibing.pendingOptions[1])');
+  assert.equal(run("gameState.money"), before);
+  assert.equal(run('gameState.chars.baibing.pendingOptions.length'),0);
+  assert(run('gameState.chars.media_group.pendingOptions.length'));
+});
+
+registerTest("v36: reading mode switches without altering choice or costs, uses the story time",async()=>{
+  const {run}=await freshRun31();
+  assert.equal(run('formatTextWithTime("{{realTime}}")'),run('getGameClockShort()'));
+  const opt="storyData.characters.hexuan.nodes.hx_01.options[0]";
+  assert(!run(`readingOption(${opt}).includes("好感")`));
+  assert(run(`readingOption(${opt}).includes("¥520")`));
+  run('guideMode=true');
+  assert(run(`readingOption(${opt}).includes("好感")`));
+  assert.equal(run(`getOptionMoneyCost(${opt})`),520);
+});
+
+registerTest("v36: every ending survives three afterword deliveries, duplicate clicks and reloads",async()=>{
+  const cases=[
+    ["01A","01_todo",{locked_end_route:"bb_solo_tribute"}],["01B","01_todo",{locked_end_route:"bb_solo_mommy"}],
+    ["02","02_todo",{locked_end_route:"bb_couple"}],["03","03_todo",{xt_end_locked:true}],
+    ["04","04_hx_yield",{boss_compromised:true,hx_yield_score:7}],["05","05_todo",{boss_defeated:true,hx_pure_bond:4}],
+    ["06A","06_ayi_boss",{ayi_route:"ally_dom",boss_defeated:true,ayi_end_locked:true}],
+    ["06B","06_ayi_boss",{ayi_route:"ally_fwb",boss_defeated:true,ayi_end_locked:true}],
+    ["07","07_neutral",{}],["08","08_bad_end",{job_lost:true}]
+  ];
+  for (const [key,node,flags] of cases) {
+    let env=await freshRun31();
+    const end="END-"+key;
+    const run=code=>vm.runInContext(code,env.ctx);
+    run(`Object.assign(gameState.flags,${JSON.stringify(flags)})`);
+    await run(`jumpToNode("c5_end${node}")`);
+    await run(`(()=>{const id=gameState.pendingActions[0],a=storyData.actions[id],v=a.conditionalVariants?.find(x=>!x.condition||checkCondition(x.condition));return completeChapterAction(id,{...a,...v})})()`);
+    assert.equal(run('gameState.chapterRun.ending'),end);
+    const snap=run('JSON.stringify(gameState.chapterRun.endingSnapshot)');
+    assert.equal(run('isFeedPrivate("hexuan")'),end==="END-07");
+    if (key==="08") assert(run('gameState.chars.family_group.history.some(m=>m.text?.includes("给妈回个电话"))'));
+    run('window.onEndingModalDismissed()');
+    for (let i=0;i<3;i++) {
+      const cmd=`advanceAfterword("${end}",${i})`;
+      await run(cmd);
+      assert.equal(await run(cmd),false);
+      const row=run(`storyData.endings["${end}"].epilogue[${i}]`);
+      assert.equal(run(`gameState.chars.${row.charId}.history.filter(m=>m.text===formatTextWithTime(storyData.endings["${end}"].epilogue[${i}].text)).length`),1);
+      env=await bootApp({savedRaw:env.store.get("wechat_vn_save_v7")});
+      assert(run('gameReady && !saveCorruptedLocked'),end);
+      assert.equal(run('gameState.chapterRun.afterDay'),i+1);
+      assert.equal(run('JSON.stringify(gameState.chapterRun.endingSnapshot)'),snap);
+      assert.equal(run('Object.values(storyData.characters).flatMap(c=>c.moments||[]).filter(m=>m.id?.startsWith("after_") && isMomentUnlocked(m)).length'),i>=1?1:0);
+    }
+    assert.equal(await run(`advanceAfterword("${end}",3)`),false);
+  }
 });
 
 async function runTests() {

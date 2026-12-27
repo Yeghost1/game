@@ -1,6 +1,6 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "37";
+const APP_ASSET_VERSION = "38";
 const SAVE_MIGRATION_VERSION = 32;
 let gameReady = false;
 let extraChaptersFailed = false;
@@ -1405,6 +1405,20 @@ function migratePreValidationLegacySave(saved) {
   if (!saved || typeof saved !== "object") return false;
   const run = saved.chapterRun;
   if (!run || run.ending) return false;
+  // v37 saved Friday replies pointed straight to Saturday's first appointment.
+  if (run.id === "c3c_fri_night_climax" && chapterIndex.has("c3c_fri_last_call")) {
+    let changed = false;
+    for (const [id, state] of Object.entries(saved.chars || {})) {
+      if (!Array.isArray(state?.pendingOptions)) continue;
+      for (const opt of state.pendingOptions) {
+        if (opt?.charId === id && ["c4_sat_xt_loyalty_gate", "c4_sat_morning_hub"].includes(opt.next) && !opt.addAction && !opt.triggerEnding) {
+          opt.next = "c3c_fri_last_call";
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
   // H02: Explicit migration for valid v30 saves paused at c3b_mon_xt_rules with the 2 historical options targeting c3b_mon_xt_todo
   if (run.id === "c3b_mon_xt_rules" && chapterIndex.has("c3b_mon_xt_rules_home")) {
     const xt = saved.chars?.xiaotao;
@@ -2055,6 +2069,8 @@ function getChapterNodeTimelineRank(nodeId) {
   if (nodeId.startsWith("c4_sat_pure")) return 94;
   if (nodeId.startsWith("c4_sat_resort")) return 93;
   if (nodeId.startsWith("c4_sat_ayi")) return 92;
+  if (nodeId.startsWith("c4_sat_balcony") || nodeId === "c4_sat_evening_gate") return 96;
+  if (nodeId.startsWith("c4_sun_")) return 97;
   if (nodeId.startsWith("c4_sat")) return 90;
   if (nodeId.startsWith("c4_mon") || nodeId.startsWith("c4_hearing") || nodeId === "c4_route_resolver") return 100;
   if (nodeId.startsWith("c5_")) return 110;
@@ -2217,6 +2233,11 @@ function highlightBlockingChat(charId) {
   setTimeout(() => el.classList.remove("blocker-highlight"), 3200);
 }
 
+function afterwordFor(ending) {
+  const end = storyData.endings?.[ending];
+  return gameState.flags.hx_alternate_end && end?.alternate?.epilogue || end?.epilogue;
+}
+
 // Afterwords use the same atomic write and history delivery as a chapter choice.
 // A detached button from an earlier page cannot advance a second time.
 function afterwordIndex(run) {
@@ -2226,7 +2247,7 @@ async function advanceAfterword(ending, index) {
   const run = gameState.chapterRun;
   if (!gameReady || staleTabLocked || saveCorruptedLocked || chapterCommitInFlight ||
       !ending || run?.ending !== ending || index !== afterwordIndex(run)) return false;
-  const row = storyData.endings?.[ending]?.epilogue?.[index];
+  const row = afterwordFor(ending)?.[index];
   if (!row || !storyData.characters[row.charId]) return false;
   const ok = await updateChapter(() => {
     run.endingModalDismissed = true;
@@ -2255,7 +2276,7 @@ function renderActionBar() {
       actionBarEl.classList.remove("hidden");
       const ending = gameState.chapterRun.ending;
       const index = afterwordIndex(gameState.chapterRun);
-      const row = storyData.endings?.[ending]?.epilogue?.[index];
+      const row = afterwordFor(ending)?.[index];
       actionBarEl.innerHTML = `
         <div class="action-card afterword-card">
           <div class="action-info">
@@ -4987,7 +5008,8 @@ async function handleOptionClick(charId, opt) {
       gameState.chapterRun.endingSnapshot = null;
       gameState.pendingActions = [];
       archiveSkippedCh12Chats();
-      stageChapter(opt.next);
+      // Keep the validated v12–37 transition token, including for saved Thursday replies.
+      stageChapter(chapterIndex.has("c3a_fri_landing") ? "c3a_fri_landing" : opt.next);
     });
   }
 

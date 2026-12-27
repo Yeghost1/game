@@ -4745,7 +4745,7 @@ registerTest("v32 H12-H18 (P2): Audit Moment timeline, Mon monotonic clock, esca
   assert.strictEqual(check.tRules, "次周一 19:20", "H13: c3b_mon_xt_rules must be 次周一 19:20");
   assert.strictEqual(check.tHome, "次周一 20:15", "H13: c3b_mon_xt_rules_home must be 次周一 20:15");
   assert.strictEqual(check.tTodo, "次周一 21:00", "H13: c3b_mon_xt_todo must be 次周一 21:00");
-  assert.strictEqual(check.escapeNext, "c4_mon_audit_hearing", "H14: act_c4_sat_bb_escape.next must lead to c4_mon_audit_hearing");
+  assert.strictEqual(check.escapeNext, "c4_sat_evening_gate", "H14: act_c4_sat_bb_escape.next must lead to the weekend before the hearing");
   assert(check.lunch0.includes("周一中午的「悦宴私房菜」"), `H15: act_monday_lunch must say 周一中午, got ${check.lunch0}`);
   assert.strictEqual(check.ayiFramesLen, 0, "H16: act_c3a_sat_ayi_dom must use neutral stage (0 mismatched frames)");
   assert(check.hearingFrames.every((f) => f === "media/cg_work_tue.jpg"), `H16: hearing actions must use daytime office cg_work_tue.jpg, got ${JSON.stringify(check.hearingFrames)}`);
@@ -5203,6 +5203,83 @@ registerTest("v37: story time cannot toggle the reader's theme",async()=>{
       env.run(`gameState.gameTime="周六 ${hour}:15";updateGameTimeUI()`);
       assert.equal(env.run('document.body.classList.contains("dark-mode")'),dark);
     }
+  }
+});
+
+registerTest("v38: a saved v37 Friday reply still leads to the late call and Saturday meeting",async()=>{
+  let env=await freshRun31();
+  const run=code=>vm.runInContext(code,env.ctx);
+  await run('jumpToNode("c3c_fri_night_climax")');
+  const old=JSON.parse(env.store.get("wechat_vn_save_v7"));
+  for(const ch of Object.values(old.chars)) for(const opt of ch.pendingOptions||[]) opt.next="c4_sat_xt_loyalty_gate";
+  env=await bootApp({savedRaw:JSON.stringify(old)});
+  assert(run('gameReady&&!saveCorruptedLocked'));
+  await run('selectChapterOption("media_group",gameState.chars.media_group.pendingOptions[0])');
+  assert.equal(run("gameState.chapterRun.id"),"c3c_fri_last_call");
+  assert.equal(run("gameState.flags.c4_first_response"),"hx");
+  await run('selectChapterOption("hexuan",gameState.chars.hexuan.pendingOptions[1])');
+  await run('completeChapterAction("act_c3c_fri_last_call",storyData.actions.act_c3c_fri_last_call)');
+  assert.equal(run('gameState.chapterRun.id'),"c4_sat_morning_hub");
+  assert.equal(run('gameState.flags.hx_eve'),"yield");
+});
+
+registerTest("v38: all Saturday paths, Sunday reversals, work decisions and ending saves",async()=>{
+  const outcomes=["END-04","END-05","END-07"];
+  const cases=["file","settle","silent"];
+  const starts=["resort_evidence","resort_clash_0","pure_hold","pure_broken","ayi_prep","bb_escape"];
+  for(let trial=0;trial<3;trial++)for(let work=0;work<3;work++)for(let final=0;final<3;final++){
+    let env=await freshRun31();
+    const run=code=>vm.runInContext(code,env.ctx);
+    const reload=async()=>{
+      const state=env.store.get("wechat_vn_save_v7");
+      env=await bootApp({savedRaw:state});
+      assert(run('gameReady && !saveCorruptedLocked'),JSON.parse(state).chapterRun.id);
+    };
+    const choose=async(idx)=>{
+      const id=run('gameState.chapterRun.id');
+      const owner=run('chapterIndex.get(gameState.chapterRun.id).charId');
+      const opts=run(`gameState.chars.${owner}.pendingOptions.filter(o=>checkCondition(o.condition,"${owner}"))`);
+      assert(opts[idx],id+' option '+idx);
+      await run(`selectChapterOption("${owner}",gameState.chars.${owner}.pendingOptions.filter(o=>checkCondition(o.condition,"${owner}"))[${idx}])`);
+    };
+    const play=async()=>{
+      assert.equal(run('gameState.pendingActions.length'),1,run('gameState.chapterRun.id'));
+      await run(`(()=>{const id=gameState.pendingActions[0],act=storyData.actions[id],
+        v=act.conditionalVariants?.find(x=>!x.condition||checkCondition(x.condition));
+        return completeChapterAction(id,{...act,...v});})()`);
+    };
+    const start=starts[(9*trial+3*work+final)%starts.length];
+    run('Object.assign(gameState.flags,{hx_trust_broken:true,hx_lied_about_xt:true,boss_counter_ready:true,hx_yield_score:12,hx_pure_bond:10})');
+    if(start.startsWith('resort')){
+      await run('jumpToNode("c4_sat_resort_clash")');await choose(start==='resort_evidence'?0:1);
+    }else{
+      await run(`jumpToNode("c4_sat_${start}")`);
+      if(start==='ayi_prep')await choose(1);
+    }
+    await play();
+    assert.equal(run('gameState.chapterRun.id'),'c4_sat_balcony',start);
+    await choose(trial);await play();
+    assert.equal(run('gameState.chapterRun.id'),'c4_sun_breakfast');
+    await choose(trial);await choose(work%2);await play();
+    assert.equal(run('gameState.chapterRun.id'),'c4_sun_return');
+    await choose(1);await choose(work);
+    if(work===0)await choose(0);
+    assert.equal(run('gameState.chapterRun.id'),'c4_sun_decide');
+    await choose(trial);
+    assert(!run('gameState.flags.hx_final'));
+    await reload();
+    if(trial!==final){await choose(1);await choose(final)} else await choose(0);
+    assert.equal(run('gameState.chapterRun.id'),'c4_mon_before');
+    assert.equal(run('gameState.flags.hx_case'),cases[work]);
+    await choose(0);
+    assert.equal(run('gameState.chapterRun.id'),'c4_hearing_'+['win','yield','lose'][work]);
+    await play();
+    if(run('gameState.chapterRun.id')==='c5_end05_pure_love')await choose(0);
+    await play();
+    assert.equal(run('gameState.chapterRun.ending'),outcomes[final]);
+    await reload();
+    assert.equal(run('gameState.chapterRun.ending'),outcomes[final]);
+    assert.equal(run('gameState.chapterRun.afterDay'),0);
   }
 });
 

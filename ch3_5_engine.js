@@ -353,6 +353,17 @@ window.VN_CH35 = (() => {
     if (flags.xt_end_locked === true) return "c5_end03_xt_queen";
     // 3. 胜诉 + 阿艺锁线 → END-06A / END-06B
     if (flags.boss_defeated && !flags.hearing_mutual_loss && flags.ayi_end_locked) return "c5_end06_ayi_boss";
+    // A confirmed relationship is independent of the ruling at work.
+    // Legacy saves without the Sunday conversation still use the original thresholds.
+    if (flags.hx_final === "part") return "c5_end07_part";
+    if (flags.hx_final === "love") return flags.boss_defeated && !flags.hearing_mutual_loss
+      ? "c5_end05_pure_love" : "c5_end05_together";
+    if (flags.hx_final === "yield") return flags.boss_compromised
+      ? "c5_end04_hx_yield" : "c5_end04_private";
+    if (flags.hx_final === "drift") {
+      if (flags.xt_route_locked === "queen_slave" && Math.max(flags.xt_affection || 0, stats.xtAffection || 0) >= 30) return "c5_end03_xt_queen";
+      return flags.job_lost ? "c5_end08_bad_end" : "c5_end07_neutral";
+    }
     // 4. 纯爱破局 TE → END-05
     if (flags.boss_defeated && !flags.hearing_mutual_loss && !flags.hx_trust_broken && (flags.hx_pure_bond || 0) >= 3) return "c5_end05_pure_love";
     // 5. 默契让渡 → END-04
@@ -426,7 +437,8 @@ window.VN_CH35 = (() => {
   }
 
   function showEndingCard(storyData, endId, gameState, onRestart) {
-    const meta = storyData?.endings?.[endId];
+    const base = storyData?.endings?.[endId];
+    const meta = gameState.flags?.hx_alternate_end && base?.alternate ? {...base, ...base.alternate} : base;
     if (!meta) return;
     const allIds = Object.keys(storyData.endings);
     let archiveRes = { list: [endId], corrupted: false };
@@ -452,7 +464,7 @@ window.VN_CH35 = (() => {
     }
 
     const archiveRows = allIds.map((id) => {
-      const item = storyData.endings[id];
+      const item = id === endId ? meta : storyData.endings[id];
       const isOpen = unlocked.includes(id);
       return `<div class="ending-archive-item ${isOpen ? "" : "locked"}">
         <span>${id} · ${isOpen ? renderTemplate(item.title, gameState) : "未解锁结局"}</span>

@@ -311,7 +311,7 @@ chk(xt_actions["act_c3c_thu_xt_queen"].get("setFlags", {}).get("xt_route_locked"
 
 g5 = xt_routes.get("c4_sat_xt_loyalty_gate", {}).get("branches", [])
 fri_next = {o.get("next") for o in xt_routes["c3c_fri_night_climax"].get("options", [])}
-chk(fri_next == {"c4_sat_xt_loyalty_gate"}, f"Fri 21:30 options lead to Slot 5 gate ({sorted(fri_next)})")
+chk(fri_next == {"c3c_fri_last_call"} and xt_actions["act_c3c_fri_last_call"]["next"] == "c4_sat_xt_loyalty_gate", f"Fri 21:30 replies and late call lead to Slot 5 gate ({sorted(fri_next)})")
 chk(len(g5) == 2 and g5[0].get("next") == "c4_sat_xt_loyalty" and g5[1].get("next") == "c4_sat_morning_hub"
     and (g5[0].get("condition", {}).get("flagEquals") or {}).get("xt_route_locked") == "queen_slave", "Slot 5 gate: queen_slave -> c4_sat_xt_loyalty (Sat 08:10), else hub")
 l5 = xt_nodes.get("c4_sat_xt_loyalty", {})
@@ -324,13 +324,13 @@ chk(o1["text"].startswith("去！收他定金") and o1.get("setFlags", {}).get("
     and "hx_yield_score" not in o1.get("incFlags", {}) and "boss_shield_promised" not in o1.get("setFlags", {})
     and o1.get("addAction") == "act_c4_sat_resort_evidence", "Sat 14:00 option 1 = send {{xt}} to gather evidence (boss_expense_proof, xt_resort_chaos) -> act_c4_sat_resort_evidence")
 ev = xt_actions.get("act_c4_sat_resort_evidence", {})
-chk(ev.get("next") == "c4_mon_audit_hearing" and ev.get("chapterNode") == "c4_sat_resort_clash" and "退了那三千块定金" not in json.dumps(ev, ensure_ascii=False)
-    and "boss_shield_promised" not in ev.get("setFlags", {}), "Option 1 target act_c4_sat_resort_evidence is the evidence scene -> Monday hearing")
+chk(ev.get("next") == "c4_sat_evening_gate" and ev.get("chapterNode") == "c4_sat_resort_clash" and "退了那三千块定金" not in json.dumps(ev, ensure_ascii=False)
+    and "boss_shield_promised" not in ev.get("setFlags", {}), "Option 1 target act_c4_sat_resort_evidence is the evidence scene -> weekend before Monday hearing")
 chk(o2["text"].startswith("把定金退了吧") and o2.get("incFlags", {}).get("hx_yield_score") == 3 and o2.get("setFlags", {}).get("boss_shield_promised") is True
     and "boss_expense_proof" not in o2.get("setFlags", {}) and o2.get("addAction") == "act_c4_sat_resort_clash_0", "Sat 14:00 option 2 = refund deposit / compromise (hx_yield_score+3, boss_shield_promised) -> act_c4_sat_resort_clash_0")
 cb = xt_actions["act_c4_sat_resort_clash_0"]
 chk("退了那三千块定金" in json.dumps(cb.get("lines", []), ensure_ascii=False) and cb.get("setFlags", {}).get("boss_shield_promised") is True
-    and cb.get("next") == "c4_mon_audit_hearing", "Option 2 target act_c4_sat_resort_clash_0 is the refund/15:30 shield scene -> Monday hearing")
+    and cb.get("next") == "c4_sat_evening_gate", "Option 2 target act_c4_sat_resort_clash_0 is the refund/15:30 shield scene -> weekend before Monday hearing")
 chk(len(c) == 4, f"Sat 14:00 c4_sat_resort_clash has 4 options (normal 1-3 + dedicated queen_slave handover option 4, got {len(c)})")
 o4 = c[3]
 chk((o4.get("condition", {}).get("flagEquals") or {}).get("xt_route_locked") == "queen_slave"
@@ -370,7 +370,7 @@ chk("〔若同时持有" not in json.dumps(s35, ensure_ascii=False), "Upgrade 4:
 hw_cond_lines = [ln for ln in s35["actions"]["act_c4_hearing_win"].get("lines", []) if (ln.get("condition") or {}).get("flag") == "boss_expense_proof"]
 chk(len(hw_cond_lines) >= 2, f"Upgrade 4: act_c4_hearing_win conditionally gates boss_expense_proof lines ({len(hw_cond_lines)} lines)")
 
-chk("?v=37" in html_src and "?v=36" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=37 with Stage Layer DOM")
+chk("?v=38" in html_src and "?v=37" not in html_src and all(el_id in html_src for el_id in ["stageIntroCard", "stageNotifBanner", "stagePhoneUi", "stageChoices", "stageAssetTag"]), "Upgrade 5: index.html bumped to ?v=38 with Stage Layer DOM")
 chk(all(fn in app_src for fn in ["DEBUG_SHOW_HINTS", "splitTextToScreens", "getBlockingChatForActionBar", "renderStagePhoneUi", "applyBufferedStageChoice", "overrideChoices"]), "Upgrade 5: app.js implements Stage Layer, screen-splitting, unread-lock, phone_ui, overrideChoices, mid-stage save safety")
 chk(all(cls in addon_css_src for cls in [".stage-intro-card", ".stage-notif-banner", ".fx-purple_haze", ".fx-phone_buzz", ".phone-recorder-card", ".override-progress", ".action-go-btn.locked", ".wallet-card-amount.overdraft"]), "Upgrade 5: ch3_5_addon.css implements all Stage Layer & overdraft styles")
 chk(s35["actions"]["act_c3b_tue_ayi_ally"].get("stageMode") == "phone_ui" and s35["actions"]["act_c3b_tue_ayi_ally"].get("phoneVariant") == "recorder", "Upgrade 5: act_c3b_tue_ayi_ally uses phone_ui recorder")
@@ -414,7 +414,7 @@ chk(
     "v21 F5: All 9 Ch3-5 moments gated by exact Ch3-5 story-time parser & endingEquals isolation"
 )
 chk("buildRecorderShotCard" in app_src and any(rm.get("recorderCard", {}).get("durationSec") == 25 for rm in s35["actions"]["act_c3b_tue_ayi_ally"].get("replyMessages", [])), "v18 P2-7: Dynamic 00:25 recorder screenshot UI card replaces 00:28 static bitmap display")
-chk('const APP_ASSET_VERSION = "37";' in app_src and "SAVE_MIGRATION_VERSION = 32" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v35 Version & Load Guard: Unified v35 cache version, SAVE_MIGRATION_VERSION=32, gameReady save guard, and persistent retry UI")
+chk('const APP_ASSET_VERSION = "38";' in app_src and "SAVE_MIGRATION_VERSION = 32" in app_src and "let gameReady = false;" in app_src and "story.json?v=${APP_ASSET_VERSION}" in app_src and "story_ch3_5.json?v=${APP_ASSET_VERSION}" in app_src and "vnRetryLoadBtn" in app_src and "extraRetryBanner" in app_src and "存档写入失败" in app_src, "v35 Version & Load Guard: Unified v35 cache version, SAVE_MIGRATION_VERSION=32, gameReady save guard, and persistent retry UI")
 chk("getOpeningChildNextSet" in app_src and "voidErroneousOvertimeTransfers" in app_src and "cleanupExpiredAndLegacyRecallItems" in app_src and "schedulePendingRecallTimers" in app_src and "isErroneousOvertimeTransfer" in app_src, "v21 F1-F7 Core Helpers: cross-chapter void/recall cleanup, real opening option sets & timer scheduling present")
 chk("{{bbClinicInviteLine}}" in json.dumps(s1["characters"]["baibing"]["nodes"]["bb_ch2_r4"], ensure_ascii=False) and "{{bbCh3DepositSummary}}" in json.dumps(s35["characters"]["baibing"]["nodes"]["c3a_sat_bb_deep"], ensure_ascii=False) and "{{bbNdaSignDesc}}" in json.dumps(s35["actions"]["act_c3a_sat_bb_todo"], ensure_ascii=False), "v21 F8: bb_ch2_r4, c3a_sat_bb_deep & act_c3a_sat_bb_todo use dynamic clinic/deposit/NDA placeholders")
 
@@ -555,7 +555,7 @@ chk("function simulateLegacyChapterLogImport(" in app_src, "v32 H06 (P1): Legacy
 chk("max-height: calc(100dvh - 16px)" in addon_css_src and "@media (max-height: 560px)" in addon_css_src, "v32 H11 (P2): NDA modal responsive viewport constraints present")
 chk(next((m.get("minTimeline") for m in s35["characters"]["linqing"]["moments"] if m.get("id") == "lq_m_ch3b_audit"), None) == "次周二 09:30", "v32 H12 (P2): lq_m_ch3b_audit gated by minTimeline 次周二 09:30")
 chk(s35["characters"]["xiaotao"]["nodes"]["c3b_mon_xt_rules"]["gameTime"] == "次周一 19:20" and s35["characters"]["xiaotao"]["nodes"]["c3b_mon_xt_rules_home"]["gameTime"] == "次周一 20:15", "v32 H13 (P2): Xiaotao Monday timeline strictly monotonic")
-chk(s35["actions"]["act_c4_sat_bb_escape"]["next"] == "c4_mon_audit_hearing" and "function openHubPlanPreviewModal(" in app_src, "v32 H14 (P2): act_c4_sat_bb_escape leads to c4_mon_audit_hearing & hub uses pre-commit preview modal")
+chk(s35["actions"]["act_c4_sat_bb_escape"]["next"] == "c4_sat_evening_gate" and "function openHubPlanPreviewModal(" in app_src, "v32 H14 (P2): act_c4_sat_bb_escape leads to c4_mon_audit_hearing & hub uses pre-commit preview modal")
 chk("周一中午的「悦宴私房菜」" in s1["actions"]["act_monday_lunch"]["lines"][0]["text"], "v32 H15 (P2): act_monday_lunch opening uses 周一中午")
 chk(all(s35["actions"][aid]["camEvent"]["frames"] == ["media/cg_work_tue.jpg"] for aid in ["act_c4_hearing_win", "act_c4_hearing_yield", "act_c4_hearing_mutual", "act_c4_hearing_lose"]), "v32 H16 (P2): Monday audit hearing actions use daytime office media/cg_work_tue.jpg")
 chk("function resolveDynamicEndingHintLabel(" in app_src, "v32 H17 (P2): Dynamic END-01A/B & END-06A/B label resolver present")
@@ -576,7 +576,7 @@ if os.path.isfile(beh_path):
         if reg_total <= 0 or pas_total != reg_total or len(pass_lines) != reg_total:
             fail(f"v23 behavioral test count mismatch: registered={reg_total}, passed={pas_total}, pass_lines={len(pass_lines)}")
         else:
-            ok(f"v37 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
+            ok(f"v38 Node.js behavioral regression suite PASSED ({pas_total}/{reg_total} scenarios)")
             for line in pass_lines:
                 print(f"       {line}")
 else:

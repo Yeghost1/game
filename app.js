@@ -1,6 +1,6 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "38";
+const APP_ASSET_VERSION = "39";
 const SAVE_MIGRATION_VERSION = 32;
 let gameReady = false;
 let extraChaptersFailed = false;

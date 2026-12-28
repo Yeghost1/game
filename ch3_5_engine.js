@@ -35,7 +35,7 @@ window.VN_CH35 = (() => {
 
   // The same keys drive setup, story templates, and save restoration.
   const mainFields = [
-    ["me", "你的名字", "陈默"], ["gf", "女友", "何璇"],
+    ["me", "你的名字", "陈默"], ["gf", "女友", "小玉"],
     ["boss", "老板", "林清"], ["ayi", "同事", "阿艺"],
     ["xt", "按摩技师", "小桃"], ["bb", "心理医生", "白冰"]
   ];

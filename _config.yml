@@ -14,3 +14,12 @@ exclude:
   - media/work_audit_notice_ss.jpg
   - media/xt_boss_chat_ss.jpg
   - media/xt_resort_invite.jpg
+  # Only distribute the game, not test saves, developer reports or tools.
+  - codex_repro_saves
+  - codex_v22_repro_saves
+  - codex_v24_artifacts
+  - repro_inputs
+  - INTEGRATION_REPORT.md
+  - PLAYTEST_POLISH_v24.md
+  - test_v19_behavior.js
+  - verify_integration.py

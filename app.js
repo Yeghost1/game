@@ -1,6 +1,6 @@
 const DEBUG_HOUR = null;
 const SAVE_KEY = "wechat_vn_save_v7";
-const APP_ASSET_VERSION = "39";
+const APP_ASSET_VERSION = "40";
 const SAVE_MIGRATION_VERSION = 32;
 let gameReady = false;
 let extraChaptersFailed = false;
@@ -6360,6 +6360,8 @@ function migrateLegacyHistoryEntries() {
 
   // Build V14 option-label -> spoken sendText replacement map dynamically from storyData (no hardcoded names)
   const sendTextMap = new Map();
+  // Older saves may contain a rendered choice but no saved name map.
+  const legacyGfLabels = [];
   // The v35 label no longer appears in the current choice table.
   const oldDisclosure = "他就是冲着我来的！次卧确实临时借给朋友住了两天，是我没提前告诉你，明天我就让她搬走。";
   sendTextMap.set("【坦白】" + oldDisclosure, oldDisclosure);
@@ -6376,6 +6378,10 @@ function migrateLegacyHistoryEntries() {
           const stripped = fromText.replace(/\s*【确定结局[^】]*】\s*/g, "").trim();
           if (stripped && stripped !== toText) {
             sendTextMap.set(stripped, toText);
+          }
+          if (opt.text.includes("{{gf}}")) {
+            const [before, after] = opt.text.split("{{gf}}").map(t => formatTextWithTime(t));
+            if (before) legacyGfLabels.push({before, after, toText});
           }
         }
       });
@@ -6422,7 +6428,19 @@ function migrateLegacyHistoryEntries() {
 
       // V14: Replace persisted raw option-label player bubbles with spoken sendText
       if (item.side === "right" && item.type === "text" && typeof item.text === "string" && sendTextMap.size > 0) {
-        const mapped = sendTextMap.get(item.text) || sendTextMap.get(formatSavedText(item.text));
+        let mapped = sendTextMap.get(item.text) || sendTextMap.get(formatSavedText(item.text));
+        if (!mapped && (cid === "hexuan" || cid === "media_group")) {
+          const label = item.text.replace(/\s*【确定结局[^】]*】\s*$/u, "").trim();
+          for (const {before, after, toText} of legacyGfLabels) {
+            const suffix = after.replace(/\s*【确定结局[^】]*】\s*$/u, "");
+            if (!label.startsWith(before) || !label.endsWith(suffix)) continue;
+            const name = label.slice(before.length, label.length - suffix.length);
+            if (/^[^【】\n]{1,12}$/u.test(name)) {
+              mapped = toText;
+              break;
+            }
+          }
+        }
         if (mapped && mapped !== item.text) {
           const prev = item.text;
           item.text = mapped;

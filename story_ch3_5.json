@@ -6149,7 +6149,13 @@
             {
               "speaker": "旁白",
               "text": "客厅只剩落地灯微弱的电流声和你压不住的喘息。她不急着催，只是静静看着你，等你自己决定要不要把最后一点自尊放下。",
-              "effect": "vignette_pulse"
+              "effect": "vignette_pulse",
+              "media": {
+                "type": "webp_frames",
+                "frames": [
+                  "media/cg_s01_xt_waiting.webp"
+                ]
+              }
             }
           ]
         },
@@ -6614,7 +6620,13 @@
         },
         {
           "speaker": "旁白",
-          "text": "“……女王大人的。”声音哑得几乎听不清，“我是……你的居家男奴。”"
+          "text": "“……女王大人的。”声音哑得几乎听不清，“我是……你的居家男奴。”",
+          "media": {
+            "type": "webp_frames",
+            "frames": [
+              "media/cg_r02b_xt_first_address.webp"
+            ]
+          }
         },
         {
           "speaker": "旁白",
@@ -6671,7 +6683,13 @@
         },
         {
           "speaker": "旁白",
-          "text": "他抓着她的头发把她上半身拉起来，从后面继续操，手掌按在她小腹。"
+          "text": "他抓着她的头发把她上半身拉起来，从后面继续操，手掌按在她小腹。",
+          "media": {
+            "type": "webp_frames",
+            "frames": [
+              "media/cg_r02_xt_thursday_carpet.webp"
+            ]
+          }
         },
         {
           "speaker": "旁白",
@@ -8613,7 +8631,13 @@
         },
         {
           "speaker": "旁白",
-          "text": "他把手机递过去，已经解锁。{{xt}} 低头翻了翻，先点开工作群，退出；再点开 {{boss}} 的对话框，拉黑。然后她点进通讯录，找到自己的名字，把备注一个字一个字改掉。"
+          "text": "他把手机递过去，已经解锁。{{xt}} 低头翻了翻，先点开工作群，退出；再点开 {{boss}} 的对话框，拉黑。然后她点进通讯录，找到自己的名字，把备注一个字一个字改掉。",
+          "media": {
+            "type": "webp_frames",
+            "frames": [
+              "media/cg_r04b_xt_phone_handover.webp"
+            ]
+          }
         },
         {
           "speaker": "旁白",
@@ -8740,7 +8764,13 @@
         },
         {
           "speaker": "旁白",
-          "text": "{{me}}坐过去，手掌覆上她大腿内侧。"
+          "text": "{{me}}坐过去，手掌覆上她大腿内侧。",
+          "media": {
+            "type": "webp_frames",
+            "frames": [
+              "media/cg_r04_xt_living_lamp.webp"
+            ]
+          }
         },
         {
           "speaker": "旁白",
@@ -9197,7 +9227,13 @@
             },
             {
               "speaker": "旁白",
-              "text": "她解开上衣，主动跨坐到他身上。"
+              "text": "她解开上衣，主动跨坐到他身上。",
+              "media": {
+                "type": "webp_frames",
+                "frames": [
+                  "media/cg_r06_gf_home_after_win.webp"
+                ]
+              }
             },
             {
               "speaker": "旁白",
@@ -9444,7 +9480,13 @@
             },
             {
               "speaker": "旁白",
-              "text": "她解开上衣，主动跨坐到他身上。"
+              "text": "她解开上衣，主动跨坐到他身上。",
+              "media": {
+                "type": "webp_frames",
+                "frames": [
+                  "media/cg_r06_gf_home_after_win.webp"
+                ]
+              }
             },
             {
               "speaker": "旁白",
@@ -9679,7 +9721,13 @@
             },
             {
               "speaker": "旁白",
-              "text": "他站起来，手掌按上她大腿，把她腿分开。"
+              "text": "他站起来，手掌按上她大腿，把她腿分开。",
+              "media": {
+                "type": "webp_frames",
+                "frames": [
+                  "media/cg_r08_ayi_office_celebration.webp"
+                ]
+              }
             },
             {
               "speaker": "旁白",
@@ -10454,7 +10502,13 @@
             },
             {
               "speaker": "旁白",
-              "text": "他把她按在桌上，掀起裙子，把内裤拨到一边，性器直接抵上穴口。"
+              "text": "他把她按在桌上，掀起裙子，把内裤拨到一边，性器直接抵上穴口。",
+              "media": {
+                "type": "webp_frames",
+                "frames": [
+                  "media/cg_r03_ayi_office_noon.webp"
+                ]
+              }
             },
             {
               "speaker": "旁白",
@@ -13372,7 +13426,13 @@
         },
         {
           "speaker": "旁白",
-          "text": "她跨坐到他身上，解开自己上衣，握住他已经硬起来的性器对准穴口。"
+          "text": "她跨坐到他身上，解开自己上衣，握住他已经硬起来的性器对准穴口。",
+          "media": {
+            "type": "webp_frames",
+            "frames": [
+              "media/cg_r01_xt_first_night.webp"
+            ]
+          }
         },
         {
           "speaker": "旁白",
@@ -14605,7 +14665,13 @@
         },
         {
           "speaker": "旁白",
-          "text": "他把她按在墙上，手探进她裙子里。"
+          "text": "他把她按在墙上，手探进她裙子里。",
+          "media": {
+            "type": "webp_frames",
+            "frames": [
+              "media/cg_r07_gf_two_cm.webp"
+            ]
+          }
         },
         {
           "speaker": "旁白",
@@ -14749,7 +14815,13 @@
         },
         {
           "speaker": "旁白",
-          "text": "{{boss}}把她拉到自己腿上，手探进裙子里。"
+          "text": "{{boss}}把她拉到自己腿上，手探进裙子里。",
+          "media": {
+            "type": "webp_frames",
+            "frames": [
+              "media/cg_r05_gf_third_bowl.webp"
+            ]
+          }
         },
         {
           "speaker": "旁白",
